@@ -692,17 +692,24 @@ theorem startOf_spec {budget : Nat} {src : Source} {a : Small} (h : startOf (p :
   cases h
   exact ⟨d, comesTo_sound hd, hb, fresh_spec hf⟩
 
-/-- Whether the plan is one for a page, in one engine, and no case of it comes to an error that nobody catches. -/
-def checkPage (P : Machine.Program) (budget : Nat) (src : Source) (plan : Plan) : Bool :=
-  match startOf (p := p) P budget src with
+/-- Whether the plan is one for a page that asks for its first answer there. -/
+def checkFrom (P : Machine.Program) (budget : Nat) (start : Option Small) (plan : Plan) : Bool :=
+  match start with
   | some a => check (p := p) P budget none plan {} nothingYet firstUnknown a
   | none => false
 
-/-- Whether the plan is one for two scripts, in one engine, and they show the same in each case of it. -/
-def checkTwo (P : Machine.Program) (budget : Nat) (src out : Source) (plan : Plan) : Bool :=
-  match startOf (p := p) P budget src, startOf (p := p) P budget out with
+/-- Whether the plan is one for two scripts that ask for their first answers there. -/
+def checkTwoFrom (P : Machine.Program) (budget : Nat) (start start₂ : Option Small) (plan : Plan) : Bool :=
+  match start, start₂ with
   | some a, some a₂ => check (p := p) P budget (some a₂) plan {} nothingYet firstUnknown a
   | _, _ => false
+
+/-- Whether the plan is one for a page, in one engine, and no case of it comes to an error that nobody catches. Whoever has run the page to its first answer already asks `checkFrom`. -/
+def checkPage (P : Machine.Program) (budget : Nat) (src : Source) (plan : Plan) : Bool := checkFrom (p := p) P budget (startOf (p := p) P budget src) plan
+
+/-- Whether the plan is one for two scripts, in one engine, and they show the same in each case of it. -/
+def checkTwo (P : Machine.Program) (budget : Nat) (src out : Source) (plan : Plan) : Bool :=
+  checkTwoFrom (p := p) P budget (startOf (p := p) P budget src) (startOf (p := p) P budget out) plan
 
 /-- Nothing is remembered where the first script begins. -/
 theorem begins_empty (read : Text → Option Json.Value) (ans : Nat → Host.Choice) : Course.Is p read ans {} nothingYet asItIs where
@@ -728,7 +735,7 @@ def Safe {M : Model} (S : ScriptRun M) (c : Config M S.H) : Prop := ∀ cs, ∃ 
 /-- spec 027 FR6: no list of answers leads a page to an error that nobody catches, when the check says yes to a plan for it. -/
 theorem checkPage_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (json : ParsesJson (p := p) (answers := Intl.Zones.answers p) P (hostOps (Page.M p))) {budget : Nat} {src : Source}
     {plan : Plan} (h : checkPage (p := p) P budget src plan = true) : Safe (page p P) ((page p P).start src) := by
-  unfold checkPage at h
+  unfold checkPage checkFrom at h
   split at h
   case h_2 => cases h
   next a ha =>
@@ -746,7 +753,7 @@ theorem checkPage_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M 
 /-- spec 027 FR8, spec 010 FR4: two scripts can stand for each other on this page, whatever the answers are, when the check says yes to a plan for both. -/
 theorem checkTwo_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (json : ParsesJson (p := p) (answers := Intl.Zones.answers p) P (hostOps (Page.M p))) {budget : Nat} {src out : Source}
     {plan : Plan} (h : checkTwo (p := p) P budget src out plan = true) : (page p P).Interchangeable ((page p P).start src) ((page p P).start out) := by
-  unfold checkTwo at h
+  unfold checkTwo checkTwoFrom at h
   split at h
   case h_2 => cases h
   next a a₂ ha ha₂ =>

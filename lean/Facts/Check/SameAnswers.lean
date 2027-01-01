@@ -85,19 +85,27 @@ inductive Likeness where
   | unknown (why : List String)
 deriving Inhabited
 
+/-- Where both scripts ask for their first answer. -/
+def bothStarts (P : Machine.Program) (budget : Nat) (src out : Source) : Option Small × Option Small :=
+  let second := Task.spawn fun _ => startOf (p := p) P budget out
+  (startOf (p := p) P budget src, second.get)
+
 def likeness (budget : Nat) (src out : Source) (p : EcmaEngine.Profile) : Likeness :=
   let P := (program p).plain
-  match startOf (p := p) P budget out with
-  | none => .unknown ["the second script never asks for an answer"]
-  | some a₂ =>
+  -- Until its first answer each script runs once, and both at the same time. The search and the check go on from there.
+  let starts := bothStarts (p := p) P budget src out
+  match starts with
+  | (_, none) => .unknown ["the second script never asks for an answer"]
+  | (none, _) => .unknown ["the page never asks for an answer"]
+  | (some a, some a₂) =>
     let S : Setting p := { P, budget, most := mostForms, second := some a₂ }
-    match search S src with
+    match searchFrom S a with
     | .error why => .unknown [why]
     | .ok found =>
       let examples := ((found.examples.take 128).map fun e => Task.spawn fun _ => confirmApart S src out e).filterMap Task.get
       if !examples.isEmpty then .apart examples else
       match found.plan with
-      | some plan => match checkTwo (p := p) P budget src out plan with
+      | some plan => match checkTwoFrom (p := p) P budget (some a) (some a₂) plan with
         | true => .same found.cases
         | false => .unknown ["a plan was found, and the check says no to it"]
       | none =>
@@ -107,6 +115,20 @@ def likeness (budget : Nat) (src out : Source) (p : EcmaEngine.Profile) : Likene
             | [] => []
             | e :: _ => [s!"in {found.examples.length} cases they compute what they show in another way, and no text was found that shows a difference, for example for {with_ e}"]) ++
           (if found.left = 0 then [] else [s!"after {found.cases} cases {found.left} forms of an answer are left that nobody looked at"]))
+
+/-- A yes of the tool is one of the check. -/
+theorem likeness_same {budget : Nat} {src out : Source} {n : Nat} (h : likeness budget src out p = .same n) : ∃ plan, checkTwo (p := p) (program p).plain budget src out plan = true := by
+  unfold likeness at h
+  simp only at h
+  split at h
+  · cases h
+  · cases h
+  next a a₂ both =>
+  have one : startOf (p := p) (program p).plain budget src = some a := congrArg Prod.fst both
+  have two : startOf (p := p) (program p).plain budget out = some a₂ := congrArg Prod.snd both
+  repeat' split at h
+  all_goals first | (cases h; done) | skip
+  next yes => exact ⟨_, by unfold checkTwo; rw [one, two]; exact yes⟩
 
 end
 
