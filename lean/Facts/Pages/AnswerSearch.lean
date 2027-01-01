@@ -184,13 +184,30 @@ inductive Reply where
   | json (f : Answer)
 deriving Inhabited
 
-abbrev Example := List Reply
+/-- What an example is made of: what each answer is, and the Strings with one code unit that the runs have asked about on the way. -/
+structure Example where
+  replies : List Reply
+  units : List Nat := []
+deriving Inhabited
 
 /-- Of a text that was read twice the second form says more. -/
-def replies (texts : List Ref) (reads : List Read) : Example := texts.map fun t => match reads.reverse.find? fun r => (r.text : Nat) == t with
-  | some { form := some f, .. } => .json f
-  | some { form := none, .. } => .notJson
-  | none => .any
+def replies (texts : List Ref) (reads : List Read) (units : List Nat) : Example where
+  units
+  replies := texts.map fun t => match reads.reverse.find? fun r => (r.text : Nat) == t with
+    | some { form := some f, .. } => .json f
+    | some { form := none, .. } => .notJson
+    | none => .any
+
+/-- The code units that a question is about: whether a code unit of a String is this one, or less than this one. Then this one and its neighbours are of interest. -/
+def unitsAsked (K : Knowledge sorts) (args : List (Val sorts)) : List Nat :=
+  let ofUnit (v : Val sorts) : Bool := match K.madeOf v with
+    | some (.unit, _) => true
+    | some (_, vs) => vs.any fun w => match K.madeOf w with | some (.unit, _) => true | _ => false
+    | none => false
+  if !args.any ofUnit then [] else
+    args.flatMap fun v => match integerOf (M := EcmaEngine.model .v8) v with
+      | some n => [n, n - 1, n + 1].filterMap fun n => if 32 ≤ n ∧ n < 127 then some n.toNat else none
+      | none => []
 
 /-- A text in quotes, as JSON has it. -/
 def quoted (s : Text) : String :=
@@ -239,15 +256,18 @@ def choices (values : List String) : Nat → List (List String)
   | 0 => [[]]
   | n + 1 => ((choices values n).flatMap fun vs => values.map (· :: vs)).take 400
 
-/-- What an example can be as texts, the simplest ones first. -/
+/-- What an example can be as texts, the simplest ones first. A String may begin or end with a code unit that was asked about. -/
 def textsOf (e : Example) : List (List String) :=
-  let count := e.foldl (fun n r => match r with | .json f => let m := unknownsIn f; (n.1 + m.1, n.2 + m.2) | _ => n) (0, 0)
-  let tries := (choices ["0", "1", "-1", "0.5", "1000000", "-0"] count.1).flatMap fun ns => (choices ["\"\"", "\"a\"", "\"1\"", "\"2020-01-01\"", "\" \""] count.2).map fun ss => (ns, ss)
+  let count := e.replies.foldl (fun n r => match r with | .json f => let m := unknownsIn f; (n.1 + m.1, n.2 + m.2) | _ => n) (0, 0)
+  let units := e.units.eraseDups.map fun u => quoted (Text.ofUnits [u])
+  let others := e.units.eraseDups.map fun u => quoted (Text.ofUnits [97, u, 98])
+  let strings := ["\"\"", "\"a\""] ++ units ++ others ++ ["\"1\"", "\"2020-01-01\"", "\" \""]
+  let tries := (choices ["0", "1", "-1", "0.5", "1000000", "-0"] count.1).flatMap fun ns => (choices strings count.2).map fun ss => (ns, ss)
   let text : Reply → StateM (List String × List String) String
     | .any => return ""
     | .notJson => return "{"
     | .json f => textOf f
-  (tries.take 400).map fun s => ((e.mapM text).run s).1
+  (tries.take 400).map fun s => ((e.replies.mapM text).run s).1
 
 /-- The errors that nobody catches when the page gets these answers, in a run without unknowns. -/
 def errorsWith (P : Machine.Program) (budget : Nat) (src : Source) (answers : List String) : List String :=
@@ -288,10 +308,10 @@ instance : Inhabited Outcome := ⟨.ok {}⟩
 
 mutual
 /-- What comes of a page from here on. -/
-partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (a : Small) (questions : Nat) : Outcome :=
+partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (a : Small) (questions : Nat) (units : List Nat) : Outcome :=
   let texts := course.texts
-  let unclear (why : String) : Outcome := .ok { unclear := [(replies texts reads, why)], cases := 1 }
-  let breaks : Outcome := .ok { examples := [replies texts reads], cases := 1 }
+  let unclear (why : String) : Outcome := .ok { unclear := [(replies texts reads units, why)], cases := 1 }
+  let breaks : Outcome := .ok { examples := [replies texts reads units], cases := 1 }
   match goFrom S.P K reads S.budget (a.conf (p := p) K k) with
   | .needs (.of i path q) => .error (i, path, q)
   | .needs (.nothing why) => unclear why
@@ -300,15 +320,16 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
     | some shapes =>
       if questions = 0 then unclear "there are too many questions" else
       if op.asks shapes then do
-        let yes ← find S course reads (Knowledge.assume (M := Page.M p) K op args true) k a (questions - 1)
-        let no ← find S course reads (Knowledge.assume (M := Page.M p) K op args false) k a (questions - 1)
+        let units := units ++ unitsAsked K args
+        let yes ← find S course reads (Knowledge.assume (M := Page.M p) K op args true) k a (questions - 1) units
+        let no ← find S course reads (Knowledge.assume (M := Page.M p) K op args false) k a (questions - 1) units
         return { yes.and no with plan := match yes.plan, no.plan with | some y, some n => some (.ask op args y n) | _, _ => none }
       else match op.shape shapes with
         | none => unclear s!"nothing is known of {repr op}"
         | some shape => do
           let t : Term sorts := ⟨k, op, args, shape⟩
           unless t.fits (M := Page.M p) K do return ← unclear s!"no term fits for {repr op}"
-          let rest ← find S course reads (Knowledge.also (M := Page.M p) K t) (k + 1) a (questions - 1)
+          let rest ← find S course reads (Knowledge.also (M := Page.M p) K t) (k + 1) a (questions - 1) units
           return { rest with plan := rest.plan.map (.term t) }
   | .halts (.ends c) =>
     let b := ofConf c
@@ -317,7 +338,7 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
     | none, none => if b.isQuiet then .ok { plan := some .ends, cases := 1 } else breaks
     | none, some a₂ =>
       if !lasting p K b.log then unclear "the first script prints something that nothing is known of" else do
-      let rest ← find S { course with got := 0, last := some b.log } (reads.map ({ · with over := true })) (ofUnknowns K) k a₂ questions
+      let rest ← find S { course with got := 0, last := some b.log } (reads.map ({ · with over := true })) (ofUnknowns K) k a₂ questions units
       return { rest with plan := rest.plan.map .next }
   | .halts (.waits c) =>
     let b := ofConf c
@@ -328,7 +349,7 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
       let K' := withText p K b.store.size k
       match answered (p := p) S.P K' k b with
       | some a' => do
-        let rest ← find S { course with texts := texts ++ [k], got := course.got + 1, seen := course.seen ++ [b.log] } reads K' (k + 1) a' questions
+        let rest ← find S { course with texts := texts ++ [k], got := course.got + 1, seen := course.seen ++ [b.log] } reads K' (k + 1) a' questions units
         return { rest with plan := rest.plan.map .answer }
       | none => unclear "it waits for something else"
     | some _ => match texts[course.got]? with
@@ -337,7 +358,7 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
         if course.seen[course.got]? != some b.log then breaks else
         match answered (p := p) S.P K r b with
         | some a' => do
-          let rest ← find S { course with got := course.got + 1 } reads K k a' questions
+          let rest ← find S { course with got := course.got + 1 } reads K k a' questions units
           return { rest with plan := rest.plan.map .answer }
         | none => unclear "it waits for something else"
   | .halts (.sees c) =>
@@ -350,14 +371,15 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
       let K₁ := K.more n k (errorCells call.error n) []
       let error := if !mayFail before then .ok { plan := some .ends } else
         find S { course with readings := { text := call.text, form := none } :: course.readings } (reads ++ [{ text := call.text, form := none }]) K₁ k
-          (call.after b (.throw (.obj n)) (errorCells call.error n)) questions
+          (call.after b (.throw (.obj n)) (errorCells call.error n)) questions units
       match error, formOf before with
       | .error q, _ => .error q
-      | .ok error, some f => parse S course reads K k b call questions error f
+      | .ok error, some f => parse S course reads K k b call questions units error f
       | .ok error, none => .ok { error with plan := error.plan.map fun e => .parse [] e [] }
 
 /-- The forms of an answer, one after the other, the smallest ones first. -/
-partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (b : Small) (call : Call) (questions : Nat) (error : Found) (begins : Answer) : Outcome := do
+partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (b : Small) (call : Call) (questions : Nat) (units : List Nat) (error : Found)
+    (begins : Answer) : Outcome := do
   let texts := course.texts
   let n := b.store.size
   let known := knownOf (course.before call.text)
@@ -365,7 +387,7 @@ partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Kno
     let B := call.base known k f
     let s := Json.small B (n + 1) k f
     find S { course with readings := readAs call.text known k f :: course.readings } (reads ++ [{ text := call.text, form := some f, parts := partsOf B (n + 1) k [] f }])
-      (K.more n k (valueCells B n k f) s.shapes) (k + s.shapes.length) (call.after b (.normal (.record n)) (valueCells B n k f)) questions
+      (K.more n k (valueCells B n k f) s.shapes) (k + s.shapes.length) (call.after b (.normal (.record n)) (valueCells B n k f)) questions units
   let mut asked : List Json.Asked := []
   let mut forms : List Answer := [begins]
   let mut found : List (Option Found) := [none]
@@ -387,7 +409,7 @@ partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Kno
         if j < reads.length then return ← .error (j, path, q)
         let parts := f.ask q path
         if parts.length ≤ 1 then
-          found := found.set i (some { unclear := [(replies texts (reads ++ [{ text := call.text, form := some f }]), "a question without an answer")], cases := 1 })
+          found := found.set i (some { unclear := [(replies texts (reads ++ [{ text := call.text, form := some f }]) units, "a question without an answer")], cases := 1 })
         else
           asked := asked ++ [⟨i, path, q⟩]
           forms := forms.eraseIdx i ++ parts
@@ -402,7 +424,7 @@ end
 def searchOnce (S : Setting p) (src : Source) : Except String Found :=
   match startOf (p := p) S.P S.budget src with
   | none => .error "the page never asks for an answer"
-  | some a => match find S {} [] nothingYet firstUnknown a 200 with
+  | some a => match find S {} [] nothingYet firstUnknown a 200 [] with
     | .ok r => .ok r
     | .error _ => .error "a question about an answer that was never read"
 

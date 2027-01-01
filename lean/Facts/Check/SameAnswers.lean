@@ -75,7 +75,7 @@ def apartWith (P : Machine.Program) (budget : Nat) (src out : Source) (texts : L
 /-- An example with texts that really show a difference. -/
 def confirmApart (S : Setting p) (src out : Source) (e : Example) : Option Apart :=
   (textsOf e).findSome? fun texts => (apartWith (p := p) S.P S.budget src out texts).map fun (texts, first, other) =>
-    { texts, first, other, odd := e.foldl (fun n r => n + r.odd + r.broken) 0, size := e.foldl (fun n r => n + r.size) 0 }
+    { texts, first, other, odd := e.replies.foldl (fun n r => n + r.odd + r.broken) 0, size := e.replies.foldl (fun n r => n + r.size) 0 }
 
 /-- What the tool says of two scripts in one engine. -/
 inductive Likeness where

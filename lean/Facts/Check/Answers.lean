@@ -159,8 +159,8 @@ def confirm (S : Setting p) (src : Source) (e : Example) : Option Shown :=
     | [] => none
     | error :: _ =>
       let blame := (blames (p := p) S.P src ((page p S.P).start src) (texts.map sends) [] { line := 0, says := "" } []).headD { line := 0, says := "" }
-      some { texts, error := nameOf error, blame, odd := e.foldl (fun n r => n + r.odd) 0, broken := e.foldl (fun n r => n + r.broken) 0,
-             size := e.foldl (fun n r => n + r.size) 0 }
+      some { texts, error := nameOf error, blame, odd := e.replies.foldl (fun n r => n + r.odd) 0, broken := e.replies.foldl (fun n r => n + r.broken) 0,
+             size := e.replies.foldl (fun n r => n + r.size) 0 }
 
 /-- What can be said in one engine. -/
 def verdict (budget : Nat) (src : Source) (p : EcmaEngine.Profile) : Verdict :=
