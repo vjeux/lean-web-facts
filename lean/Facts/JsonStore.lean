@@ -1,4 +1,5 @@
 import EcmaEngine.KeyCorrect
+import EcmaEngine.UntilCorrect
 import Facts.Json
 import Facts.Terms
 import Facts.Within
@@ -6,8 +7,9 @@ import Facts.Within
 /-!
 # An answer in the store
 
-`IsAt` says that a value in a store is a JSON value as `JSON.parse` makes it: new ordinary objects and Arrays, and nothing else. `small` has the cells that stand for a form of an answer.
-What a form leaves open is an unknown, or a name of which nothing is said. `small_fits`: whatever JSON value has the form, its cells are these with the unknowns filled in (spec 027 FR5).
+`IsAt` says that a value in a store is a JSON value as `JSON.parse` makes it: new ordinary objects and Arrays, and nothing else. `small` has the cells that stand for a
+form of an answer. What a form leaves open is an unknown, or a name of which nothing is said. `small_fits`: whatever JSON value has the form, its cells are these with the
+unknowns filled in (spec 027 FR5).
 -/
 
 namespace Facts.Json
@@ -28,6 +30,9 @@ def indexText (i : Nat) : Text := .ofUnits (Prim.digitUnits 10 i)
 
 /-- The length of an Array of `n` elements. Nobody can take it away or list it. -/
 def lengthOf (n : Nat) : Property sorts := .data ⟨.num (Binary64.ofMath (.int n)), rfl⟩ true false false
+
+/-- An Array has no more elements than that (§10.4.2). -/
+def mostLength : Nat := 4294967295
 
 /-- The elements with their names, from number `i` on. -/
 def indexed (i : Nat) : List Lang → Props
@@ -70,7 +75,7 @@ inductive IsAt (τ : Store) (B : Base) : Value → Lang → List Ref → Prop wh
   | bool (b : Bool) : IsAt τ B (.bool b) ⟨.bool b, rfl⟩ []
   | number (x : sorts.Number) : IsAt τ B (.number x) ⟨.num x, rfl⟩ []
   | string (s : Text) (h : s.length ≤ B.most) : IsAt τ B (.string s) ⟨.str s, rfl⟩ []
-  | array {vs : List Value} {ws : List Lang} {own : List (List Ref)} {r l : Ref} (is : IsObject τ r l (arrayFields B.array l) (elements ws)) (size : ws.length = vs.length)
+  | array {vs : List Value} {ws : List Lang} {own : List (List Ref)} {r l : Ref} (is : IsObject τ r l (arrayFields B.array l) (elements ws)) (few : vs.length ≤ mostLength) (size : ws.length = vs.length)
       (owned : own.length = vs.length) (each : ∀ (i : Nat) (v : Value) (w : Lang) (rs : List Ref), vs[i]? = some v → ws[i]? = some w → own[i]? = some rs → IsAt τ B v w rs) :
       IsAt τ B (.array vs) ⟨.obj r, rfl⟩ (r :: l :: own.flatten)
   | object {ps : List (Text × Value)} {ws : List Lang} {own : List (List Ref)} {r l : Ref} (is : IsObject τ r l (objectFields B.object l) (named ((ps.map (·.1)).zip ws)))
@@ -98,13 +103,19 @@ structure Small where
 def objectCell (fields : List (Name × Val sorts)) (ps : Props) : Cell := { kind := n%"Object", fields, props := .of (.few ps) }
 def listCell : Open := { cell := { kind := n%"List" } }
 
-/-- Whether an Array can have something of this name that depends on its elements: `length`, or what begins with a digit. -/
-def ofElements (s : Text) : Bool := decide (s = lengthText) || match s.units with
+/-- Whether a name begins with a digit, as that of an element does. -/
+def ofElements (s : Text) : Bool := match s.units with
   | u :: _ => Nat.ble 48 u && Nat.ble u 57
   | [] => false
 
 /-- Whether a form says something of a name. -/
 def says (fs : List (Text × Option Answer)) (s : Text) : Bool := fs.any fun f => decide (f.1 = s)
+
+/-- What stands for an Array of which only its length is there, which is an unknown whole number that isn't less than `least`. -/
+def listOf (B : Base) (n k least : Nat) : Small where
+  val := ⟨.obj n, rfl⟩
+  cells := [{ cell := objectCell (arrayFields B.array (n + 1)) [(.str lengthText, .data ⟨.sym k, rfl⟩ true false false)], unsaid := some ofElements }, listCell]
+  shapes := [.whole (some least) (some mostLength)]
 
 mutual
 /-- What stands for a form, when its cells are at `n` and after, and its unknowns have the numbers from `k` on. -/
@@ -114,7 +125,8 @@ def small (B : Base) (n k : Nat) : Answer → Small
   | .bool b => { val := ⟨.bool b, rfl⟩ }
   | .number => { val := ⟨.sym k, rfl⟩, shapes := [.number] }
   | .string => { val := ⟨.sym k, rfl⟩, shapes := [.string B.most] }
-  | .list | .longer => { val := ⟨.obj n, rfl⟩, cells := [{ cell := objectCell (arrayFields B.array (n + 1)) [], unsaid := some ofElements }, listCell] }
+  | .list => listOf B n k 0
+  | .longer => listOf B n k (mostElements + 1)
   | .array es =>
     let ss := smallAll B (n + 2) k es
     { val := ⟨.obj n, rfl⟩
@@ -180,15 +192,14 @@ theorem ofElements_index (i : Nat) : ofElements (indexText i) = true := by
   have hu : (indexText i).units = Prim.digitUnits 10 i := Text.units_ofUnits _ (ShortcutCorrect.Keys.digitUnits_lt i)
   obtain ⟨some_, are⟩ := digitUnits_are i
   unfold ofElements
-  rw [hu, Bool.or_eq_true]
-  right
+  rw [hu]
   cases h : Prim.digitUnits 10 i with
   | nil => exact absurd h some_
   | cons u us =>
     have := are u (by rw [h]; exact List.mem_cons_self)
     exact Bool.and_eq_true_iff.2 ⟨Nat.ble_eq.mpr this.1, Nat.ble_eq.mpr this.2⟩
 
-theorem ofElements_length : ofElements lengthText = true := by unfold ofElements; rw [decide_eq_true rfl]; rfl
+theorem ofElements_length : ofElements lengthText = false := by decide +kernel
 
 theorem indexed_keys : ∀ (ws : List Lang) (i : Nat), ∀ p ∈ indexed i ws, ∃ s, p.1 = .str s ∧ ofElements s = true
   | [], _, _, h => by cases h
@@ -197,10 +208,10 @@ theorem indexed_keys : ∀ (ws : List Lang) (i : Nat), ∀ p ∈ indexed i ws, �
     · exact ⟨_, rfl, ofElements_index i⟩
     · exact indexed_keys ws (i + 1) p h
 
-theorem elements_keys {ws : List Lang} : ∀ p ∈ elements ws, ∃ s, p.1 = .str s ∧ ofElements s = true := fun p h => by
+theorem elements_keys {ws : List Lang} : ∀ p ∈ elements ws, ∃ s, p.1 = .str s := fun p h => by
   rcases List.mem_cons.1 h with rfl | h
-  · exact ⟨_, rfl, ofElements_length⟩
-  · exact indexed_keys ws 0 p h
+  · exact ⟨_, rfl⟩
+  · obtain ⟨s, e, _⟩ := indexed_keys ws 0 p h; exact ⟨s, e⟩
 
 theorem indexed_map (G : Filling sorts) : ∀ (ws : List Lang) (i : Nat), indexed i (ws.map G.lang) = (indexed i ws).map fun p => (G.key p.1, G.property p.2)
   | [], _ => rfl
@@ -250,8 +261,8 @@ structure Base.On (B B' : Base) (G : Filling sorts) : Prop where
   object : G.addr B.object = B'.object
   array : G.addr B.array = B'.array
 
-/-- Some cells are in the real store, each at an address of its own that is `own`, and the unknowns have values of their shapes. Each filling that says so fills the cells in, and `Q` is so
-of it. -/
+/-- Some cells are in the real store, each at an address of its own that is `own`, and the unknowns have values of their shapes. Each filling that says so fills the cells
+in, and `Q` is so of it. -/
 def Stands (τ : Store) (B B' : Base) (n k : Nat) (cs : List Open) (ss : List Shape) (own : Ref → Prop) (Q : Filling sorts → Prop) : Prop :=
   ∃ (to : List Ref) (us : List Lang), to.length = cs.length ∧ to.Nodup ∧ (∀ r ∈ to, own r) ∧ us.length = ss.length ∧
     (∀ (i : Nat) (s : Shape) (u : Lang), ss[i]? = some s → us[i]? = some u → s.Has (M := EcmaEngine.model .v8) u.val) ∧
@@ -496,30 +507,43 @@ theorem smallFields_some {s : Text} {f : Answer} : ∀ {fs : List (Text × Optio
 
 /-! ### Each form -/
 
-/-- An Array of which nobody asked how long it is. -/
-theorem list_stands {vs : List Value} {w : Lang} {rs : List Ref} (at_ : IsAt τ B' (.array vs) w rs) (nd : rs.Nodup) :
-    Stands τ B B' n k [{ cell := objectCell (arrayFields B.array (n + 1)) [], unsaid := some ofElements }, listCell] [] (· ∈ rs) fun G => G.lang ⟨.obj n, rfl⟩ = w := by
+/-- An Array of which nobody asked for an element. -/
+theorem list_stands {vs : List Value} {w : Lang} {rs : List Ref} {least : Nat} (at_ : IsAt τ B' (.array vs) w rs) (nd : rs.Nodup) (hl : least ≤ vs.length) :
+    Stands τ B B' n k (listOf B n k least).cells (listOf B n k least).shapes (· ∈ rs) fun G => G.lang (listOf B n k least).val = w := by
   cases at_ with
-  | @array _ ws own r l is size owned at_ =>
-  obtain ⟨ne, hr, hl, nd⟩ := nodup_cons₂ nd
-  refine (Stands.object (unsaid := some ofElements) (cs := []) (ss := []) (Q := fun _ => True) (own := fun _ => False) is (.known fun _ => trivial) id id ne ?_
-    (fun _ h => absurd h List.not_mem_nil) ?_).imp ?_ fun _ h => h
+  | @array _ ws own r l is few size owned at_ =>
+  obtain ⟨ne, hr, hl', nd⟩ := nodup_cons₂ nd
+  have whole : Shape.Has (M := EcmaEngine.model .v8) (.whole (some least) (some mostLength)) (⟨.num (Binary64.ofMath (.int ws.length)), rfl⟩ : Lang).val := by
+    refine .whole _ (ws.length : Int) ?_ (ShortcutCorrect.Dates.view_int (M := EcmaEngine.model .v8) (n := (ws.length : Int)) ?_)
+    · unfold liesIn
+      simp only [Bool.and_eq_true, decide_eq_true_eq]
+      exact ⟨by rw [size]; exact Int.ofNat_le.2 hl, by rw [size]; exact Int.ofNat_le.2 few⟩
+    · rw [size]; exact Nat.le_trans few (by decide)
+  refine (Stands.object (unsaid := some ofElements) (cs := []) (own := fun _ => False) is (.unknown whole) id id ne ?_ (fun p hp => ⟨_, congrArg Prod.fst (List.mem_singleton.1 hp)⟩) ?_).imp ?_ fun _ h => h
   · intro G hb a
     simp only [arrayFields, objectFields, Filling.fields, List.cons_append, List.nil_append, List.map_cons, List.map_nil, Filling.val, hb.array, a]
-  · intro G _ no
+  · intro G hq no
     refine { found := fun key hk => ?_, symbols := fun s q h => ?_, all := fun all => ?_ }
-    · refine (lookup_other fun p hp => ?_).trans rfl
-      obtain ⟨t, e, ht⟩ := elements_keys p hp
-      rw [e]
-      cases key with
-      | sym => exact nofun
+    · cases key with
+      | sym s => rw [lookup_other fun p hp => by obtain ⟨t, e⟩ := elements_keys p hp; rw [e]; exact nofun, lookup_other fun p hp => by rw [List.mem_singleton.1 hp]; exact nofun]; rfl
       | str s =>
-        intro e
-        cases e
-        rw [show isNamed (S := sorts) (G.unsaid n) (.str t) = ofElements t from no t, ht] at hk; cases hk
-    · obtain ⟨t, e, _⟩ := elements_keys _ h; cases e
-    · have := all lengthText
-      rw [no, show (Open.mk (objectCell (arrayFields B.array (n + 1)) []) (some ofElements)).isUnsaid lengthText = ofElements lengthText from rfl, ofElements_length] at this
+        have hk : ofElements s = false := by rw [← hk]; exact (no s).symm
+        show lookup Hashed.same (Key.str s : Key sorts) _ = _
+        by_cases e : s = lengthText
+        · subst e
+          have same : Hashed.same (Key.str lengthText : Key sorts) (.str lengthText) = true := is_same.2 rfl
+          simp only [elements, lookup, same, Option.map_some]
+          exact congrArg (fun v : Lang => some (Property.data v true false false)) hq.symm
+        · have other : ∀ p ∈ elements ws, p.1 ≠ .str s := fun p hp => by
+            rcases List.mem_cons.1 hp with rfl | hp
+            · intro c; injection c with c; exact e c.symm
+            · obtain ⟨t, e', ht⟩ := indexed_keys ws 0 p hp
+              rw [e']; intro c; injection c with c; subst c; rw [ht] at hk; cases hk
+          rw [lookup_other other, lookup_other fun p hp => by rw [List.mem_singleton.1 hp]; intro c; injection c with c; exact e c.symm]; rfl
+    · obtain ⟨t, e⟩ := elements_keys _ h; cases e
+    · have := all (indexText 0)
+      rw [no, show (Open.mk (objectCell (arrayFields B.array (n + 1)) [(.str lengthText, .data ⟨.sym k, rfl⟩ true false false)]) (some ofElements)).isUnsaid (indexText 0) = ofElements (indexText 0) from rfl,
+        ofElements_index] at this
       cases this
   · rintro x (rfl | rfl | h)
     · exact List.mem_cons_self
@@ -535,20 +559,20 @@ theorem small_stands : ∀ (f : Answer) {n k : Nat} {v : Value} {w : Lang} {rs :
   | .bool b, _, _, _, _, _, _, h, at_, _, _ => by cases h; cases at_; exact .known fun _ => rfl
   | .number, _, _, _, _, _, _, h, at_, _, _ => by cases h; cases at_; exact .unknown (.number _)
   | .string, _, _, _, _, _, _, h, at_, _, hm => by cases h; cases at_ with | string s hs => exact .unknown (.string _ (hm ▸ hs))
-  | .list, _, _, _, _, _, _, h, at_, nd, _ => by cases h; exact list_stands at_ nd
-  | .longer, _, _, _, _, _, _, h, at_, nd, _ => by cases h; exact list_stands at_ nd
+  | .list, _, _, _, _, _, _, h, at_, nd, _ => by cases h; exact list_stands at_ nd (Nat.zero_le _)
+  | .longer, _, _, _, _, _, _, h, at_, nd, _ => by cases h with | longer hl => exact list_stands at_ nd hl
   | .array es, n, k, _, _, _, hp, h, at_, nd, hm => by
     cases h with
     | array size each =>
     cases at_ with
-    | array is size' owned at_ =>
+    | array is few size' owned at_ =>
     obtain ⟨ne, hr, hl, nd⟩ := nodup_cons₂ nd
     have all := smallAll_stands es (n := n + 2) (k := k) hp size size' owned each at_ nd hm
-    refine (Stands.object (unsaid := none) is all hr hl ne ?_ (fun p hp => let ⟨s, e, _⟩ := elements_keys p hp; ⟨s, e⟩) ?_).imp ?_ fun _ h => h
+    refine (Stands.object (unsaid := none) is all hr hl ne ?_ elements_keys ?_).imp ?_ fun _ h => h
     · intro G hb a
       simp only [arrayFields, objectFields, Filling.fields, List.cons_append, List.nil_append, List.map_cons, List.map_nil, Filling.val, hb.array, a]
     · intro G hq no
-      refine .of_others (fun p hp => by obtain ⟨s, e, _⟩ := elements_keys p hp; rw [e]; rfl) ?_
+      refine .of_others (fun p hp => by obtain ⟨s, e⟩ := elements_keys p hp; rw [e]; rfl) ?_
       have none_ : ∀ k, isNamed (S := sorts) (G.unsaid n) k = false := isNamed_none no
       rw [others_none none_, others_none none_, ← elements_map, ← hq, List.map_map]; rfl
     · rintro x (rfl | rfl | h)

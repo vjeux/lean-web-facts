@@ -4,8 +4,8 @@ import Facts.JsonStore
 /-!
 # The small store gets the cells of an answer
 
-Between two steps the real store got the cells of a JSON value, and maybe others. Then the store with unknowns gets the cells that stand for a form of it, and the filling says where these are,
-what the new unknowns are, and of which names nothing is said. Nothing that was known changes (`Filling.more`, spec 027 FR5).
+Between two steps the real store got the cells of a JSON value, and maybe others. Then the store with unknowns gets the cells that stand for a form of it, and the filling
+says where these are, what the new unknowns are, and of which names nothing is said. Nothing that was known changes (`Filling.more`, spec 027 FR5).
 -/
 
 namespace Facts.Json

@@ -1,8 +1,9 @@
 import Facts.Json
 
 /-!
-A page reads `JSON.parse(answer()).user.name`. What the answer is gets asked step by step, and only what the page looks at: what kind of value it is, whether the object has a `user`, and
-what kind of value that is. Each question takes one form apart, and every JSON value has one of the forms that are left (`Facts.Json.covers`, spec 027 FR5).
+A page reads `JSON.parse(answer()).user.name`. What the answer is gets asked step by step, and only what the page looks at: what kind of value it is, whether the object
+has a `user`, and what kind of value that is. Each question takes one form apart, and every JSON value has one of the forms that are left (`Facts.Json.covers`, spec 027
+FR5).
 -/
 
 namespace Example.Forms

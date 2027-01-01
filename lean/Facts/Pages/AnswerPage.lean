@@ -3,10 +3,11 @@ import Facts.Pages.ClickSteps
 /-!
 # A page that gets an answer
 
-The page that prints, with one function more: `answer()` returns the text that a server sends. Nobody knows that text, so it is a choice of the run, and what is said for every list of
-choices is said for every answer (spec 027 FR5, FR6). It stands here until the page is lean-web's, with `fetch` (spec 027 FR1).
+The page that prints, with one function more: `answer()` returns the text that a server sends. Nobody knows that text, so it is a choice of the run, and what is said for
+every list of choices is said for every answer (spec 027 FR5, FR6). It stands here until the page is lean-web's, with `fetch` (spec 027 FR1).
 
-An answer is a sequence of bytes, and its text is what they are in UTF-8. A browser puts U+FFFD where bytes are none, and so each text that it can give a script is that of bytes that are.
+An answer is a sequence of bytes, and its text is what they are in UTF-8. A browser puts U+FFFD where bytes are none, and so each text that it can give a script is that
+of bytes that are.
 -/
 
 namespace Facts.Answers
@@ -51,8 +52,12 @@ def program (p : EcmaEngine.Profile) : Machine.Program :=
   | .ok P => P
   | .error _ => { parser := EcmaParse.Es2026.AnnexB.edition.ops }
 
-/-- How many code units an answer has at most. `JSON.parse` puts three more around it. -/
-def mostUnits (M : Model) : Nat := M.limits.stringLength - 3
+/-- An answer is no longer than that. An engine's longest String has some hundred million characters, and where a page puts a few more to such a text it gets a
+RangeError. So whoever says something of every answer has to say of which length. -/
+def mostText : Nat := 16777216
+
+/-- How many code units an answer has at most in an engine. `JSON.parse` puts three more around it. -/
+def mostUnits (M : Model) : Nat := min mostText (M.limits.stringLength - 3)
 
 /-- The text of an answer, in code units, if a choice is one. -/
 def textOf? (M : Model) : Host.Choice → Option (List Nat)
