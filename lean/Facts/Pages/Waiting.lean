@@ -273,19 +273,20 @@ theorem goes_on (hK : Knowledge.Closed (M := Page.M p) K) (nb : F.both = false) 
       Under (M := Page.M p) (H := W.host K a.agent) (H' := W.page.H) G (Exact.Filled G) (W.Beside es a.agent G) w w' ∧
       (0 < j ∨ far = .steps 0 ∨ ∃ x f, Knowledge.step (M := Page.M p) K W.page.P (W.host K a.agent) c₁ = .needs x f) := by
   have all {toWait : Bool} {n : Nat} (ha : Exact.follow (answers := Intl.Zones.answers p) K (Knowledge.call (M := Page.M p) K Summary.all W.page.P) W.page.P (W.inside K a.agent) toWait n
-      ground.store c₁ = some w) := Exact.follow_marks (answers := Intl.Zones.answers p) (to := fun F _ _ => W.isEvent F.unknown) (HR := W.Beside es a.agent) (.refl _)
+      ground.store c₁ = some w) := Exact.follow_marks (Is := Exact.nothingBeside) (answers := Intl.Zones.answers p) (to := fun F _ _ => W.isEvent F.unknown) (HR := W.Beside es a.agent) (.refl _)
     (Exact.call_skips (answers := Intl.Zones.answers p) (H := W.host K a.agent) (H' := W.page.H) (host := W.inside K a.agent) (HR := W.Beside es a.agent) W.right (W.lasts es a.agent)
-      (fun hA hu hi h => W.agrees hA (.inl hu) hi h) hK) (W.lasts es a.agent) hK (fun F hF nb => W.goes hF nb es a.agent) ha (ground.within K) hF nb hu
+      (fun hA hu hi h => W.agrees hA (.inl hu) hi h) hK) (W.lasts es a.agent) hK 
+    (fun F hF nb => @Exact.HostGoes.beside p (Intl.Zones.answers p) (W.host K a.agent) W.page.H (fun F _ _ => W.isEvent F.unknown) (W.Beside es a.agent) F (W.goes hF nb es a.agent)) ha (ground.within K) hF nb { hu with store := Exact.nothing_beside.2 hu.store }
   cases far with
   | toWait budget =>
     cases budget with
     | zero => cases ha
     | succ budget =>
       obtain ⟨j, w', G, hw', hG, hGK, hu', -, hj⟩ := all ha
-      exact ⟨j, w', G, hw', hG, hGK, hu', hj.imp id fun hj => .inr (hj.resolve_left nofun)⟩
+      exact ⟨j, w', G, hw', hG, hGK, { hu' with store := Exact.nothing_beside.1 hu'.store }, hj.imp id fun hj => .inr (hj.resolve_left nofun)⟩
   | steps n =>
     obtain ⟨j, w', G, hw', hG, hGK, hu', -, hj⟩ := all ha
-    exact ⟨j, w', G, hw', hG, hGK, hu', hj.imp id fun hj => hj.imp (fun e => by rw [e]) id⟩
+    exact ⟨j, w', G, hw', hG, hGK, { hu' with store := Exact.nothing_beside.1 hu'.store }, hj.imp id fun hj => hj.imp (fun e => by rw [e]) id⟩
 
 /-- An event leads any page in the state `a` to a page that is what the run with unknowns gives, with values in their place. -/
 theorem Is.goes (hK : Knowledge.Closed (M := Page.M p) K) {ground : Exact.Ground} {far : Far} {x : W.Event} {w : W.Small K a.agent} (ha : after ground far K a x = some w)

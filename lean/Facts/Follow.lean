@@ -2,6 +2,7 @@ import Facts.Answers
 import Facts.Below
 import Facts.Comes
 import Facts.Ground
+import Facts.Kept
 import Facts.Summary
 
 /-!
@@ -246,20 +247,20 @@ theorem context_agree {K : Knowledge sorts} {n : Nat} {F G : Filling sorts} (h :
   List.map_congr_left fun r hm => h.addr r (by simpa only [Nat.blt_eq] using List.all_eq_true.1 hc r hm)
 
 variable {P : Machine.Program} {to : Filling sorts → H.State → H'.State → H'.Choice → H.Choice → Prop} {K : Knowledge sorts} {ss : List (Summary (withAnswers p answers))}
-  {host : Nat → H.State → Bool} {HR : Filling sorts → Nat → Nat → H.State → H'.State → Prop}
+  {host : Nat → H.State → Bool} {HR : Filling sorts → Nat → Nat → H.State → H'.State → Prop} {Is : Beside}
 
 /-- What is said of the hosts' states under one filling is so under another one that says the same of what they keep. -/
 def HostAgrees (K : Knowledge sorts) (host : Nat → H.State → Bool) (HR : Filling sorts → Nat → Nat → H.State → H'.State → Prop) : Prop :=
   ∀ {F G : Filling sorts} {n k k' : Nat} {s : H.State} {t : H'.State}, Agree K n F G → F.unknown = G.unknown → host n s = true → HR F k k' s t → HR G k k' s t
 
 /-- spec 025 FR5: where a call has a summary, the steps of the program come to what it says. They can leave Lists behind, so the cells that are made later are elsewhere. -/
-theorem call_goes [AnswersFilled answers] (hss : ∀ s ∈ ss, s.Right P) (hk : ∀ F, Lasts (HR F)) (ht : HostAgrees K host HR)
+theorem call_goes [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s ∈ ss, s.Right P) (hk : ∀ F, Lasts (HR F)) (ht : HostAgrees K host HR)
     (hK : Knowledge.Closed (M := withAnswers p answers) K) {F : Filling sorts} (hF : Filling.Knows (M := withAnswers p answers) F K)
     {c c' : Config (withAnswers p answers) H} {d : Config (withAnswers p answers) H'} (hc : K.call ss P c = some c') (hw : within K host c' = true)
-    (hu : Under (M := withAnswers p answers) F (Filled F) (HR F) c d) :
+    (hu : Under (M := withAnswers p answers) F (Both Is F) (HR F) c d) :
     ∃ j d' G, ComesIn P H' (j + 1) d d' ∧ F.Moved G ∧ Filling.Knows (M := withAnswers p answers) G K ∧
-      Under (M := withAnswers p answers) G (Filled G) (HR G) c' d' := by
-  have hs : Fills (withAnswers p answers) F (Filled F) := fills p answers F
+      Under (M := withAnswers p answers) G (Both Is G) (HR G) c' d' := by
+  have hs : Fills (withAnswers p answers) F (Both Is F) := fills_kept p answers Is.cells (Is.so F.unknown F.marks) F
   obtain ⟨fs, cx, ag, σ, h, k⟩ := c
   obtain ⟨gs, dx, bg, τ, h', k'⟩ := d
   obtain ⟨hf, hx, ha, hR, hh⟩ := hu
@@ -296,7 +297,7 @@ theorem call_goes [AnswersFilled answers] (hss : ∀ s ∈ ss, s.Right P) (hk : 
     obtain ⟨j, w, τ₂, rest, rfl, adds⟩ := hends d alg (pc + 1) (F.locals L) dst (fs.map F.frame) trivial
     have hw' := hw
     simp only [within, Bool.and_eq_true] at hw'
-    obtain ⟨G, hG, hA, hR₂⟩ := Filled.later (K := K) hR₁ adds.grows hw'.1.1.1.1 hF.unknown_ne
+    obtain ⟨G, hG, hA, hR₂⟩ := hR₁.later (K := K) adds.grows hw'.1.1.1.1 hF.unknown_ne
     refine ⟨j, _, G, (comes_of_goes (first.trans rest) h' k').cast (Nat.add_comm 1 j), hG, hF.moved hK hG, ?_⟩
     have here : Under (M := withAnswers p answers) F (fun _ _ => True) (HR F)
         (⟨.alg alg (pc + 1) (setLocal L d v) dst :: fs, cx, ag, σ', h, k + 1⟩ : Config (withAnswers p answers) H)
@@ -307,15 +308,16 @@ theorem call_goes [AnswersFilled answers] (hss : ∀ s ∈ ss, s.Right P) (hk : 
       ht hA hG.unknown.symm hhost here.host⟩
 
 /-- What may stand in the place of steps in a run with unknowns: wherever it goes on with another configuration, the real run of the program `Q` comes there by its own steps, at least one,
-whatever the unknowns are. What a call returns for unknown arguments is such a thing (`call_skips`), and so is what a sort comes to, and a loop that is run once for all its elements. -/
-def Skips (K : Knowledge sorts) (host : Nat → H.State → Bool) (HR : Filling sorts → Nat → Nat → H.State → H'.State → Prop) (Q : Machine.Program)
+whatever the unknowns are. What a call returns for unknown arguments is such a thing (`call_skips`), and so is what a sort comes to, and a loop that is run once for all its elements. `Is` is
+what is known beside the stores of the cells that stay, such as what the elements of an Array are. -/
+def Skips (Is : Beside) (K : Knowledge sorts) (host : Nat → H.State → Bool) (HR : Filling sorts → Nat → Nat → H.State → H'.State → Prop) (Q : Machine.Program)
     (skip : Config (withAnswers p answers) H → Option (Config (withAnswers p answers) H)) : Prop :=
   ∀ {F : Filling sorts}, Filling.Knows (M := withAnswers p answers) F K → F.both = false → ∀ {seen : Store} {c c' : Config (withAnswers p answers) H} {d : Config (withAnswers p answers) H'},
-    skip c = some c' → withinStore K seen.size seen = true → withinFrom K host seen c' = true → Under (M := withAnswers p answers) F (Filled F) (HR F) c d →
-    ∃ j d' G, ComesIn Q H' (j + 1) d d' ∧ F.Moved G ∧ Filling.Knows (M := withAnswers p answers) G K ∧ Under (M := withAnswers p answers) G (Filled G) (HR G) c' d'
+    skip c = some c' → withinStore K seen.size seen = true → withinFrom K host seen c' = true → Under (M := withAnswers p answers) F (Both Is F) (HR F) c d →
+    ∃ j d' G, ComesIn Q H' (j + 1) d d' ∧ F.Moved G ∧ Filling.Knows (M := withAnswers p answers) G K ∧ Under (M := withAnswers p answers) G (Both Is G) (HR G) c' d'
 
-theorem call_skips [AnswersFilled answers] (hss : ∀ s ∈ ss, s.Right P) (hk : ∀ F, Lasts (HR F)) (ht : HostAgrees K host HR) (hK : Knowledge.Closed (M := withAnswers p answers) K) :
-    Skips (p := p) (answers := answers) (H := H) (H' := H') K host HR P (K.call ss P) :=
+theorem call_skips [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s ∈ ss, s.Right P) (hk : ∀ F, Lasts (HR F)) (ht : HostAgrees K host HR) (hK : Knowledge.Closed (M := withAnswers p answers) K) :
+    Skips (p := p) (answers := answers) (H := H) (H' := H') Is K host HR P (K.call ss P) :=
   fun hF _ _ _ _ _ hc hs hw hu => call_goes hss hk ht hK hF hc (withinFrom_sound hs (.refl K) hw) hu
 
 /-! ## The run -/
@@ -329,12 +331,12 @@ def follow {H : HostOps (withAnswers p answers)} (K : Knowledge sorts) (skip : C
 /-- spec 025 FR5: where the run with unknowns comes to, the real one comes, too, whatever the unknowns are. What they are doesn't change on the way, and neither does what else the filling
 says, but for where the cells are. The real run has taken a step on the way, unless the other one waits where it begins or has no steps to take. Nothing is said of a run that stops, so
 nobody needs that both fail alike (`Filling.both`). -/
-theorem follow_marks [AnswersFilled answers] {Q : Machine.Program} (stands : Stands P Q) {skip : Config (withAnswers p answers) H → Option (Config (withAnswers p answers) H)}
-    (hskip : Skips K host HR Q skip) (hk : ∀ F, Lasts (HR F)) (hK : Knowledge.Closed (M := withAnswers p answers) K)
-    (hH : ∀ F : Filling sorts, Filling.Knows (M := withAnswers p answers) F K → F.both = false → HostGoes H H' (to F) F (Filled F) (HR F)) :
+theorem follow_marks [AnswersFilled answers] [AnswersGrow answers] {Q : Machine.Program} (stands : Stands P Q) {skip : Config (withAnswers p answers) H → Option (Config (withAnswers p answers) H)}
+    (hskip : Skips Is K host HR Q skip) (hk : ∀ F, Lasts (HR F)) (hK : Knowledge.Closed (M := withAnswers p answers) K)
+    (hH : ∀ F : Filling sorts, Filling.Knows (M := withAnswers p answers) F K → F.both = false → HostGoes H H' (to F) F (Both Is F) (HR F)) :
     ∀ {toWait : Bool} {n : Nat} {seen : Store} {F : Filling sorts} {c w : Config (withAnswers p answers) H} {d : Config (withAnswers p answers) H'},
-      follow K skip P host toWait n seen c = some w → withinStore K seen.size seen = true → Filling.Knows (M := withAnswers p answers) F K → F.both = false → Under (M := withAnswers p answers) F (Filled F) (HR F) c d →
-      ∃ j w' G, ComesIn Q H' j d w' ∧ F.Moved G ∧ Filling.Knows (M := withAnswers p answers) G K ∧ Under (M := withAnswers p answers) G (Filled G) (HR G) w w' ∧
+      follow K skip P host toWait n seen c = some w → withinStore K seen.size seen = true → Filling.Knows (M := withAnswers p answers) F K → F.both = false → Under (M := withAnswers p answers) F (Both Is F) (HR F) c d →
+      ∃ j w' G, ComesIn Q H' j d w' ∧ F.Moved G ∧ Filling.Knows (M := withAnswers p answers) G K ∧ Under (M := withAnswers p answers) G (Both Is G) (HR G) w w' ∧
         (toWait = true → ∃ x f, K.step P H w = .needs x f) ∧ (0 < j ∨ n = 0 ∨ ∃ x f, K.step P H c = .needs x f)
   | true, 0, _, _, _, _, _, h, _, _, _, _ => by cases h
   | false, 0, _, F, _, _, d, h, _, hF, _, hu => by cases h; exact ⟨0, d, F, .here, .refl F, hF, hu, nofun, .inr (.inl rfl)⟩
@@ -355,7 +357,7 @@ theorem follow_marks [AnswersFilled answers] {Q : Machine.Program} (stands : Sta
         obtain ⟨j, w', G', hw', hG', hGK', hu'', hn, -⟩ := follow_marks stands hskip hk hK hH h hs' hGK (hG.both.trans nb) hu'
         exact ⟨_, w', G', hd.trans hw', hG.trans hG', hGK', hu'', hn, .inl (by omega)⟩
       · cases h
-    · have hg := step_goes P (fills p answers F) hF (hH F hF nb) (Lasts.goesOn (hk F)) hu fun both => Bool.noConfusion (both.symm.trans nb)
+    · have hg := step_goes P (fills_kept p answers Is.cells (Is.so F.unknown F.marks) F) hF (hH F hF nb) (Lasts.goesOn (hk F)) hu fun both => Bool.noConfusion (both.symm.trans nb)
       split at h
       · next hc =>
         have h : follow K skip P host toWait n seen _ = some w := h
@@ -368,16 +370,20 @@ theorem follow_marks [AnswersFilled answers] {Q : Machine.Program} (stands : Sta
         · cases h
       · cases h
 
-theorem follow_sound [AnswersFilled answers] {Q : Machine.Program} (stands : Stands P Q) {skip : Config (withAnswers p answers) H → Option (Config (withAnswers p answers) H)}
-    (hskip : Skips K host HR Q skip) (hk : ∀ F, Lasts (HR F)) (hK : Knowledge.Closed (M := withAnswers p answers) K)
-    (hH : ∀ F : Filling sorts, Filling.Knows (M := withAnswers p answers) F K → F.both = false → HostGoes H H' (to F) F (Filled F) (HR F))
+theorem follow_sound [AnswersFilled answers] [AnswersGrow answers] {Q : Machine.Program} (stands : Stands P Q) {skip : Config (withAnswers p answers) H → Option (Config (withAnswers p answers) H)}
+    (hskip : Skips Is K host HR Q skip) (hk : ∀ F, Lasts (HR F)) (hK : Knowledge.Closed (M := withAnswers p answers) K)
+    (hH : ∀ F : Filling sorts, Filling.Knows (M := withAnswers p answers) F K → F.both = false → HostGoes H H' (to F) F (Both Is F) (HR F))
     {n : Nat} {seen : Store} {F : Filling sorts} {c w : Config (withAnswers p answers) H} {d : Config (withAnswers p answers) H'} (h : follow K skip P host true n seen c = some w)
     (hs : withinStore K seen.size seen = true) (hF : Filling.Knows (M := withAnswers p answers) F K) (nb : F.both = false)
-    (hu : Under (M := withAnswers p answers) F (Filled F) (HR F) c d) :
+    (hu : Under (M := withAnswers p answers) F (Both Is F) (HR F) c d) :
     ∃ w' G, Comes Q H' d w' ∧ G.unknown = F.unknown ∧ Filling.Knows (M := withAnswers p answers) G K ∧
-      Under (M := withAnswers p answers) G (Filled G) (HR G) w w' ∧ ∃ x f, K.step P H w = .needs x f :=
+      Under (M := withAnswers p answers) G (Both Is G) (HR G) w w' ∧ ∃ x f, K.step P H w = .needs x f :=
   let ⟨_, w', G, hw', hG, hGK, hu, hn, _⟩ := follow_marks stands hskip hk hK hH h hs hF nb hu
   ⟨w', G, hw'.comes, hG.unknown, hGK, hu, hn rfl⟩
+
+/-- What is said of two hosts without anything beside the stores is said with nothing beside them, too. -/
+theorem HostGoes.beside {F : Filling sorts} (hH : HostGoes H H' (to F) F (Filled F) (HR F)) : HostGoes (M := withAnswers p answers) H H' (to F) F (Both nothingBeside F) (HR F) := by
+  rwa [← congrFun both_nothing F] at hH
 
 /-- What waits for a choice waits there with any values in the place of the unknowns, too, and goes on alike with each choice. -/
 theorem waits_under [AnswersFilled answers] {F : Filling sorts} (hF : Filling.Knows (M := withAnswers p answers) F K) (nb : F.both = false)
