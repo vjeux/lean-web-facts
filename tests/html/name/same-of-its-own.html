@@ -1,0 +1,9 @@
+<!doctype html>
+<title>Hello</title>
+<p id=greeting></p><button id=other>Somebody else</button>
+<script>{
+  let isAnn = true;
+  const greet = () => { document.getElementById("greeting").textContent = `Hello ${isAnn ? "Ann" : "Ben"}`; };
+  document.getElementById("other").onclick = () => { isAnn = !isAnn; greet(); };
+  greet();
+}</script>

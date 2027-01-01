@@ -208,15 +208,22 @@ def setMethods (p : StepPath) (o : Expr) (methods : List (Name × Alg)) : List N
 /-- `Map.prototype` for `Map`. -/
 def prototypeOf (name : Name) : Name := name * 2 ^ 80 + n%".prototype"
 
+/-- Globals of ES2026 that a page has only when its server asks for that: without the headers `Cross-Origin-Opener-Policy` and `Cross-Origin-Embedder-Policy` no browser has a global
+`SharedArrayBuffer`. They go, and then each is a name that browsers have and the page hasn't. -/
+def ofTheServer : List Utf16 := [u%"SharedArrayBuffer"]
+
 /-- `BuiltIns.Guard ( _realm_ )`: the built-in objects of a realm get their guards, and the marks of their tables: `Iterator` and `Iterator.prototype` have the same one, as the data says of
 a name only that it belongs to `Iterator`. -/
 def guard : Alg := operation n%"BuiltIns.Guard" [n%"realm"] <|
   let object (name : Name) : Expr := .field (.field (v n%"realm") n%"Intrinsics") name
+  let global : Expr := .field (v n%"realm") n%"GlobalObject"
   (objects.mapIdx fun i (name, role) => setMethods (i + 1) (object name) role.guards).flatten ++
   (withMore.mapIdx fun i name => setMethods (0x0100 + i) (object name) [(markOf name, Page.dontKnow)] ++
     match objects.any (·.1 == prototypeOf name) with
     | true => setMethods (0x0200 + i) (object (prototypeOf name)) [(markOf name, Page.dontKnow)]
-    | false => []).flatten ++ [.return_ 0xFF (.lit (.enum n%"unused"))]
+    | false => []).flatten ++
+  (ofTheServer.mapIdx fun i name => .if_ (0x0300 + i) (.pred .hasOwnProperty [global, .lit (.string name)]) [.act ((0x0300 + i) * 256) .removeOwnProperty [.lit (.string name), global]] []) ++
+  [.return_ 0xFF (.lit (.enum n%"unused"))]
 
 /-! ## Errors -/
 
@@ -458,7 +465,18 @@ def Change.alg (c : Change) (a : Alg) : Alg := match a.body with
   | .steps ss => { a with body := .steps (c.steps ss) }
   | _ => a
 
-/-- What changes, by the algorithms that it is in. A text that has an error here can be a program with the syntax of a later edition, so `eval`, `Function` and `RegExp` stop there. -/
+/-- `BuiltIns.MustBeAProgram ( _result_ )`: what came of the text of a script. A list of errors stops the run, for a text with an error here can be a program with the syntax of a later edition.
+Every script comes by here: those of a page, one that a script makes, and the text that a timer is given. -/
+def mustBeAProgram : Alg := operation n%"BuiltIns.MustBeAProgram" [n%"result"] [.if_ 1 (.isA (v n%"result") (.kind .list)) [stop 0x0101] [], .return_ 2 (.lit (.enum n%"unused"))]
+
+/-- `BuiltIns.LengthOfABuffer ( _value_ )`: `ToIndex` for a new ArrayBuffer. V8 looks at the options before it throws for a length above 2^53 - 1, so the run stops there. -/
+def lengthOfABuffer : Alg := { completing n%"BuiltIns.LengthOfABuffer" [n%"value"] [
+  .let_ 1 n%"length" (.returnIfAbrupt (.call n%"ToIntegerOrInfinity" [v n%"value"])),
+  .if_ 2 (.compare .gt (v n%"length") (.lit (.math 9007199254740991 1))) [stop 0x0201] [],
+  .if_ 3 (.compare .lt (v n%"length") (.lit (.math 0 1))) [.throw_ 0x0301 n%"RangeError"] [],
+  .return_ 4 (v n%"length")] with quantities := true }
+
+/-- What changes, by the algorithms that it is in. For the same reason `eval`, `Function` and `RegExp` stop where the standard throws a SyntaxError. -/
 def changes : List (Name × List Change) :=
   let all : Change := .method n%"OwnPropertyKeys" allOwnKeys.id
   let enumerable : Change := .method n%"OwnPropertyKeys" enumerableKeys.id
@@ -477,8 +495,9 @@ def changes : List (Name × List Change) :=
     (n%"%Object.defineProperty%", [.call n%"DefinePropertyOrThrow" definePropertyOrThrow.id]),
     (n%"ObjectDefineProperties", [enumerable, .call n%"DefinePropertyOrThrow" definePropertyOrThrow.id]),
     (n%"%Reflect.defineProperty%", [.method n%"DefineOwnProperty" defineOwnPropertyOf.id]),
-    (n%"%Number.prototype.toString%", [.call n%"Number::toString" numberToString.id]),
+    (n%"%Number.prototype.toString%", [.call n%"Number::toString" numberToString.id]), (n%"%ArrayBuffer%", [.call n%"ToIndex" lengthOfABuffer.id]),
     (n%"FunctionDeclarationInstantiation", [named]), (n%"GlobalDeclarationInstantiation", [named]), (n%"EvalDeclarationInstantiation", [named]),
+    (n%"ParseScript", [.after n%"script" (.call mustBeAProgram.id [v n%"script"])]), (n%"ParseModule", [.after n%"body" (.call mustBeAProgram.id [v n%"body"])]),
     (n%"PerformEval", [.stopsFor n%"SyntaxError"]), (n%"CreateDynamicFunction", [.stopsFor n%"SyntaxError"]), (n%"RegExpInitialize", [.stopsFor n%"SyntaxError"])]
 
 def keyOf : PropertyDef → PropKey
@@ -502,6 +521,7 @@ def tables : List (Name × List (Lit × Lit)) := withMore.map fun object => (mar
 /-- The algorithms that come to those of a page. -/
 def algs : List Alg := [guard, isInTheChain, isUnknown, ordinary.guardedGetOwnProperty, ordinary.guardedSet, ordinary.guardedDefineOwnProperty, array.guardedDefineOwnProperty,
   string.guardedGetOwnProperty, string.guardedSet, string.guardedDefineOwnProperty, getOwnPropertyOfErrors, setOfErrors, getOwnPropertyOfFunctions, allOwnKeys, enumerableKeys,
-  markError, entryForIn, chainForIn, keysForIn, propertyForIn, prototypeForIn, ownPropertyOf, descriptorOf, askedDescriptorOf, definePropertyOrThrow, defineOwnPropertyOf, numberToString, namesakes]
+  markError, entryForIn, chainForIn, keysForIn, propertyForIn, prototypeForIn, ownPropertyOf, descriptorOf, askedDescriptorOf, definePropertyOrThrow, defineOwnPropertyOf, numberToString, namesakes,
+  mustBeAProgram, lengthOfABuffer]
 
 end Facts.BuiltIns
