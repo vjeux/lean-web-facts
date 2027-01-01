@@ -38,8 +38,10 @@ inductive Value where
 
 /-- What React can render. -/
 inductive Tree where
-  /-- *null*, *undefined*, *true* or *false* -/
+  /-- *null* or *undefined* -/
   | nothing
+  /-- *true* or *false*, which show nothing either. But `<br>{false}</br>` is an error, and `<br>{null}</br>` is none. -/
+  | bool (b : Bool)
   | text (s : Units)
   | number (x : Binary64)
   /-- `<tag name={value}…>{content}</tag>`. A key makes no difference to what is written. -/
@@ -205,7 +207,7 @@ def beginsWithLine : Tree → Bool
 mutual
 /-- What a tree adds to the text, and whether that ends with a text. `afterText` says whether what was before it did. -/
 def piece (afterText : Bool) : Tree → Units × Bool
-  | .nothing => ([], afterText)
+  | .nothing | .bool _ => ([], afterText)
   | .text s => textPiece afterText s
   | .number x => textPiece afterText (numberText x)
   | .fragment _ content => piece afterText content
@@ -251,9 +253,9 @@ def isPlainAttribute (name : Units) (value : Value) : Bool :=
     (!isOneOf name ["cols", "rows", "size", "span", "rowSpan", "start"] || value matches .nothing | .number _ | .code)
 
 mutual
-/-- Whether `html` speaks of a tree: of one without the tags and attributes that are missing here. -/
+/-- Whether `html` speaks of a tree: of one without the tags and attributes that are missing here. An element without an end has no content, or *null* or *undefined* (line 815). -/
 def Tree.isDescribed : Tree → Bool
-  | .nothing | .text _ | .number _ => true
+  | .nothing | .bool _ | .text _ | .number _ => true
   | .fragment _ content => content.isDescribed
   | .list items => areDescribed items
   | .element tag _ attributes content => isPlainTag tag && attributes.all (fun a => isPlainAttribute a.1 a.2) && decide (attributes.map (·.1)).Nodup &&

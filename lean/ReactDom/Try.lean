@@ -36,7 +36,8 @@ def valueJson (which : Nat) : Value → String
   | .code => listed ["\"c\"", toString (which % 2)]
 
 partial def treeJson : Tree → String
-  | .nothing => "[\"n\",0]"
+  | .nothing => "[\"u\"]"
+  | .bool b => valueJson 0 (.bool b)
   | .text s => valueJson 0 (.text s)
   | .number x => valueJson 0 (.number x)
   | .fragment key content => listed ["\"f\"", (key.map quoted).getD "null", treeJson content]
@@ -96,8 +97,9 @@ def someAttributes : Gen (List (Units × Value)) := do
 partial def someTree (depth : Nat) : Gen Tree := do
   let key : Gen (Option Units) := do if (← below 4) == 0 then return some (← someText) else return none
   if depth == 0 then
-    match ← below 5 with
+    match ← below 6 with
     | 0 => return .nothing
+    | 5 => return .bool (← flag)
     | 1 => return .number (← someNumber)
     | _ => return .text (← someText)
   match ← below 10 with
@@ -106,7 +108,7 @@ partial def someTree (depth : Nat) : Gen Tree := do
   | 2 | 3 | 4 => return .list (← listOf 0 4 (someTree (depth - 1)))
   | _ =>
     let tag ← oneOf tags
-    let content ← if isOneOf tag voidTags then pure .nothing else someTree (depth - 1)
+    let content ← if isOneOf tag voidTags && (← below 8) != 0 then pure .nothing else someTree (depth - 1)
     return .element tag (← key) (← someAttributes) content
 
 /-! ## The comparison -/
