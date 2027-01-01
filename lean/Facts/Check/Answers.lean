@@ -165,13 +165,14 @@ def confirm (S : Setting p) (src : Source) (e : Example) : Option Shown :=
 /-- What can be said in one engine. -/
 def verdict (budget : Nat) (src : Source) (p : EcmaEngine.Profile) : Verdict :=
   let S : Setting p := { P := (program p).plain, budget, most := mostForms }
-  match search S src with
+  let start := startOf (p := p) S.P budget src
+  match (match start with | some a => searchFrom S a | none => .error "the page never asks for an answer") with
   | .error why => .unknown [why]
   | .ok found =>
     let examples := ((found.examples.take 128).map fun e => Task.spawn fun _ => confirm S src e).filterMap Task.get
     if !examples.isEmpty then .breaks examples else
     match found.plan with
-    | some plan => match checkPage (p := p) S.P budget src plan with
+    | some plan => match checkFrom (p := p) S.P budget start plan with
       | true => .never found.cases
       | false => .unknown ["a plan was found, and the check says no to it"]
     | none => .unknown ((found.unclear.map fun (e, why) => s!"{why}, for example with {" and then ".intercalate (((textsOf e).headD []).map fun t => if t.isEmpty then "any text" else t)}") ++
