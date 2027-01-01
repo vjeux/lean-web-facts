@@ -5,8 +5,8 @@ import Facts.Pages.AnswerSearch
 # Can an answer break this page?
 
 `facts-check answers <page.js>` says one of three things of a page that gets its answers from `answer()`: that no answer leads to an error that nobody catches, which
-answer does, or that it doesn't know. The first one is checked (`never_throws`), and each answer that it shows was run as it is on lean-web's machine before (spec 027
-FR6).
+answer does, or that it doesn't know. A promise that is rejected without a handler is such an error. The first one is checked (`never_throws`), and each answer that it
+shows was run as it is on lean-web's machine before (spec 027 FR6).
 -/
 
 namespace Facts.Answers
@@ -59,25 +59,47 @@ def readsNothing (σ : EcmaEngine.Store) : Frame sorts → Option String
     | _, _ => none
   | _ => none
 
-/-- What happens where the run is, in the words of the script. -/
-def whereNow (P : Machine.Program) (src : List Nat) (σ : EcmaEngine.Store) (fs : List (Frame sorts)) : Blame :=
+/-- Where a callback was given to a promise, when an activation is a job that calls it. -/
+def callbackOf (σ : EcmaEngine.Store) (made : List (Nat × Blame)) : Frame sorts → Option Blame
+  | .alg _ _ L _ => L.toList.findSome? fun
+    | .record r => match σ.field r n%"Handler" with
+      | .record h => (made.find? fun m => m.1 == (h : Nat)).map (·.2)
+      | _ => none
+    | _ => none
+  | _ => none
+
+/-- What happens where the run is, in the words of the script. A callback that is no function of the script, such as `JSON.parse` in `.then(JSON.parse)`, is called from
+no place in it, so this says where it was given to the promise. -/
+def whereNow (P : Machine.Program) (src : List Nat) (σ : EcmaEngine.Store) (made : List (Nat × Blame)) (fs : List (Frame sorts)) : Blame :=
   match fs.findSome? (nodeOf P σ src) with
   | some n => { line := ((src.take (rangeOf n).1).filter (· == 10)).length + 1, says := ((fs.take 3).findSome? (readsNothing σ)).getD (excerpt src n) }
-  | none => { line := 0, says := "before the script" }
+  | none => (fs.findSome? (callbackOf σ made)).getD { line := 0, says := "before the script" }
 
 /-- The name of an error, as its class has it. -/
 def nameOf (message : String) : String := (((message.splitOn "named \"").getD 1 "").splitOn "\"").headD ""
+
+/-- Whether a cell is an error, or a callback that is given to a promise. -/
+def isNoted (σ : EcmaEngine.Store) (r : Nat) : Bool := !(σ.field r n%"ErrorData").isAbsent || σ.kind r == some n%"JobCallback Record"
+
+/-- The value that a page reports next, when a run has just come to that: one that nothing caught, or that of a promise which was rejected without a handler. -/
+def reportedNow : List (Frame sorts) → Option (Val sorts)
+  | .alg f 0 L _ :: fs => match Nat.beq f n%"Page.Report", Nat.beq f n%"Page.Tell", fs with
+    | true, _, _ => some (local? L 0)
+    | false, true, .alg g _ _ _ :: _ => if Nat.beq g n%"Page.NotifyAboutRejectedPromises" then some (local? L 0) else none
+    | _, _, _ => none
+  | _ => none
 
 /-- A run without unknowns, with where each error was made. At its end it gives the errors that nobody caught. -/
 partial def blames (P : Machine.Program) (src : List Nat) (c : Config (Page.M p) (hostOps (Page.M p))) (choices : List Host.Choice) (made : List (Nat × Blame)) (thrown : Blame)
     (reported : List Blame) : List Blame :=
   let next (c' : Config (Page.M p) (hostOps (Page.M p))) (choices : List Host.Choice) : List Blame :=
     let σ : EcmaEngine.Store := c'.store
-    let made := if σ.size > (c.store : EcmaEngine.Store).size && !((σ.field (σ.size - 1) n%"ErrorData").isAbsent) then (σ.size - 1, whereNow P src σ c.frames) :: made else made
-    let thrown := match c.frames with | .alg f _ _ _ :: _ => if f == n%"Evaluation@ThrowStatement.1" then whereNow P src c.store c.frames else thrown | _ => thrown
-    let reported := match c'.frames with
-      | .alg f 0 L _ :: _ => if f == n%"Page.Report" then reported ++ [match local? L 0 with | .obj r => ((made.find? fun m => m.1 == (r : Nat)).map (·.2)).getD thrown | _ => thrown] else reported
-      | _ => reported
+    let made := if σ.size > (c.store : EcmaEngine.Store).size && isNoted σ (σ.size - 1) then (σ.size - 1, whereNow P src σ made c.frames) :: made else made
+    let thrown := match c.frames with | .alg f _ _ _ :: _ => if f == n%"Evaluation@ThrowStatement.1" then whereNow P src c.store made c.frames else thrown | _ => thrown
+    let reported := match reportedNow c'.frames with
+      | some (.obj r) => reported ++ [((made.find? fun m => m.1 == (r : Nat)).map (·.2)).getD thrown]
+      | some _ => reported ++ [thrown]
+      | none => reported
     blames P src c' choices made thrown reported
   match step P (hostOps (Page.M p)) c with
   | .next c' => next c' choices
@@ -97,6 +119,8 @@ structure Shown where
   blame : Blame
   /-- how many parts of it are something else than an object, null, or missing: these are less likely to come from a server -/
   odd : Nat
+  /-- how many of the texts are no JSON -/
+  broken : Nat
   size : Nat
 deriving Inhabited
 
@@ -109,7 +133,7 @@ inductive Verdict where
 deriving Inhabited
 
 /-- How many forms of one answer are looked at. -/
-def mostForms : Nat := 400
+def mostForms : Nat := 512
 
 partial def oddIn : Json.Answer → Nat
   | .any | .null => 0
@@ -119,6 +143,10 @@ partial def oddIn : Json.Answer → Nat
 
 def Reply.odd : Reply → Nat
   | .json f => oddIn f
+  | _ => 0
+
+def Reply.broken : Reply → Nat
+  | .notJson => 1
   | _ => 0
 
 def Reply.size : Reply → Nat
@@ -131,7 +159,8 @@ def confirm (S : Setting p) (src : Source) (e : Example) : Option Shown :=
     | [] => none
     | error :: _ =>
       let blame := (blames (p := p) S.P src ((page p S.P).start src) (texts.map sends) [] { line := 0, says := "" } []).headD { line := 0, says := "" }
-      some { texts, error := nameOf error, blame, odd := e.foldl (fun n r => n + r.odd) 0, size := e.foldl (fun n r => n + r.size) 0 }
+      some { texts, error := nameOf error, blame, odd := e.foldl (fun n r => n + r.odd) 0, broken := e.foldl (fun n r => n + r.broken) 0,
+             size := e.foldl (fun n r => n + r.size) 0 }
 
 /-- What can be said in one engine. -/
 def verdict (budget : Nat) (src : Source) (p : EcmaEngine.Profile) : Verdict :=
@@ -146,7 +175,8 @@ def verdict (budget : Nat) (src : Source) (p : EcmaEngine.Profile) : Verdict :=
       | true => .never found.cases
       | false => .unknown ["a plan was found, and the check says no to it"]
     | none => .unknown ((found.unclear.map fun (e, why) => s!"{why}, for example with {" and then ".intercalate (((textsOf e).headD []).map fun t => if t.isEmpty then "any text" else t)}") ++
-        (if found.examples.isEmpty then [] else [s!"{found.examples.length} cases look as if they break the page, and no text was found that does"]))
+        (if found.examples.isEmpty then [] else [s!"{found.examples.length} cases look as if they break the page, and no text was found that does"]) ++
+        (if found.left = 0 then [] else [s!"after {found.cases} cases {found.left} forms of an answer are left that nobody looked at"]))
 
 end
 
@@ -160,11 +190,12 @@ def Shown.before (a b : Shown) : Bool :=
   let text (s : Shown) := s.texts.foldl (fun n t => n + t.length) 0
   if a.odd ≠ b.odd then a.odd < b.odd else if a.size ≠ b.size then a.size < b.size else text a ≤ text b
 
-/-- The examples, one group for each place of the script where an error comes from, and in each the ones first that a server is most likely to send. -/
+/-- The examples, one group for each place of the script where an error comes from, and in each the ones first that a server is most likely to send. Where several answers
+lead there, those come first that are all JSON. -/
 def grouped (examples : List Shown) : List (List Shown) :=
   let sorted := examples.mergeSort Shown.before
   let places := (sorted.map fun e => (e.blame, e.error)).eraseDups
-  places.map fun at_ => sorted.filter fun e => (e.blame, e.error) == at_
+  places.map fun at_ => (sorted.filter fun e => (e.blame, e.error) == at_).mergeSort fun a b => a.broken ≤ b.broken
 
 /-- How many examples are shown for each place. -/
 def mostShown : Nat := 3
