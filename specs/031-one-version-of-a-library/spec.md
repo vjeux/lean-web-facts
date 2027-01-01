@@ -27,7 +27,13 @@ React DOM 19.3.1 is the first one. Nothing here knows React: the same has to wor
 - **FR5 — Found by a program.** Facts SHOULD be proposed by a program that watches runs, and MUST be checked by one with a theorem. The best ones are those that save most steps of the pages in `tests/`.
 - **FR6 — One text, one file.** The facts of a version MUST be kept together with the hash of each text that they are about, and a check MUST refuse a fact about another text. What a new version leaves as it was MAY be taken over when the functions that it is about have the same text and reach the same.
 - **FR7 — The description of React.** For React there MUST be a description that a person can read in an hour, with the sentence of React's documentation beside each rule. It MUST be held against the real React with many small apps and events before anything is proved of it.
-- **FR8 — One theorem.** For a page with the library, the same page with the description in its place MUST show the same, whatever happens and however often: first for apps with states and events only, then for more. With it, a check of an app runs the app's code and the description, and none of the library's.
+- **FR8 — Two theorems for a page that a server renders.** vjeux, Jan 1 2027: "Can we prove that react renders html from jsx elements? And just the render finction returns jsx?" So there MUST be two theorems, and the second one MUST NOT need React DOM:
+  1. **React, once for each version:** for every tree of elements, `renderToString` returns exactly `html` of that tree. Where the tree has a component, React calls it with its properties and goes on with what it returns. What a component has to do for that is a hypothesis with a name.
+  2. **Each page:** its render function returns this tree, for all values of its properties. That runs the page's own code and `jsx` or `createElement`, and nothing of React DOM. For a component it proves the hypothesis of the first theorem.
+- **FR9 — A page that runs in a browser.** For a page with `react-dom-client`, the same page with the description in the library's place MUST show the same, whatever happens and however often: first for apps with states and events only, then for more. With it, a check of an app runs the app's code and the description, and none of the library's.
+- **FR10 — What a function returns for every piece of data.** For a function of a script that calls itself, or that goes through a list, it MUST be possible to prove what it returns for all data of some form, whatever their size. This MUST NOT know React, and MUST work for a script of twenty lines.
+- **FR11 — How deep and how long.** An engine has room for so many calls inside each other, and for so many code units in a String. A theorem for every tree MUST say how many levels the tree may have and how long its text may be, as a function of the tree that can be computed, so that a check of a page can show it. Its text MUST say that a real engine has less room than the model.
+- **FR12 — State that stays.** For a function that can be called again and again, the fact MUST say what has to be so of the library's own variables before a call, and that it is so again after it: of a cache that grows, for example.
 
 ## What was measured
 
@@ -42,6 +48,8 @@ On the same day, with a page that gets a name from a server (`answer()`), in all
 - The check said "the same for every answer" after 144 seconds. Since 671f6fe it takes 41, and the message of that commit should have said that the function was replaced.
 - Loading React takes about 25 of them, in each engine.
 
+On the same day, with React 19.3.1 and React DOM 19.3.1 as npm has them, in Node 26.15.1: 347 `div` elements in each other, each with a text before the next one, in a new process. `renderToString` returns 346 of them, and throws no error. With 346 it returns all. React catches the error that the stack is full, and goes on with an empty stack, but sometimes at the wrong place. So the first sentence of FR8 is false for a tree that is too deep, and FR11 is a part of it.
+
 ## Verification plan
 
 | Req | Verification | Level |
@@ -53,9 +61,69 @@ On the same day, with a page that gets a name from a server (`answer()`), in all
 | FR6 | TODO a check that refuses a fact about another version | conformance |
 | FR7 | `def ReactDom.html` is the description of what a server writes, `lake exe react-dom-check html` holds it against React with random trees; TODO the same for events and states | conformance |
 | FR8 | TODO | proof |
+| FR9 | TODO | proof |
+| FR10 | TODO a function that calls itself, and one that pushes to an Array, each with its theorem for every tree, in `lean/Example` | proof |
+| FR11 | TODO | proof |
+| FR12 | TODO | proof |
 
 ## Decision log
 
 ### DEC-1 — Loading first, then functions, then the description
 
 Loading is the same for every app and needs no new kind of theorem, so it comes first. Facts about functions need the use of a call's fact in the check of a page. The description is the largest part, and the only one that makes a check as short as the app itself. Coordinator's decision, Jan 1 2027.
+
+### DEC-2 — The two theorems meet where React calls a component
+
+The first theorem is about React alone, and each page's theorem about the page alone. They meet in one statement about a function `f` of the page:
+
+> From every real state in which `f` is, a call of `f` with values that stand for these properties comes back with a value that stands for this tree, and every cell that was there is as it was.
+
+That is the hypothesis about a component, and it has a name, so that it can be proved in any way: by a check of the component's code, by a proof in Lean, or as a result of a compiler. It is the same statement as for every other function that only returns something (DEC-4). First come components that read only their properties. Hooks come after them, each as a fact of its own: on a server `useState` returns the state at the beginning, `useContext` the value of the closest provider, `useMemo` what its function gives, `useEffect` nothing, and `useId` the next name.
+
+### DEC-3 — What a piece of code does is read off it as a small program over data
+
+There is a run with unknowns for each case that the code tells apart. From these runs a small program is written down, which has no machine in it, and no store: *ask this question about these values*, *this value is that operation of those*, *take this value apart*, *call that function with these values*, *give this*. It has a plain meaning in Lean, as a function with a number of steps, and it gives nothing where nothing is known: a tree that is too deep, a text that is too long, a tag that isn't described. Then a theorem about a function has two parts:
+
+1. **The machine does what the program says.** Whenever the program gives a result for some data, a real call with values that stand for these data comes back with values that stand for the result. This is checked by a program with a proof, which goes through the runs. Who wrote the small program down isn't trusted. For a small script Lean's kernel can do this check itself.
+2. **The program gives what the description says.** That `html` of every tree is what it gives is an ordinary proof by induction over the tree. The kernel checks it, and nothing in it knows JavaScript.
+
+*Why.* The runs are long and dull, and a computer can do them. What is interesting about a function is the induction, and that is best done where nothing else is in the way. The small program is also of use for itself: two versions of a library can be compared by it, and whoever wants another description proves it about the same program. And only the first part knows how the machine works. Turning code into functions of a logic in this way is known for machine code (Myreen and others, *decompilation into logic*).
+
+*What else was looked at.* To put the description into the check of the runs would need one check for each description, and a page or a library could only be proved to do what somebody had written down before. To prove React's functions by hand over the steps of the standard, as lean-web does for operations such as `Get`, is a long proof for each of them, and one that has to be done again for the next version. A second interpreter of JavaScript that is proved to agree with the steps would make all runs shorter. Nothing here stands in its way, and it can come later.
+
+### DEC-4 — The form of a fact about a piece
+
+A **piece** is a part of a run that begins with some activations on the top of the stack and ends when these have returned: a call of a function, or the rest of a call from the beginning of a round of a loop on. What is said of it:
+
+- **Where it begins:** a small state, with unknowns. Some cells in it may change, and the others stay.
+- **Where it ends:** the value that it returns, the same small state with other unknowns in it, and the small program that says what these are.
+- **The theorem:** take any real state that is the small one with values in the place of its unknowns, with any activations and any contexts below. If the small program gives a result for these values, the real run comes to the end of the piece, with this result in it. Every real cell that isn't one of those that may change is as it was, whoever has it.
+
+So a caller needs to know nothing of what a function does inside. Where the run of the caller comes to the call, its state has to be the one where the piece begins, with the caller's own values in the place of the unknowns: a check finds that, cell by cell, for the few that changed. Then it goes on behind the call, with new unknowns.
+
+The same form serves a function that calls itself, a function of a page that React calls, and a page that calls React. What may be below is what `Facts.Exact.ends_right` allows already, for the activations. For the contexts it's new, since a real stack has many where the small one has one.
+
+### DEC-5 — Data stand in cells that nobody changes
+
+The data of a theorem are a plain inductive type: a value without parts, an object with names, a list. A real value **stands for** such a thing when its object has exactly these properties, each with a value that stands for the part. What is the same object may be there twice.
+
+The cells of the data are no part of the small state, and none of them may be one that the piece changes. So they are as they were all the time, and nobody has to look at them again. An unknown of the small state is one of these values, and no step has looked at it. Where a piece needs to know more, it's taken apart where the piece begins: one run for each form that it can have, with an object in the small state whose parts are unknowns again. A piece can begin in the middle of a function, too. So nothing has to be replaced in the middle of a run.
+
+*Why at the beginning only.* To put an object in the place of an unknown in a running state means to look through all of it. The state where a piece begins differs from the loaded library in a few cells only.
+
+What a library keeps and changes, and whose size nobody knows, such as an Array that it pushes to or a cache, is a variable of the small program. Its cell is described by a list (spec 028 DEC-1), and a `push` makes another list of it.
+
+### DEC-6 — Recursion is an induction over the steps of the small program
+
+The theorem is proved for all pieces of a library at once, by induction over the number of steps that the small program takes: where it calls a piece, that one takes less, so what is said of it is already so. Nothing has to be said about the size of the data there, and functions that call each other are no other case. That the small program comes to an end for every tree is a part of the second half (DEC-3), where the tree is there to do the induction over.
+
+A loop is a piece that begins with a round and ends with a call of itself. It's the form of spec 028 DEC-5 with a call in the place of *again*.
+
+### DEC-7 — In which order
+
+1. A function that calls itself and returns a String, over objects with a fixed set of names: 15 lines of JavaScript, no list, no Array that changes. It needs the form of DEC-4 without cells that change.
+2. The same with pieces that are pushed to an Array.
+3. Children in an Array, with a loop.
+4. React's functions, from the leaves up.
+
+Proposed by the owner of this spec, Jan 1 2027.
