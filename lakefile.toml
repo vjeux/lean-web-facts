@@ -41,3 +41,9 @@ globs = ["ReactDom.+"]
 name = "react-dom-check"
 srcDir = "lean"
 root = "ReactDomCheck"
+
+# Holds what a text is as JSON against `JSON.parse` of Node: `lake exe json-check`.
+[[lean_exe]]
+name = "json-check"
+srcDir = "lean"
+root = "JsonCheck"
