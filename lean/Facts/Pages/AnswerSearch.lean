@@ -10,7 +10,8 @@ Makes the plans that `check` looks at, and the examples. Nothing here is trusted
 
 The search begins with an answer of which nothing is said. Where a step has to know something of it, its form is taken apart, and the run begins again behind `JSON.parse`
 for each of the new forms, the smallest ones first. A run that comes to an error that nobody catches is an example: its form says what the answer has to be. Of two
-scripts the first one runs to its end, and then the second one, and an example is a case in which the two show something else.
+scripts the first one runs to its end, and then the second one, and an example is a case in which the two show something else. Where only a term or a yes or no was lacking, the run
+goes on from there with that, and not from the beginning.
 -/
 
 namespace Facts.Answers
@@ -151,28 +152,38 @@ def needOfAnswer (reads : List Read) (vs : List (Val sorts)) : Option Need := Id
 /-- Where a run comes to in the search: as in the check, or to a step that has to know more. -/
 inductive Place (C : Type) where
   | halts (h : Halt C)
-  | needs (n : Need)
+  /-- what is lacking, and where the run is -/
+  | needs (n : Need) (c : Option C)
 deriving Inhabited
 
 /-- What an operation lacks: it is a term or a question, unless it is about a part of an answer of which nothing is known. -/
 def needOf (reads : List Read) (op : Op) (args : List (Val sorts)) : Need := (needOfAnswer reads args).getD (.term op args)
 
-partial def goFrom (P : Machine.Program) (K : Knowledge sorts) (reads : List Read) (steps : Nat) (c : Running p K) : Place (Running p K) :=
-  if steps = 0 then .needs (.nothing "it takes too many steps") else
-  if callsParse P c then .halts (.sees c) else
-  match Knowledge.call (M := Page.M p) K Summary.all P c with
-  | some c => goFrom P K reads (steps - 1) c
-  | none => match Knowledge.lacksToCall (M := Page.M p) K Summary.all P c with
-    | some (op, args) => .needs (needOf reads op args)
-    | none => match Knowledge.step (M := Page.M p) K P (unknownHost (Page.M p) K) c with
-      | .next c => goFrom P K reads (steps - 1) c
-      | .needs c _ => .halts (.waits c)
-      | .done _ c => .halts (.ends c)
-      | .stop why c => match needOfAnswer reads (valuesAt P K c) with
-        | some n => .needs n
-        | none => match Knowledge.lacksToStep (M := Page.M p) K P c with
-          | some (op, args) => .needs (needOf reads op args)
-          | none => .needs (.nothing s!"{Certify.describe why} {Certify.whereIs c.frames}")
+/-- Where a run comes to, for any model and any host. They are arguments of this function, so what they can do is made once for a run, and not for every step. It's the run of the check
+(`Knowledge.stretch`), and says what is lacking where that one only stops. -/
+def placeOf {M : Model} {H : HostOps M} {α : Type} (K : Knowledge M.toSorts) (ss : List (Summary M)) (P : Machine.Program) (wants : Config M H → Bool) (sees waits ends : Config M H → α)
+    (lacks : Op → List (Value M) → Config M H → α) (stops : Stop → Config M H → α) (long : α) : (budget : Nat) → Config M H → α
+  | 0, _ => long
+  | budget + 1, c => match wants c with
+    | true => sees c
+    | false => match K.call ss P c with
+      | some c => placeOf K ss P wants sees waits ends lacks stops long budget c
+      | none => match K.lacksToCall ss P c with
+        | some (op, args) => lacks op args c
+        | none => match K.step P H c with
+          | .next c => placeOf K ss P wants sees waits ends lacks stops long budget c
+          | .needs c _ => waits c
+          | .done _ c => ends c
+          | .stop why c => stops why c
+
+def goFrom (P : Machine.Program) (K : Knowledge sorts) (reads : List Read) (budget : Nat) (c : Running p K) : Place (Running p K) :=
+  placeOf (M := Page.M p) K Summary.all P (callsParse P) (.halts ∘ .sees) (.halts ∘ .waits) (.halts ∘ .ends) (fun op args c => .needs (needOf reads op args) (some c))
+    (fun why c => match needOfAnswer reads (valuesAt P K c) with
+      | some n => .needs n (some c)
+      | none => match Knowledge.lacksToStep (M := Page.M p) K P c with
+        | some (op, args) => .needs (needOf reads op args) (some c)
+        | none => .needs (.nothing s!"{Certify.describe why} {Certify.whereIs c.frames}") none)
+    (.needs (.nothing "it takes too many steps") none) budget c
 
 /-! ## Examples -/
 
@@ -307,15 +318,16 @@ abbrev Outcome := Except (Nat × Path × Json.Question) Found
 instance : Inhabited Outcome := ⟨.ok {}⟩
 
 mutual
-/-- What comes of a page from here on. -/
+/-- What comes of a page from here on. Where something was lacking, the run goes on from there when it's known, and not from the beginning: with a large library that's most of the time. -/
 partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (a : Small) (questions : Nat) (units : List Nat) : Outcome :=
   let texts := course.texts
   let unclear (why : String) : Outcome := .ok { unclear := [(replies texts reads units, why)], cases := 1 }
   let breaks : Outcome := .ok { examples := [replies texts reads units], cases := 1 }
   match goFrom S.P K reads S.budget (a.conf (p := p) K k) with
-  | .needs (.of i path q) => .error (i, path, q)
-  | .needs (.nothing why) => unclear why
-  | .needs (.term op args) => match Knowledge.shapesOf (M := Page.M p) K args with
+  | .needs (.of i path q) _ => .error (i, path, q)
+  | .needs (.nothing why) _ => unclear why
+  | .needs (.term op args) here => let a := (here.map ofConf).getD a
+    match Knowledge.shapesOf (M := Page.M p) K args with
     | none => unclear "something is unknown that nothing is known of"
     | some shapes =>
       if questions = 0 then unclear "there are too many questions" else
@@ -420,22 +432,26 @@ partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Kno
   return { all with plan := match error.plan, plans with | some e, some each => some (.parse asked e each) | _, _ => none }
 end
 
-/-- What one search finds for a page. -/
-def searchOnce (S : Setting p) (src : Source) : Except String Found :=
-  match startOf (p := p) S.P S.budget src with
-  | none => .error "the page never asks for an answer"
-  | some a => match find S {} [] nothingYet firstUnknown a 200 [] with
-    | .ok r => .ok r
-    | .error _ => .error "a question about an answer that was never read"
+/-- What one search finds for a page that asks for its first answer there. -/
+def searchOnce (S : Setting p) (a : Small) : Except String Found :=
+  match find S {} [] nothingYet firstUnknown a 200 [] with
+  | .ok r => .ok r
+  | .error _ => .error "a question about an answer that was never read"
 
 /-- What the search finds for a page. It goes in rounds, and each one looks at more forms of every answer: a page with two answers has as many cases as there are pairs of
 forms. It ends with a plan, or when nothing is left to look at. When it is clear that there is no plan, the next round is twice as large, and one with some hundred cases
 is enough for the examples. Else it is four times as large, since all of them have to be looked at. -/
-partial def search (S : Setting p) (src : Source) (most : Nat := 16) : Except String Found := do
-  let found ← searchOnce (p := p) { S with most } src
+partial def searchFrom (S : Setting p) (a : Small) (most : Nat := 16) : Except String Found := do
+  let found ← searchOnce (p := p) { S with most } a
   let isClean := found.examples.isEmpty && found.unclear.isEmpty
   if found.plan.isSome || found.left = 0 || most ≥ S.most || found.cases ≥ (if isClean then 20000 else 400) then return found
-  search S src (if isClean then 4 * most else 2 * most)
+  searchFrom S a (if isClean then 4 * most else 2 * most)
+
+/-- The same for a page from its beginning. -/
+def search (S : Setting p) (src : Source) : Except String Found :=
+  match startOf (p := p) S.P S.budget src with
+  | none => .error "the page never asks for an answer"
+  | some a => searchFrom S a
 
 end
 
