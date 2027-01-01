@@ -17,7 +17,8 @@ What is ours is this list:
 - while the page waits, its work is numbered anew, its clock goes by its timers, and timers that were cleared are gone (`Html.Settle`): neither a script nor the visitor can tell, and so a page
   can come back to where it was;
 - the numbers of timers are at most 2147483647, and it isn't counted on how deep timers are nested when that doesn't matter any more (`Html.aNewTimerID`, `Html.atMostSix`);
-- nobody is told the time: the steps that would say it to a script are left out, and those that only note it get 0.
+- nobody is told the time: the steps that would say it to a script are left out, and those that only note it get 0;
+- nobody is told how the page was opened, whether in a frame or by another page, and what name its window had then (`Dom.unknowable`).
 
 The text comes in one piece. A browser may get it in several, and then a timer of the first script can fire before the second script runs. That isn't here.
 -/
@@ -176,6 +177,7 @@ def openAlg : Alg := operation n%"Html.Open" [] <| (Dom.ofAnAgent.mapIdx fun i a
   .act 4 .pushContext [v n%"context"],
   .perform 5 (.call n%"Dom.Guard" [v n%"realm"]),
   .set 6 toBeTold null,
+  Dom.forgetsTheName 0x0601 (.field (v n%"realm") n%"GlobalObject"),
   .act 7 .removeContext [v n%"context"],
   .return_ 8 (v n%"realm")]
 
@@ -215,7 +217,7 @@ def asFarAsKnown (P : Notation.Program) : Notation.Program :=
   let other (a : Alg) (algs : NameMap Alg) := algs.modify (fun b => { b with body := a.body, quantities := a.quantities }) a.id
   let first (steps : List Notation.Step) (id : Name) (algs : NameMap Alg) := algs.modify (Dom.before steps) id
   { P with algs := other Dom.createASimpleException <| other Dom.messageOfTheEngine <| other aNewTimerID <| first atMostSix n%"WithATimerNestingLevel" <| first [.if_ 0 otherEvents [Page.stop 0x0100] []] n%"AddAnEventListener" <|
-      first notesWhatToTell n%"HostPromiseRejectionTracker" <| first saysWhatToTell n%"FireAnEvent" <| first noOnerror n%"TheEventHandlerProcessingAlgorithm" <|
+      first Dom.asksForTheName n%"get Window.name" <| first notesWhatToTell n%"HostPromiseRejectionTracker" <| first saysWhatToTell n%"FireAnEvent" <| first noOnerror n%"TheEventHandlerProcessingAlgorithm" <|
       first [.if_ 0 (has (v n%"el") u%"src") [Page.stop 0x0100] []] n%"PrepareTheScriptElement" <|
       first [.perform 0 (.call n%"Html.StopsFor" [v n%"insertedNode"])] n%"insertion steps of html" <|
       first [.perform 0 (.call n%"Html.StopsFor" [v n%"element"])] n%"attribute change steps of html" P.algs }

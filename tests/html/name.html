@@ -1,0 +1,10 @@
+<!doctype html>
+<title>Hello</title>
+<p id=greeting></p><button id=other>Somebody else</button>
+<script>
+  // `name` is the window's own, so this gives the window a name.
+  var name = "Ann", greeting = document.getElementById("greeting");
+  function greet() { greeting.textContent = "Hello " + name; }
+  document.getElementById("other").onclick = function () { name = name === "Ann" ? "Ben" : "Ann"; greet(); };
+  greet();
+</script>
