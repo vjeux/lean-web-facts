@@ -55,14 +55,34 @@ def Knowledge.parts (K : Knowledge M.toSorts) (σ : M.Store) : List (Value M) �
     | some (p, n), some (ps, m) => some (p :: ps, n + m)
     | _, _ => none
 
+/-- Whether each part is a String, known or not. Then it has as many code units as that String. Of a code unit or a List of them that isn't asked. -/
+def Knowledge.allTexts (K : Knowledge M.toSorts) (vs : List (Value M)) : Bool := vs.all K.isText
+
+/-- Some Strings put together, when they can be too many for one String. It is asked whether they are, and where they are the primitive has no value. -/
+def Knowledge.joinShort (K : Knowledge M.toSorts) (vs : List (Value M)) : Told M.toSorts (Value M) :=
+  match K.isShort vs with
+  | .ok true => K.join vs
+  | .ok false => .error none
+  | .error q => .error q
+
+/-- Whether a primitive puts Strings together that are too many for one String of the implementation, and that is known. Then it comes to the limit. -/
+def Knowledge.isTooLong (K : Knowledge M.toSorts) (σ : M.Store) (p : Notation.Prim) (vs : List (Value M)) : Bool :=
+  match p with
+  | .stringConcat => K.allTexts vs && match K.isShort vs with
+    | .ok b => !b
+    | .error _ => false
+  | _ => false
+
 /-- What a primitive about Strings gives when some are unknown: how they are put together, how long one is, and what is cut out of one. -/
 def Knowledge.ofTexts (K : Knowledge M.toSorts) (σ : M.Store) (p : Notation.Prim) (vs : List (Value M)) : Told M.toSorts (Value M) :=
   match p, vs with
-  | .stringConcat, vs => match K.parts σ vs with
-    | some (ps, n) => match Nat.ble n M.limits.stringLength with
+  | .stringConcat, vs => match K.allTexts vs, K.parts σ vs with
+    | _, some (ps, n) => match Nat.ble n M.limits.stringLength with
       | true => K.join ps
-      | false => .error none
-    | none => .error none
+      | false => match K.allTexts vs with
+        | true => K.joinShort vs
+        | false => .error none
+    | _, none => .error none
   | .join, [.list r, separator] => match (M.elems σ r).all K.isText, separatorOf separator, K.parts σ (between separator (M.elems σ r)) with
     | true, some _, some (ps, n) => match Nat.ble n M.limits.stringLength with
       | true => K.join ps
@@ -99,6 +119,9 @@ def Knowledge.ofUnknowns (K : Knowledge M.toSorts) (σ : M.Store) (p : Notation.
 def Knowledge.runPrim (K : Knowledge M.toSorts) (p : Notation.Prim) (E : Env M) : Res M (List (Value M)) → Res M (Value M)
   | .ok vs σ => match K.readsAll σ p vs, K.ofUnknowns σ p vs with
     | false, .ok v => .ok v σ
+    | false, .error none => match K.isTooLong σ p vs with
+      | true => .fail (.limit n%"String length") σ
+      | false => (carried M p).run K E vs σ
     | _, _ => (carried M p).run K E vs σ
   | .fail why σ => .fail why σ
 
@@ -555,6 +578,58 @@ theorem all_texts (hF : F.Knows K) : ∀ {vs : List (Value M)}, vs.all K.isText 
     obtain ⟨ss, hss⟩ := all_texts hF ht.2
     exact ⟨s :: ss, by rw [List.map_cons, List.map_cons, hs, hss]⟩
 
+theorem strings_strs : ∀ ss : List M.Str, strings (ss.map (.str · : M.Str → Value M)) = some ss
+  | [] => rfl
+  | s :: ss => by simp only [List.map_cons, strings, strings_strs ss, Option.map_some]
+
+/-- What the primitive gives for some Strings: their concatenation, or the limit when they are too many. -/
+theorem concat_strs (E' : Env M) (ss : List M.Str) (τ : M.Store) : Prim.run .stringConcat E' (ss.map .str) τ =
+    match decide ((EcmaEngine.StringCorrect.unitsOfAll ss).length ≤ M.limits.stringLength) with
+    | true => .ok (.str (Prim.concatAll 64 ss)) τ
+    | false => .fail (.limit n%"String length") τ := by
+  have parts : ∀ ss : List M.Str, Prim.strsOfParts τ (ss.map (.str · : M.Str → Value M)) = some ss ∧
+      Prim.partsLength τ (ss.map (.str · : M.Str → Value M)) = (EcmaEngine.StringCorrect.unitsOfAll ss).length := fun ss => by
+    induction ss with
+    | nil => exact ⟨rfl, rfl⟩
+    | cons s ss ih =>
+      refine ⟨by simp only [List.map_cons, Prim.strsOfParts, Prim.strOfPart, ih.1], ?_⟩
+      show M.strLength s + Prim.partsLength τ (ss.map (.str · : M.Str → Value M)) = (M.strUnits s ++ EcmaEngine.StringCorrect.unitsOfAll ss).length
+      rw [ih.2, M.laws.strLength_eq, List.length_append]
+  show Machine.Prim.stringConcat E' _ τ = _
+  unfold Machine.Prim.stringConcat Prim.tooLong
+  rw [(parts ss).1, (parts ss).2, show Nat.ble (EcmaEngine.StringCorrect.unitsOfAll ss).length M.limits.stringLength =
+    decide ((EcmaEngine.StringCorrect.unitsOfAll ss).length ≤ M.limits.stringLength) by rw [Bool.eq_iff_iff, Nat.ble_eq, decide_eq_true_iff]]
+  cases decide ((EcmaEngine.StringCorrect.unitsOfAll ss).length ≤ M.limits.stringLength) <;> rfl
+
+/-- Strings are only put together when they fit, by an answer. -/
+theorem joinShort_sound (hF : F.Knows K) {vs : List (Value M)} (ht : K.allTexts vs = true) {v : Value M} (h : K.joinShort vs = .ok v) (E' : Env M) (τ : M.Store) :
+    Prim.run .stringConcat E' (vs.map F.val) τ = .ok (F.val v) τ := by
+  obtain ⟨ss, hss⟩ := all_texts hF ht
+  have hs : strings (vs.map F.val) = some ss := by rw [hss]; exact strings_strs ss
+  unfold Knowledge.joinShort at h
+  split at h
+  · next hb => rw [hss, concat_strs, isShort_sound hF (spells_of_strings hs) hb, join_sound hF h hs]
+  · cases h
+  · cases h
+
+/-- And where it is known that they don't fit, the primitive comes to the limit. -/
+theorem isTooLong_sound (hF : F.Knows K) {σ : M.Store} {p : Notation.Prim} {vs : List (Value M)} (h : K.isTooLong σ p vs = true) (E' : Env M) (τ : M.Store) :
+    Prim.run p E' (vs.map F.val) τ = .fail (.limit n%"String length") τ := by
+  unfold Knowledge.isTooLong at h
+  split at h
+  · rw [Bool.and_eq_true] at h
+    obtain ⟨ht, h⟩ := h
+    obtain ⟨ss, hss⟩ := all_texts hF ht
+    have hs : strings (vs.map F.val) = some ss := by rw [hss]; exact strings_strs ss
+    split at h
+    · next b hb =>
+      have hb := isShort_sound hF (spells_of_strings hs) hb
+      cases b with
+      | true => cases h
+      | false => rw [hss, concat_strs, hb]
+    · cases h
+  · cases h
+
 /-- spec 025 FR4, FR6: what is said of Strings that are unknown is what the primitive gives for the values that they have. -/
 theorem ofTexts_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {p : Notation.Prim} {vs : List (Value M)} {v : Value M} (hv : K.ofTexts σ p vs = .ok v) (E' : Env M) :
     Prim.run p E' (vs.map F.val) τ = .ok (F.val v) τ := by
@@ -573,7 +648,9 @@ theorem ofTexts_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {p : Not
         show Machine.Prim.stringConcat E' (vs.map F.val) τ = _
         unfold Machine.Prim.stringConcat
         rw [few, ho, join_sound hF hv hs]; rfl
-      · cases hv
+      · split at hv
+        · next ht => exact joinShort_sound hF ht hv E' τ
+        · cases hv
     · cases hv
   · next r separator =>
     split at hv
@@ -655,6 +732,12 @@ theorem runPrim_alike (h : Fills M F R) (hF : F.Knows K) {p : Notation.Prim} {x 
         · exact ofTexts_sound h hF hR hv _
         · exact ofNumbers_sound hF hv _ τ
       rw [gives]; exact .ok hR
+    · split
+      · next ht =>
+        show Alike F R F.val _ (Prim.run p (F.env E) (vs.map F.val) τ)
+        rw [isTooLong_sound hF ht]
+        exact .fail fun _ => ⟨rfl, hR⟩
+      · exact (carried M _).proof h hF hR vs
     · exact (carried M _).proof h hF hR vs
 
 theorem countsByValue_eq (hF : F.Knows K) {p : Notation.Prim} {vs : List (Value M)} (hc : (!countsByValue p vs || K.clears vs) = true) : countsByValue p (vs.map F.val) = countsByValue p vs := by

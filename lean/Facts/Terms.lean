@@ -1,6 +1,7 @@
 import EcmaEngine.StringCorrect
 import Facts.Bounds
 import Facts.Digits
+import Facts.Lengths
 import Facts.Trimming
 import Facts.Within
 
@@ -236,6 +237,7 @@ def Knowledge.also (K : Knowledge M.toSorts) (t : Term M.toSorts) : Knowledge M.
   secret := K.secret
   origin r := if (r : Nat) = t.ref then some (t.op, t.args) else K.origin r
   is := K.is
+  near := K.near
 
 /-- Whether the Symbol or the mark of a term is new. -/
 def Term.isNew (K : Knowledge M.toSorts) (t : Term M.toSorts) : Bool :=
@@ -244,11 +246,16 @@ def Term.isNew (K : Knowledge M.toSorts) (t : Term M.toSorts) : Bool :=
   | .hidden => false
   | _ => (K.shape t.ref).isNone
 
+/-- What is known of the value that an operation gives for some arguments: by their shapes, and of a concatenation by what was answered about its length, too. -/
+def Knowledge.shapeOfTerm (K : Knowledge M.toSorts) (op : Op) (args : List (Value M)) : Option Shape :=
+  match K.shapesOf args with
+  | some ss => match op, op.shape ss with
+    | .concat, some (.string most) => some (.string (K.mostOf args most))
+    | _, s => s
+  | none => none
+
 /-- Whether a term fits what is known before it: its Symbol or its mark is new, its arguments are not, and it has the shape that its operation gives. -/
-def Term.fits (K : Knowledge M.toSorts) (t : Term M.toSorts) : Bool :=
-  t.isNew K && match K.shapesOf t.args with
-    | some ss => decide (t.op.shape ss = some t.shape)
-    | none => false
+def Term.fits (K : Knowledge M.toSorts) (t : Term M.toSorts) : Bool := t.isNew K && decide (K.shapeOfTerm t.op t.args = some t.shape)
 
 /-- What is known with some terms, one after the other, when each fits. -/
 def Knowledge.withTerms (K : Knowledge M.toSorts) : List (Term M.toSorts) → Option (Knowledge M.toSorts)
@@ -428,15 +435,42 @@ theorem Term.cases {t : Term M.toSorts} (new : t.isNew K = true) {w : Value M} (
   | any => rw [hs] at new language; exact .inl ⟨rfl, Option.isNone_iff_eq_none.1 new, language rfl⟩
   | hidden => rw [hs] at new; cases new
 
+omit [DecidableEq (Value M)] in
+theorem shapeOfTerm_args {op : Op} {args : List (Value M)} {s : Shape} (h : K.shapeOfTerm op args = some s) : (K.shapesOf args).isSome = true := by
+  unfold Knowledge.shapeOfTerm at h
+  split at h
+  · next hss => rw [hss]; rfl
+  · cases h
+
+omit [DecidableEq (Value M)] in
+/-- An operation gives a value of this shape. -/
+theorem shapeOfTerm_sound (hF : F.Knows K) {op : Op} {args : List (Value M)} {s : Shape} (h : K.shapeOfTerm op args = some s) : ∃ w, op.value (args.map F.val) = some w ∧ s.Has w := by
+  unfold Knowledge.shapeOfTerm at h
+  split at h
+  case h_2 => cases h
+  next ss hss =>
+  split at h
+  · next most hs =>
+    cases h
+    obtain ⟨w, hw, has⟩ := Op.shape_sound (shapesOf_have hF hss) hs
+    refine ⟨w, hw, ?_⟩
+    cases has with
+    | string s short =>
+      simp only [Op.value, Option.map_eq_some_iff] at hw
+      obtain ⟨ts, hts, e⟩ := hw
+      cases e
+      have spelled := spells_of_strings hts
+      rw [M.laws.strLength_eq, EcmaEngine.StringCorrect.concatAll_units] at short
+      exact .string _ (by rw [M.laws.strLength_eq, EcmaEngine.StringCorrect.concatAll_units]; exact mostOf_sound hF spelled short)
+  · exact Op.shape_sound (shapesOf_have hF hss) h
+
 /-- spec 025 FR4: with a term that fits, its value is known from the others. -/
 theorem Filling.Knows.also (hF : F.Knows K) (hK : K.Closed) {t : Term M.toSorts} (ht : t.fits K = true) : (F.also t).Knows (K.also t) ∧ (K.also t).Closed := by
   simp only [Term.fits, Bool.and_eq_true] at ht
   obtain ⟨new, ht⟩ := ht
-  split at ht
-  case h_2 => cases ht
-  next ss hss =>
   have hs := of_decide_eq_true ht
-  obtain ⟨w, hw, has⟩ := Op.shape_sound (shapesOf_have hF hss) hs
+  obtain ⟨ss, hss⟩ := Option.isSome_iff_exists.1 (shapeOfTerm_args hs)
+  obtain ⟨w, hw, has⟩ := shapeOfTerm_sound hF hs
   have kind := Term.cases new hw has
   have shape (r : Ref) : (K.also t).shape r = if (r : Nat) = t.ref ∧ t.shape.isMarked = false then some t.shape else K.shape r := rfl
   have unknown (r : Ref) : (F.also t).unknown r = if (r : Nat) = t.ref ∧ t.shape.isMarked = false then t.value F else F.unknown r := rfl
@@ -552,10 +586,7 @@ theorem also_same {t : Term M.toSorts} (hF : F.Knows K) (ht : t.fits K = true) (
     (F.also t).unknown = (G.also t).unknown ∧ ∀ r, ((K.also t).marks r).isKnown = true → (F.also t).marks r = (G.also t).marks r := by
   have hs : (K.shapesOf t.args).isSome = true := by
     simp only [Term.fits, Bool.and_eq_true] at ht
-    have := ht.2
-    split at this
-    · next hss => rw [hss]; rfl
-    · cases this
+    exact shapeOfTerm_args (of_decide_eq_true ht.2)
   have same : t.op.value (t.args.map F.val) = t.op.value (t.args.map G.val) := by rw [shapesOf_map (fun r _ => congrFun h r) hF.unknown_ne hm hs]
   constructor
   · funext r
