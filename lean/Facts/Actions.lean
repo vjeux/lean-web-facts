@@ -27,9 +27,10 @@ execution contexts there are; and where an event of the memory has its place, an
 def Knowledge.clearFor (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) (cx : List Ref) : Action → List (Value M) → Bool
   | .createDataProperty, k :: more | .createAccessorProperty, k :: more | .replaceWithData, k :: more => K.clear k && more.all (K.knowsAttributes σ)
   | .setAttributes, [k, .obj o, .record d] => K.clear k && K.saysKey o k && K.knowsAttributes σ (.record d)
-  | .setFieldNamed, [.obj r, n, _] => match Prim.fieldName n with
+  | .setFieldNamed, [.obj r, n, _] | .setFieldNamed, [.record r, n, _] => match Prim.fieldName n with
     | some f => K.tellsOf r f
     | none => true
+  | .setComponent, [.record r, .enum f, _] | .removeField, [.record r, .enum f] => K.tellsOf r f
   | .setBoundValue, .record env :: .str n :: _ | .recordInitialized, .record env :: .str n :: _ => K.saysOf env n
   | .replaceWithAccessor, k :: _ | .removeOwnProperty, k :: _ => K.clear k
   | .remove, v :: .list r :: more | .replace, v :: .list r :: _ :: more => (K.amongIn (!more.isEmpty) v (M.elems σ r)).isSome

@@ -66,6 +66,30 @@ def tested (K : Knowledge Js.toSorts) (t : Test) : Bool := match K.test ⟨es202
 #guard !tested secrets (.hasSlot (.var 0) n%"ECMAScriptCode")
 #guard tested .nothing (.hasSlot (.var 0) n%"ECMAScriptCode")
 
+/-! Nobody writes what a cell keeps to itself either. One run has something else there than the other one, and a step that is the same in both can't know what it would have to write. -/
+
+/-- An execution context of a call of the function. Its variables are its own business, too. -/
+def context : Ref × Js.Store := Js.alloc one.2 n%"execution context" [(n%"Function", .obj one.1), (n%"Realm", .null), (n%"LexicalEnvironment", .null)]
+
+/-- The function and the context keep their secret fields to themselves. -/
+def both : Knowledge Js.toSorts := { Knowledge.nothing with secret := some fun r => Nat.beq r one.1 || Nat.beq r context.1 }
+
+/-- Whether a component of the context can be written. -/
+def writes (K : Knowledge Js.toSorts) (component : Name) : Bool := match K.act .setComponent ⟨es2026, [], [], 0⟩ [.record context.1, .enum component, .undefined] context.2 [] with
+  | .ok _ _ => true
+  | .fail _ _ => false
+
+#guard writes both n%"Realm" && !writes both n%"LexicalEnvironment"
+#guard writes .nothing n%"LexicalEnvironment"
+
+/-- Whether an assignment to a field goes on. -/
+def assigns (K : Knowledge Js.toSorts) (field : Name) : Bool := match K.onlyTold field (.ok [.record context.1, .undefined] context.2) with
+  | .ok _ _ => true
+  | .fail _ _ => false
+
+#guard assigns both n%"Realm" && !assigns both n%"LexicalEnvironment"
+#guard assigns .nothing n%"LexicalEnvironment"
+
 /-- The filling for that: nothing else is unknown. -/
 def filling : Filling sorts := { addr := id, addr_inj := .inl, unknown := fun _ => none, secret := (Nat.beq · one.1) }
 
