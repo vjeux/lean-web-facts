@@ -134,10 +134,10 @@ variable {p : EcmaEngine.Profile}
 
 /-- How what the host of a page keeps is copied. -/
 structure Copies (W : Watch p) where
-  /-- the addresses in it -/
-  refs : W.Kept → List Ref
-  /-- the same with its addresses changed, where nothing has been logged -/
-  moved : (Ref → Ref) → W.Kept → W.Kept
+  /-- the values in it -/
+  values : W.Kept → List (Val sorts)
+  /-- the same with others in their places, where nothing has been logged -/
+  withValues : List (Val sorts) → W.Kept → W.Kept
   /-- a number for all else that it has -/
   rest : W.Kept → UInt64
   /-- what the host of a run with unknowns would keep in the place of the page's host -/
@@ -152,7 +152,7 @@ def ofConf (C : Copies W) (c : W.Conf) : W.State := ⟨c.frames, c.context, c.ag
 def ofSmall {K : Knowledge sorts} {agent : Ref} (c : W.Small K agent) : W.State := ⟨c.frames, c.context, c.agent, c.store, c.host⟩
 
 /-- Everything that leads to a cell but for the cells themselves. -/
-def rootsOf (C : Copies W) (a : W.State) : List Ref := a.frames.flatMap Frame.refs ++ a.context ++ a.agent :: C.refs a.host
+def rootsOf (C : Copies W) (a : W.State) : List Ref := a.frames.flatMap Frame.refs ++ a.context ++ a.agent :: (C.values a.host).flatMap Val.refs
 
 /-- A copy of a state. -/
 structure Copy (W : Watch p) where
@@ -197,7 +197,7 @@ def copy (C : Copies W) {ground : Exact.Ground} (here : ground.Place) (a : W.Sta
     if let some c := σ.cell? r then τ := (τ.add (movedCell f c)).2
   let back := order.zipIdx.foldl (fun (back : Array Nat) (r, i) => back.set! (r - m) i) (Array.replicate (σ.size - m) order.size)
   return {
-    state := { frames := a.frames.map (movedFrame f), context := a.context.map f, agent := f a.agent, store := τ, host := C.moved f a.host }
+    state := { frames := a.frames.map (movedFrame f), context := a.context.map f, agent := f a.agent, store := τ, host := C.withValues ((C.values a.host).map (movedVal f)) a.host }
     changed := different
     table := ⟨order.map (· - m), back⟩ }
 
@@ -268,7 +268,7 @@ def addCopy (C : Copies W) (ground : Exact.Ground) (isText : Ref → Bool) (c : 
   let mut c := c.tag a.agent
   for r in a.context do c := c.tag r
   for f in a.frames do c := c.addFrame isText f
-  for r in C.refs a.host do c := c.tag r
+  for v in C.values a.host do c := c.add isText v
   c := { c with rest := mixHash c.rest (C.rest a.host) }
   for i in x.own ground do
     if let some y := a.store.cell? i then c := (c.tag i).addCell isText y
@@ -314,14 +314,15 @@ def putCell (c : Cell) : Put Cell := do
     | b => return (k, b)
   return cellOf c.kind fields elems props bindings (← c.suspended.mapM (putFrame g))
 
-def putCopy (ground : Exact.Ground) (x : Copy W) : Put (Copy W) := do
+def putCopy (C : Copies W) (ground : Exact.Ground) (x : Copy W) : Put (Copy W) := do
   let frames ← x.state.frames.mapM (putFrame g)
+  let host := C.withValues (← (C.values x.state.host).mapM (putVal g)) x.state.host
   let mut σ := x.state.store
   for i in x.own ground do
     if let some c := σ.cell? i then
       let c ← putCell g c
       σ := σ.change (fun _ => c) i
-  return { x with state := { x.state with frames, store := σ } }
+  return { x with state := { x.state with frames, store := σ, host } }
 
 end
 

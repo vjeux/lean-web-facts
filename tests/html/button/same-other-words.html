@@ -1,0 +1,4 @@
+<!doctype html><title>A</title><button id=button>Go</button><script>
+let clicks = 0; const button = document.querySelector ? document.getElementById("button") : null;
+button.addEventListener("click", () => { clicks = clicks === 2 ? 0 : clicks + 1; button.textContent = `Clicked ${clicks}`; });
+</script>

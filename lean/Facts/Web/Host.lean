@@ -58,9 +58,9 @@ def Knowledge.pageOps (K : Knowledge M.toSorts) (alg : AlgId) (args : List (Valu
   | [] => Web.named alg [
       (n%"NextWork", K.nextWork), (n%"IsAnyTaskRunnable", Web.isAnyTaskRunnable), (n%"TheChosenTaskQueue", Web.theChosenTaskQueue),
       (n%"HasAMicrotask", Web.hasAMicrotask), (n%"DequeueAMicrotask", Web.dequeueAMicrotask), (n%"LeaveTheCause", Web.leaveTheCause),
-      (n%"UnsafeSharedCurrentTime", Web.unsafeSharedCurrentTime), (n%"NewUniqueInternalValue", Web.newUniqueInternalValue), (n%"ThePageToOpen", Web.thePageToOpen),
+      (n%"UnsafeSharedCurrentTime", Web.unsafeSharedCurrentTime), (n%"ThePageToOpen", Web.thePageToOpen),
       (n%"#registersForCleanup", Web.registersForCleanup), (n%"#currentTime", Host.currentTime), (n%"#currentTimeInNanoseconds", Host.currentTimeInNanoseconds),
-      (n%"#random", Host.random), (n%"CollectGarbageBetweenTasks", Web.collectGarbageBetweenTasks)]
+      (n%"#random", Host.random), (n%"CollectGarbageBetweenTasks", Web.collectGarbageBetweenTasks), (n%"WaitAWhile", Web.waited n%"WaitAWhile")]
   | [a] => Web.named alg [
       (n%"#hostReferences", Web.hostReferences a), (n%"#garbageToTake", garbageToTake a), (n%"EnqueueAMicrotask", Web.enqueueAMicrotask a),
       (n%"KeepTheCause", K.keepTheCause a), (n%"EnterTheCause", Web.enterTheCause a),
@@ -75,8 +75,10 @@ def Knowledge.pageOps (K : Knowledge M.toSorts) (alg : AlgId) (args : List (Valu
   | [.enum source, a] => Web.named alg [(n%"AppendToTaskQueue", Web.appendToTaskQueue source a), (n%"InParallel", Web.inParallel source a)]
   | [.str destination, .str initiator, method, .str url] => Web.named alg [(n%"LogARequest", Web.logARequest destination initiator method url)]
   | [.enum kind, thrown, .str string] => Web.named alg [(n%"LogAnError", K.logAnError kind thrown string)]
+  | [.obj _, .math _] => Web.named alg [(n%"WaitUntilItHasBeenActiveFor", Web.waited n%"WaitUntilItHasBeenActiveFor")]
+  | [.obj _, .str _, .math _] => Web.named alg [(n%"WaitForTheEarlierOnes", Web.waited n%"WaitForTheEarlierOnes")]
   | [.text method, .str url, steps] => Web.named alg [(n%"WaitForAnAnswer", Web.waitForAnAnswer (.text method) url steps)]
-  | [.math (.int (.ofNat key)), .str ordering, .math (.int (.ofNat n)), steps] => Web.named alg [(n%"StartATimer", Web.startATimer key ordering n steps)]
+  | [.str ordering, .math (.int (.ofNat n)), steps] => Web.named alg [(n%"StartATimer", Web.startATimer ordering n steps)]
   | [.str domain, .bool checkHyphens, .bool checkBidi, .bool checkJoiners, .bool useStd3AsciiRules, .bool transitionalProcessing, .bool verifyDnsLength,
       .bool ignoreInvalidPunycode] =>
     Web.named alg [(n%"UnicodeToASCII",
@@ -99,9 +101,8 @@ theorem named_mem {alg : AlgId} : ∀ {fs : List (Name × Host.Op M (Web.State M
 theorem op_waitForAnAnswer (more : Web.StoreOps M) (assembly : Web.AssemblyOps M) (method url : M.Str) (steps : Value M) :
     (Web.environment M more assembly).toOps.op n%"WaitForAnAnswer" [.text method, .str url, steps] = Web.waitForAnAnswer (.text method) url steps := by cases steps <;> rfl
 
-theorem op_startATimer (more : Web.StoreOps M) (assembly : Web.AssemblyOps M) (key : Nat) (ordering : M.Str) (n : Nat) (steps : Value M) :
-    (Web.environment M more assembly).toOps.op n%"StartATimer" [.math (.int (.ofNat key)), .str ordering, .math (.int (.ofNat n)), steps] =
-      Web.startATimer key ordering n steps := by cases steps <;> rfl
+theorem op_startATimer (more : Web.StoreOps M) (assembly : Web.AssemblyOps M) (ordering : M.Str) (n : Nat) (steps : Value M) :
+    (Web.environment M more assembly).toOps.op n%"StartATimer" [.str ordering, .math (.int (.ofNat n)), steps] = Web.startATimer ordering n steps := by cases steps <;> rfl
 
 /-- spec 020 FR8: what runs in the place of an operation of a page does what lean-web's page does with any values in the place of the unknowns. -/
 theorem pageOps_go (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) {O : Nat → Nat → Outside → Outside → Prop} (hO : Outsides O) {alg : AlgId} {args : List (Value M)}
@@ -122,13 +123,13 @@ theorem pageOps_go (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) {O :
     · exact dequeueAMicrotask_alike hR next (k + 1) (k' + 1)
     · exact leaveTheCause_alike hR next (k + 1) (k' + 1)
     · exact unsafeSharedCurrentTime_alike hR next (k + 1) (k' + 1)
-    · exact newUniqueInternalValue_alike hR next (k + 1) (k' + 1)
     · exact thePageToOpen_alike hR next (k + 1) (k' + 1) h (hO.page hh.outside)
     · exact registersForCleanup_alike hR next (k + 1) (k' + 1)
     · exact drawn_alike hR next (k + 1) (k' + 1) _ fun _ => rfl
     · exact drawn_alike hR next (k + 1) (k' + 1) _ fun _ => rfl
     · exact drawn_alike hR next (k + 1) (k' + 1) _ fun _ => rfl
     · exact collectGarbageBetweenTasks_alike hR next (k + 1) (k' + 1)
+    · exact waited_alike hR next (k + 1) (k' + 1) _
   · next a =>
     have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
@@ -173,6 +174,14 @@ theorem pageOps_go (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) {O :
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
     obtain ⟨rfl, rfl⟩ := hm
     exact logAnError_alike hR hh (k + 1) (k' + 1) nb h hF (fun kind name message c => hO.reported kind name message c hh.outside) kind thrown string
+  · have hm := named_mem hf
+    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
+    obtain ⟨rfl, rfl⟩ := hm
+    exact waited_alike hR next (k + 1) (k' + 1) _
+  · have hm := named_mem hf
+    simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
+    obtain ⟨rfl, rfl⟩ := hm
+    exact waited_alike hR next (k + 1) (k' + 1) _
   · next method url steps =>
     have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
@@ -180,14 +189,13 @@ theorem pageOps_go (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) {O :
     show AnswersAlike Eq F R _ _ ((Web.environment M more assembly).toOps.op n%"WaitForAnAnswer" [.text method, .str url, F.val steps] (k' + 1) τ t)
     rw [op_waitForAnAnswer]
     exact waitForAnAnswer_alike hR next (k + 1) (k' + 1) nb (.text method) url steps
-  · next key ordering n steps =>
+  · next ordering n steps =>
     have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
     obtain ⟨rfl, rfl⟩ := hm
-    show AnswersAlike Eq F R _ _ ((Web.environment M more assembly).toOps.op n%"StartATimer" [.math (.int (.ofNat key)), .str ordering, .math (.int (.ofNat n)), F.val steps]
-      (k' + 1) τ t)
+    show AnswersAlike Eq F R _ _ ((Web.environment M more assembly).toOps.op n%"StartATimer" [.str ordering, .math (.int (.ofNat n)), F.val steps] (k' + 1) τ t)
     rw [op_startATimer]
-    exact startATimer_alike hR next (k + 1) (k' + 1) key ordering n steps
+    exact startATimer_alike hR next (k + 1) (k' + 1) ordering n steps
   · have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
     obtain ⟨rfl, rfl⟩ := hm
@@ -223,7 +231,12 @@ theorem bindings_alone {S : Web.Bindings.Source} {agent : Ref} {alg : AlgId} {ar
     have hm := called_mem hg
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
     obtain ⟨rfl, -⟩ := hm
-    exact ⟨by decide, rfl, by cases this <;> rfl⟩
+    refine ⟨by decide, rfl, ?_⟩
+    cases this with
+    | math x => cases x with
+      | int n => cases n <;> rfl
+      | _ => rfl
+    | _ => rfl
   · have hm := called_mem hg
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
     rcases hm with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> exact ⟨by decide, rfl, rfl⟩

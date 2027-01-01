@@ -4,8 +4,8 @@ import Facts.Pages.ClickHost
 /-!
 # The host of the page that gets an answer, with unknowns
 
-The text of an answer is an unknown String. The host of a run with unknowns keeps what is known of each entry of the log: an error with what it says, or a line, with its text where that
-doesn't depend on an answer. `host_goes` says that the real host does the same with the texts in their place (spec 025 FR2, spec 027 FR6).
+The text of an answer is an unknown String. The host of a run with unknowns keeps what is known of each entry of the log: an error with what it says, or a line, with its
+text where that doesn't depend on an answer. `host_goes` says that the real host does the same with the texts in their place (spec 025 FR2, spec 027 FR6).
 -/
 
 namespace Facts.Answers

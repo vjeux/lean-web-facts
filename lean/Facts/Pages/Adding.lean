@@ -299,8 +299,10 @@ theorem LogsOne.reported (σ : M.Store) (l : Ledger) (k : Nat) (kind : ErrorKind
   unfold Web.reported
   split <;> exact .error _ _ _ _ rfl rfl
 
-theorem LogsOne.startSteps (id : State M → Nat) (source : Name) (waiting : State M → Waiting) (steps : Value M) : LogsOne (startSteps id source waiting steps) := fun _ _ _ _ h => by
+theorem LogsOne.startSteps (source : Name) (waiting : State M → Waiting) (steps : Value M) : LogsOne (startSteps source waiting steps) := fun _ _ _ _ h => by
   unfold Web.startSteps at h; web_logs_nothing h
+
+theorem LogsOne.waited (op : Name) : LogsOne (M := M) (waited op) := fun _ _ _ _ h => by unfold Web.waited at h; web_logs_nothing h
 
 /-- For a table that is written down, that is one fact for each of its operations. -/
 def EachLogsOne : List (Name × Op M (State M)) → Prop
@@ -319,7 +321,7 @@ theorem EachLogsOne.named {alg : AlgId} : ∀ {fs : List (Name × Op M (State M)
 theorem logs_named {alg : AlgId} {fs : List (Name × Op M (State M))} {f : Op M (State M)} (h : named alg fs = some f) (each : EachLogsOne fs) : LogsOne f := each.named h
 
 theorem logs_noArgs : EachLogsOne (M := M) noArgs := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, .drawn, .drawn, .drawn, ?_, trivial⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, .drawn, .drawn, .drawn, ?_, .waited _, trivial⟩
   · intro k σ s s' h
     unfold nextWork at h
     split at h
@@ -337,10 +339,9 @@ theorem logs_noArgs : EachLogsOne (M := M) noArgs := by
   · intro k σ s s' h; cases h; exact .none rfl rfl
   · intro k σ s s' h; cases h; exact .none rfl rfl
   · intro k σ s s' h; cases h; exact .none rfl rfl
-  · intro k σ s s' h; cases h; exact .none rfl rfl
 
 theorem logs_oneArg (a : Value M) : EachLogsOne (oneArg a) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, .startSteps _ _ _ _, ?_, ?_, ?_, ?_, .unsupported _, ?_, ?_, ?_, trivial⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, .startSteps _ _ _, ?_, ?_, ?_, ?_, .unsupported _, ?_, ?_, ?_, trivial⟩
   · intro k σ s s' h; unfold hostReferences at h; web_logs_nothing h
   · intro k σ s s' h
     unfold garbageToTake at h
@@ -379,7 +380,7 @@ theorem logs_own {alg : AlgId} {args : List (Value M)} {f : Op M (State M)} (h :
   split at h
   · exact logs_noArgs.named h
   · exact (logs_oneArg _).named h
-  · refine logs_named h ⟨?_, .startSteps _ _ _ _, trivial⟩
+  · refine logs_named h ⟨?_, .startSteps _ _ _, trivial⟩
     intro k σ s s' h; unfold appendToTaskQueue at h; web_logs_nothing h
   · refine logs_named h ⟨?_, trivial⟩
     intro k σ s s' h
@@ -387,6 +388,8 @@ theorem logs_own {alg : AlgId} {args : List (Value M)} {f : Op M (State M)} (h :
     split at h
     · exact False.elim h
     · cases h; exact .effect _ _ rfl rfl
+  · exact logs_named h ⟨.waited _, trivial⟩
+  · exact logs_named h ⟨.waited _, trivial⟩
   · refine logs_named h ⟨?_, trivial⟩
     intro k σ s s' h
     unfold logAnError at h
@@ -399,13 +402,12 @@ theorem logs_own {alg : AlgId} {args : List (Value M)} {f : Op M (State M)} (h :
     unfold waitForAnAnswer at h
     split at h
     · exact False.elim h
-    · exact LogsOne.startSteps _ _ _ _ k σ s s' h
+    · exact LogsOne.startSteps _ _ _ k σ s s' h
   · refine logs_named h ⟨?_, trivial⟩
     intro k σ s s' h
     unfold startATimer at h
     split at h
-    · exact LogsOne.startSteps _ _ _ _ k σ s s' h
-    · exact False.elim h
+    · exact LogsOne.startSteps _ _ _ k σ s s' h
     · exact False.elim h
   · refine logs_named h ⟨?_, trivial⟩
     intro k σ s s' h; cases h; exact .none rfl rfl

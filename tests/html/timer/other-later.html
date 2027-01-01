@@ -1,0 +1,5 @@
+<!doctype html><title>Timer</title><button id=b>Start</button><p id=t>0</p><script>
+var n = 0, id = null, b = document.getElementById("b"), t = document.getElementById("t");
+function tick() { n = (n + 1) % 3; t.textContent = n; id = setTimeout(tick, 200); }
+b.onclick = function () { if (id === null) { id = setTimeout(tick, 100); b.textContent = "Stop"; } else { clearTimeout(id); id = null; b.textContent = "Start"; } };
+</script>

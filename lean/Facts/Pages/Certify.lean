@@ -168,11 +168,11 @@ def Draft.isSame (d e : Draft W) : Bool :=
 def Draft.unknowns (d : Draft W) : List (Nat × Shape) := d.shapes.toList.zipIdx.map fun (s, i) => (base + i, s)
 
 /-- A state of the list from one that the page comes to. -/
-def draft (ground : Exact.Ground) (u : Unknown) (t : Two W) : Draft W :=
+def draft (C : Copies W) (ground : Exact.Ground) (u : Unknown) (t : Two W) : Draft W :=
   let g := fun i => u.places[i]?.map fun n => Val.sym (base + n)
   if u.places.isEmpty then { shapes := #[], one := t.one.state, two := t.two.state, content := t.content } else
-    let (one, n) := (putCopy g ground t.one).run 0
-    let (two, _) := (putCopy g ground t.two).run n
+    let (one, n) := (putCopy g C ground t.one).run 0
+    let (two, _) := (putCopy g C ground t.two).run n
     { shapes := u.shapes, one := one.state, two := two.state, content := { t.content with scalars := t.content.scalars.mapIdx fun i v => (g i).getD v } }
 
 /-- Whether two states are the same but for their Numbers and Strings. -/
@@ -283,13 +283,13 @@ structure Way where
   limit : Nat
 
 /-- Where the page is when it comes to a state: one of the list, or a new one at its end. -/
-def settle (budget : Nat) (ground : Exact.Ground) (opened : Opened) (way : Way) : Two W × Knowledge sorts → StateT (Array (Draft W)) (Except Gap) Watch.Turn := fun (t, K) => do
+def settle (budget : Nat) (C : Copies W) (ground : Exact.Ground) (opened : Opened) (way : Way) : Two W × Knowledge sorts → StateT (Array (Draft W)) (Except Gap) Watch.Turn := fun (t, K) => do
   let list ← get
   for d in list, i in [0:list.size] do
     if let some values := d.values K t.content then return { farOne := .toWait budget, farTwo := .toWait budget, next := i, tableOne := t.one.table, tableTwo := t.two.table, values }
   let u := opened.unknownIn t.content
   if let some c := u.wider (p := p) way.isApart way.limit (list.toList.map (·.content)) K t.content then throw (.wider t.content.rest c)
-  let d := draft ground u t
+  let d := draft C ground u t
   let some values := d.values K t.content | throw (.failed (.stopped "a state that isn't itself"))
   set (list.push d)
   return { farOne := .toWait budget, farTwo := .toWait budget, next := list.size, tableOne := t.one.table, tableTwo := t.two.table, values }
@@ -305,7 +305,10 @@ def tryAll (S : Setting W) (d : Draft W) : Except Failure (Tried W) := do
   match W.sight K d.one.store d.one.host, W.sight K d.two.store d.two.host with
   | some s, some s' => if s ≠ s' then throw (.different "document")
   | _, _ => throw (.stopped "nobody knows what one sees")
-  let tried := (happening K d.one).map fun x => (x, Task.spawn fun _ =>
+  let first := happening K d.one
+  let second := happening K d.two
+  unless first.all second.contains && second.all first.contains do throw (.different "choice of what can happen")
+  let tried := first.map fun x => (x, Task.spawn fun _ =>
     let second := runFrom S K d.two x
     match begun K d.one x with
     | some c => casesOf S d.one d.two x K 0 mostQuestions none (some second) (runUntil S.budget c)
@@ -326,7 +329,7 @@ def lifted {ε σ α : Type} : Except ε α → ExceptT ε (StateM σ) α
 
 /-- All states that the page comes to from the first one, if there are `most` at most, and the cases of their events. What was tried before is kept. -/
 def close (S : Setting W) (way : Way) (most : Nat) (opened : Opened) (t : Two W) : ExceptT Gap (StateM (Cache W)) W.Certificate := do
-  let first := draft S.ground (opened.unknownIn t.content) t
+  let first := draft S.copies S.ground (opened.unknownIn t.content) t
   let some values := first.values Knowledge.nothing t.content | throw (.failed (.stopped "a first state that isn't itself"))
   let mut list := #[first]
   let mut places : Array W.Place := #[]
@@ -336,7 +339,7 @@ def close (S : Setting W) (way : Way) (most : Nat) (opened : Opened) (t : Two W)
     let tried := (((← get).find? fun e => d.isSame e.1).map fun e => e.2.get).getD (tryAll S d)
     let mut events := []
     for (x, cases) in ← lifted (tried.mapError .failed) do
-      let (cases, list') ← lifted ((mapCases (settle S.budget S.ground opened way) cases).run list)
+      let (cases, list') ← lifted ((mapCases (settle S.budget S.copies S.ground opened way) cases).run list)
       list := list'
       events := events ++ [(x, cases)]
     places := places.push { unknowns := d.unknowns, one := d.one, two := d.two, next := .waits events }
@@ -352,11 +355,14 @@ def closeWith (S : Setting W) (way : Way) (most : Nat) (t : Two W) : (rounds : N
     | .error (.failed why) => throw why
     | .error (.wider rest c) => closeWith S way most t n (opened.insert rest (c :: (opened.getD rest []).filter fun d => !d.isIn c))
 
+/-- How many values are few, one after the other. A page can have a count that comes back and a number that grows for ever, such as that of its last timer, and the second one has more values. -/
+def limits : List Nat := [2, 3, 5, 8]
+
 /-- A certificate for two scripts from where the page waits for the first time. If a Number with few values is taken for any Number, something can look possible that isn't. So the
 search tries again with classes of states that are kept apart, and with more values. -/
 def certify (S : Setting W) (most : Nat) (c d : W.Conf) : Except Failure W.Certificate :=
   let t := S.two S.inPage Knowledge.nothing (ofConf S.copies c) (ofConf S.copies d)
   let try_ := fun isApart limit => closeWith S ⟨isApart, limit⟩ most t 32 {}
-  ((tryCatch (try_ false 2) fun _ => tryCatch (try_ true 2) fun _ => tryCatch (try_ false 8) fun _ => tryCatch (try_ true 8) fun _ => try_ false most).run.run #[]).1
+  ((limits.foldr (fun limit rest => tryCatch (try_ false limit) fun _ => tryCatch (try_ true limit) fun _ => rest) (try_ false most)).run.run #[]).1
 
 end Facts.Certify

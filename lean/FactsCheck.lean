@@ -1,3 +1,4 @@
+import Facts.Check.Answers
 import Facts.Check.Axioms
 import Facts.Check.Engines
 import Facts.Check.Names
@@ -7,12 +8,18 @@ import Facts.Pages.Waits
 /-!
 # `facts-check`
 
-`lake exe facts-check same [--page print|button|dom] <before.js> <after.js>…` asks for each other script whether it does the same as the first one: in the engine of each browser, and
+`lake exe facts-check same [--page print|button|dom|html] <before.js> <after.js>…` asks for each other script whether it does the same as the first one: in the engine of each browser, and
 on a page that waits whatever the visitor clicks and however often. It says so for each, and ends with 1 when the answer is no for one of them. It can say no although they do the same.
 
-`lake exe facts-check named [--page print|button|dom] <script.js> <other.js>…` is for the tests. The answer has to be yes for a file whose name begins with `same`, and no for the others.
+With `--page html` the files are whole pages, each an HTML text with its scripts in it. They show the same whatever is clicked and whichever timer or task comes first.
+
+`lake exe facts-check named [--page print|button|dom|html] <script.js> <other.js>…` is for the tests. The answer has to be yes for a file whose name begins with `same`, and no for the others.
+
+`lake exe facts-check answers <page.js>…` asks of a page that gets texts from `answer()`, as from a server, whether some text leads to an error that nobody catches. It says that none does, or
+shows the texts that do, or says that it doesn't know (spec 027 FR6). With `--test` the name of a file begins with what it has to say: `never`, `breaks` or `unknown`.
 
 `lake exe facts-check stops <file.js>…` asks whether the run of each script stops, as it has to where a browser may have something that the page doesn't know (spec 010 FR9), and says why.
+`stops --page html` asks the same of whole pages, with everything that can be clicked there.
 
 `lake exe facts-check engines [--long] <known.md> <folder> <prelude.js>` holds the page that prints against what real engines print for lean-web's collection of programs: the folder
 is `tests/profiles` of lean-web, and the prelude `crates/differential/src/prelude.js`. The page has to say what the engine says, or stop, but for the ones in the table of a file
@@ -55,6 +62,7 @@ def pageNamed : String → Option (Source → Source → IO (Bool × String))
       return (isSame, if isSame then "the same" else whyNot first out)
   | "button" => some (waiting Click.pages)
   | "dom" => some (waiting Dom.pages)
+  | "html" => some (waiting Html.pages)
   | _ => none
 where
   waiting (page : Pages) (first : Source) : Source → IO (Bool × String) :=
@@ -65,7 +73,7 @@ where
 
 /-- Compares scripts with the first one. In a test the name of a file says what the answer has to be. -/
 def compare (page first : String) (others : List String) (isTest : Bool) : IO UInt32 := do
-  let some answer := pageNamed page | IO.eprintln s!"no page {page}: there are print, button and dom"; return 2
+  let some answer := pageNamed page | IO.eprintln s!"no page {page}: there are print, button, dom and html"; return 2
   let answer := answer (Source.ofString (← IO.FS.readFile first))
   let mut bad := 0
   for path in others do
@@ -76,9 +84,23 @@ def compare (page first : String) (others : List String) (isTest : Bool) : IO UI
     (← IO.getStdout).flush
   return if bad == 0 then 0 else 1
 
+/-- Whether each of some pages is refused, also beside itself, because its run stops: where a browser may do something that the page doesn't know. -/
+def checkPages (files : List String) : IO UInt32 := do
+  let mut bad := 0
+  let engines := Html.pages.ready
+  for path in files do
+    let src := Source.ofString (← IO.FS.readFile path)
+    let answers ← (engines.map fun load => Task.spawn fun _ => answerOf (load src) src).mapM fun t => IO.wait t
+    let stops := answers.all fun (isSame, says) => !isSame && says.startsWith "no certificate"
+    unless stops do bad := bad + 1
+    IO.println s!"{if stops then "" else "WRONG: "}{path}: {", ".intercalate (answers.map (·.2)).eraseDups}"
+    (← IO.getStdout).flush
+  return if bad == 0 then 0 else 1
+
 def usage : String :=
-  "usage: facts-check same [--page print|button|dom] <before.js> <after.js>…\n       facts-check named [--page print|button|dom] <script.js> <other.js>…\n" ++
-  "       facts-check stops <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>\n" ++
+  "usage: facts-check same [--page print|button|dom] <before.js> <after.js>…\n       facts-check same --page html <before.html> <after.html>…\n" ++
+  "       facts-check named [--page print|button|dom|html] <script.js> <other.js>…\n       facts-check answers [--test] <page.js>…\n" ++
+  "       facts-check stops [--page html] <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>\n" ++
   "       facts-check axioms [library…]\n       facts-check specs [folder] [library…]"
 
 def main (args : List String) : IO UInt32 := do
@@ -87,6 +109,9 @@ def main (args : List String) : IO UInt32 := do
   | "same" :: first :: others => compare "print" first others false
   | "named" :: "--page" :: page :: first :: others => compare page first others true
   | "named" :: first :: others => compare "print" first others true
+  | "answers" :: "--test" :: files => Answers.answers budget files true
+  | "answers" :: files => Answers.answers budget files false
+  | "stops" :: "--page" :: "html" :: files => checkPages files
   | "stops" :: files => Engines.checkBrowser budget files
   | ["engines", table, folder, prelude] => Engines.check table folder prelude budget false
   | ["engines", "--long", table, folder, prelude] => Engines.check table folder prelude budget true

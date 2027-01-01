@@ -1,0 +1,13 @@
+<!doctype html>
+<title>Two buttons</title>
+<div id=root><button id=less disabled>-</button><b id=n>0</b><button id=more>+</button></div>
+<script>
+  const less = document.getElementById("less"), more = document.getElementById("more"), text = document.getElementById("n");
+  let count = 0;
+  document.getElementById("root").onclick = ({ target }) => {
+    count += target === more ? 1 : target === less ? -1 : 0;
+    text.textContent = String(count);
+    less.disabled = !count;
+    more.disabled = count >= 3;
+  };
+</script>

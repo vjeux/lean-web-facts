@@ -3,8 +3,8 @@ import Facts.Follow
 /-!
 # A run with unknowns up to its next place
 
-`Knowledge.stretch` goes on until the run is over, needs a choice, or comes to a step that somebody wants to see, such as a call whose result is given in another way than by its steps.
-`stretch_sound` says that the real run comes to the same place, whatever the unknowns are, as `follow_marks` does for a choice alone (spec 025 FR2, FR5).
+`Knowledge.stretch` goes on until the run is over, needs a choice, or comes to a step that somebody wants to see, such as a call whose result is given in another way than
+by its steps. `stretch_sound` says that the real run comes to the same place, whatever the unknowns are, as `follow_marks` does for a choice alone (spec 025 FR2, FR5).
 -/
 
 namespace Facts
@@ -20,7 +20,8 @@ inductive Halt (C : Type) where
   /-- the run is over -/
   | ends (c : C)
 
-/-- Where a run comes to, if it gets there within the budget. `wants` says which steps somebody wants to see. After a call that has a summary `look` says whether it can go on. -/
+/-- Where a run comes to, if it gets there within the budget. `wants` says which steps somebody wants to see. After a call that has a summary `look` says whether it can
+go on. -/
 def Knowledge.stretch {M : Model} {H : HostOps M} {Seen : Type} (K : Knowledge M.toSorts) (ss : List (Summary M)) (P : Machine.Program) (wants : Config M H → Bool)
     (look : Seen → Config M H → Option Seen) : (budget : Nat) → Seen → Config M H → Option (Halt (Config M H))
   | 0, _, _ => none
