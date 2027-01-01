@@ -328,6 +328,11 @@ theorem HostUnder.shown (h : HostUnder es u k k' s t) (hs : s.log = []) : Facts.
   rw [hs, List.map_nil, List.append_nil] at hl
   exact hl.shown ""
 
+/-- Where the other run has logged nothing, this is all. -/
+theorem HostUnder.silent (h : HostUnder es u k k' s t) (hs : s.log = []) : Logged t.ledger k' es := by
+  have hl := h.logged
+  rwa [hs, List.map_nil, List.append_nil] at hl
+
 /-- The next state begins with an empty log. -/
 theorem HostUnder.next (h : HostUnder es u k k' s t) (hb : b.log = []) : HostUnder (es ++ s.log.map (Said.entry u)) u' 0 k' b t :=
   ⟨by rw [hb, List.map_nil, List.append_nil]; exact h.logged, h.quiet⟩
@@ -342,6 +347,19 @@ theorem only_clicks {K : Knowledge M.toSorts} {a : AlgId} {args : List (Value M)
   | false, _ => by rcases args with _ | ⟨_, _ | ⟨_, _⟩⟩ <;> simp only at h <;> (repeat' split at h) <;> cases h <;> rfl
 
 end
+
+/-- spec 010 FR3: the page with a button only adds to its log. -/
+theorem logs_only (p : EcmaEngine.Profile) (P : Machine.Program) : LogsOnly (Click.page p P) fun s : Host.Test.State (Page.M p) => s.ledger where
+  shows hl := congrArg Shown.log (hl.shown "")
+  each alg args k σ s s' hl := by
+    change Host.Leads s' (match Nat.beq alg n%"Click.AwaitClick" with
+      | true => .choose (Host.choose isClick fun _ => (.enum n%"unused", σ, s))
+      | false => (Host.Test.environment (Page.M p)).op alg args k σ s) at hl
+    split at hl
+    · obtain ⟨ch, v, σ', hl⟩ := hl
+      obtain ⟨_, hl⟩ := Host.choose_valid.mp hl
+      cases hl; exact .none rfl rfl
+    · exact Host.Test.logs_one alg args k σ s s' hl
 
 /-- The page with a button, in the engine of a browser. `P` is its program, which is made once. What one sees is the log alone. -/
 def watch (p : EcmaEngine.Profile) (hp : p ∈ Page.browsers) (P : Machine.Program) (hP : P = (program p).plain) : Watch p where
@@ -376,5 +394,8 @@ def watch (p : EcmaEngine.Profile) (hp : p ∈ Page.browsers) (P : Machine.Progr
       simp only [Bool.and_eq_true, List.isEmpty_iff] at hc
       exact HostUnder.first (M := Page.M p) (logged?_spec h) hc.1 (quiet_spec hc.2)
     · cases h
+  ledger t := t.ledger
+  only := logs_only p P
+  logged h hs := HostUnder.silent (M := Page.M p) h hs
 
 end Facts.Click

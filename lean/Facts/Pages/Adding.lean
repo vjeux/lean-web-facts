@@ -1,7 +1,8 @@
 import Facts.Counted
-import Facts.Pages.DomHost
-import Facts.Pages.ClickHost
+import Facts.Pages.Logged
 import Facts.Pages.Rounds
+import Facts.Web.Host
+import Web.Laws
 
 /-!
 # A page only adds to its log
@@ -474,36 +475,5 @@ theorem LogsOnly.grows {M : Model} {S : ScriptRun M} {ledger : S.H.State → Hos
   refine ⟨⟨_, hl'⟩, ?_⟩
   rw [h.shows hl, h.shows hl']
   exact List.prefix_append _ _
-
-/-- spec 010 FR3: the page with a button only adds to its log. -/
-theorem Click.logs_only (p : EcmaEngine.Profile) (P : Machine.Program) : LogsOnly (Click.page p P) fun s : Host.Test.State (Page.M p) => s.ledger where
-  shows hl := congrArg Shown.log (hl.shown "")
-  each alg args k σ s s' hl := by
-    change Host.Leads s' (match Nat.beq alg n%"Click.AwaitClick" with
-      | true => .choose (Host.choose isClick fun _ => (.enum n%"unused", σ, s))
-      | false => (Host.Test.environment (Page.M p)).op alg args k σ s) at hl
-    split at hl
-    · obtain ⟨ch, v, σ', hl⟩ := hl
-      obtain ⟨_, hl⟩ := Host.choose_valid.mp hl
-      cases hl; exact .none rfl rfl
-    · exact Host.Test.logs_one alg args k σ s s' hl
-
-/-- spec 010 FR3: and so does the one on lean-web's DOM. -/
-theorem Dom.logs_only {p : EcmaEngine.Profile} (m : Dom.Made p) : LogsOnly (Dom.scriptRun m) fun s : Web.State (Page.M p) => s.ledger where
-  shows hl := congrArg Shown.log (hl.shown _)
-  each alg args k σ s s' hl := by
-    change Host.Leads s' (match Nat.beq alg n%"Dom.TheElementThatIsClicked" with
-      | true => Dom.theElementThatIsClicked k σ s
-      | false => Facts.answerInside Dom.forget ((Web.environment (Page.M p) (Web.Bindings.bindings m.source _)).op alg args k σ s)) at hl
-    split at hl
-    · unfold Dom.theElementThatIsClicked at hl
-      split at hl
-      · obtain ⟨ch, v, σ', hl⟩ := hl
-        obtain ⟨o, _, hl⟩ := Option.map_eq_some_iff.mp hl
-        cases hl; exact .none rfl rfl
-      · exact False.elim hl
-      · exact False.elim hl
-    · obtain ⟨t, ht, rfl⟩ := Facts.leads_inside hl
-      exact (Web.logs_one _ _ alg args k σ s t ht).with_same rfl rfl
 
 end Facts

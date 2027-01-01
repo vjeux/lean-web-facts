@@ -51,7 +51,7 @@ all of them at the same time, by the search and by the check. -/
 def Loaded.compare (l : Loaded) (out : Source) : Except Certify.Failure Nat :=
   match l.setting, l.waiting, l.watch.comesTo l.budget (l.watch.page.start out) with
   | some S, some w, some v => match Certify.certify S mostStates w v with
-    | .ok cert => match l.watch.verify S.inPage l.budget w v cert with
+    | .ok cert => match l.watch.verify S.inPage w v cert with
       | true => .ok cert.places.size
       | false => .error (.stopped "the certificate doesn't fit")
     | .error why => .error why
