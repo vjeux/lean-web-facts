@@ -37,6 +37,11 @@ On Jan 1 2027, in the engine of V8, with the smallest app of lean-react-compiler
 - With the walks over the syntax tree in one go, which lean-web has with a proof (`Machine.run_eq`), this takes 32 seconds in place of 76.
 - The whole check takes 170 seconds in place of 440, in all three engines at once.
 
+On the same day, with a page that gets a name from a server (`answer()`), in all three engines at once. The page is rendered by React DOM 19.3.1 on a server, 302 KB, and stands beside one line that puts the name between two texts. **This isn't the stock React:** its function `escapeTextForBrowser` was replaced by one that returns its text as it is, in order to see what else stops the check. With the function as React has it, the check stops at its regular expression and says that it isn't known.
+
+- The check said "the same for every answer" after 144 seconds. Since 671f6fe it takes 41, and the message of that commit should have said that the function was replaced.
+- Loading React takes about 25 of them, in each engine.
+
 ## Verification plan
 
 | Req | Verification | Level |
