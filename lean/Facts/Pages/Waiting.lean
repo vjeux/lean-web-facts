@@ -201,7 +201,7 @@ def covers (K : Knowledge sorts) (a : W.State) (xs : List W.Event) : Bool :=
 def after (ground : Exact.Ground) (budget : Nat) (K : Knowledge sorts) (a : W.State) (x : W.Event) : Option (W.Small K a.agent) :=
   match Knowledge.step (M := Page.M p) K W.page.P (W.host K a.agent) (a.small K) with
   | .needs _ f => match f x with
-    | some c => Exact.follow (answers := Intl.Zones.answers p) K Summary.all W.page.P (W.host K a.agent) (W.inside K a.agent) budget ground.store c
+    | some c => Exact.follow (answers := Intl.Zones.answers p) K (Knowledge.call (M := Page.M p) K Summary.all W.page.P) W.page.P (W.inside K a.agent) budget ground.store c
     | none => none
   | _ => none
 
@@ -255,8 +255,8 @@ theorem Is.goes (hK : Knowledge.Closed (M := Page.M p) K) {ground : Exact.Ground
   rcases each ch x hx with ⟨h, -⟩ | ⟨c₂, d, h, hd, hu⟩
   · rw [hc₁] at h; cases h
   · rw [hc₁] at h; cases h
-    obtain ⟨w', G, hw', hG, hGK, hu', -⟩ := Exact.follow_marks (answers := Intl.Zones.answers p) (to := fun F _ _ => W.isEvent F.unknown) (HR := W.Beside es a.agent) W.right
-      (W.lasts es a.agent) (fun hA hu hi h => W.agrees hA (.inl hu) hi h) hK (fun F hF nb => W.goes hF nb es a.agent) ha (ground.within K) hF h.both hu
+    obtain ⟨w', G, hw', hG, hGK, hu', -⟩ := Exact.follow_marks (answers := Intl.Zones.answers p) (to := fun F _ _ => W.isEvent F.unknown) (HR := W.Beside es a.agent) (.refl _)
+      (Exact.call_skips (answers := Intl.Zones.answers p) (H := W.host K a.agent) (H' := W.page.H) (host := W.inside K a.agent) (HR := W.Beside es a.agent) W.right (W.lasts es a.agent) (fun hA hu hi h => W.agrees hA (.inl hu) hi h) hK) (W.lasts es a.agent) hK (fun F hF nb => W.goes hF nb es a.agent) ha (ground.within K) hF h.both hu
     exact ⟨f', d, w', G, hf', hd, hw', ⟨hG.unknown, fun r s => by rw [hG.unsaid]; exact says r s, fun r => by rw [hG.secret]; exact tells r, fun r => (hG.fixed r).trans (free r)⟩, hGK, hu'⟩
 
 end
@@ -552,25 +552,29 @@ structure Certificate where
   tableTwo : Exact.Table
   values : Values
 
-variable (W) in
-/-- Where a page first waits for its visitor. Here every step counts, also one without a proof. -/
-def comesTo : (budget : Nat) → W.Conf → Option W.Conf
-  | 0, _ => none
-  | n + 1, c => match step W.page.P W.page.H c with
-    | .next c' => comesTo n c'
-    | .needs _ _ => some c
-    | .done _ _ => none
-    | .stop _ _ => none
-
-theorem comesTo_sound : ∀ {n : Nat} {c w : W.Conf}, W.comesTo n c = some w → Comes W.page.P W.page.H c w
+/-- A run that needs a choice and has none has come to where it waits. -/
+theorem comes_of_needs {M : Model} {P : Machine.Program} {H : HostOps M} : ∀ {k : Nat} {c w : Config M H}, run k P H c [] = .needsChoice w → Comes P H c w
   | 0, _, _, h => by cases h
-  | n + 1, c, w, h => by
-    unfold comesTo at h
+  | k + 1, c, w, h => by
+    unfold run at h
     split at h
-    · next hc => exact .next hc (comesTo_sound h)
-    · cases h; exact .here
+    · next hc => exact .next hc (comes_of_needs h)
+    · next hc => cases h; rw [needs_config hc]; exact .here
     · cases h
     · cases h
+
+variable (W) in
+/-- Where a page first waits for its visitor. Here every step counts, also one without a proof. Nearly all steps of a large script look for mistakes in its text before it runs, and lean-web's `run` takes each walk over the
+tree of the text in one go (`Machine.run_eq`). -/
+def comesTo (budget : Nat) (c : W.Conf) : Option W.Conf := match run budget W.page.P W.page.H c [] with
+  | .needsChoice w => some w
+  | _ => none
+
+theorem comesTo_sound {n : Nat} {c w : W.Conf} (h : W.comesTo n c = some w) : Comes W.page.P W.page.H c w := by
+  unfold comesTo at h
+  split at h
+  · next h' => cases h; exact comes_of_needs h'
+  · cases h
 
 variable (W) in
 /-- Whether two pages that wait are in the first state and have logged the same, and each event leads from a state to a state. `P` says where the cells are that all states have. -/

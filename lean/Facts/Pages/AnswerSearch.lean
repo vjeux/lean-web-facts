@@ -330,7 +330,7 @@ partial def parse (S : Setting p) (texts : List Ref) (reads : List Read) (K : Kn
     let s := Json.small call.protos (n + 1) k f
     find S texts (reads ++ [{ text := call.text, form := some f, parts := partsOf call.protos (n + 1) k [] f }]) (K.more n k (valueCells call.protos n k f) s.shapes) (k + s.shapes.length)
       (call.after b (.normal (.record n)) (valueCells call.protos n k f)) questions
-  let mut asked : List Asked := []
+  let mut asked : List Json.Asked := []
   let mut forms : List Answer := [.any]
   let mut found : List (Option Found) := [none]
   let mut looked := 0

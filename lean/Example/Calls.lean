@@ -22,7 +22,7 @@ def object : Ref × Js.Store :=
 /-- Whether a call ends that is run alone, and leaves what was there as it was. -/
 def endsAlone (alg : AlgId) (args : List (Value Js)) : Bool :=
   match activate (M := Js) es2026 alg args object.2 with
-  | .ok (frame, σ) => (Exact.endsQuietly (p := .v8) (answers := answers) .nothing es2026 100 [frame] [] 0 σ).isSome
+  | .ok (frame, σ) => (Exact.endsQuietly (p := .v8) (answers := answers) .nothing [] es2026 100 [frame] [] 0 σ).isSome
   | .error _ => false
 
 /-- The name of the property. -/

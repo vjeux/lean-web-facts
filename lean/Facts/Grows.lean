@@ -52,6 +52,22 @@ theorem Grows.change {σ τ : Store} (h : Grows σ τ) (f : Cell → Cell) {r : 
   rw [Store.cell?_change, ite_eq_right (Nat.ne_of_lt (Nat.lt_of_lt_of_le hs hr))]
   exact h.same s hs
 
+/-- `τ` has all that `σ` has, and maybe more, but the List at `r` has the elements `vs` there. Nobody can tell how a store keeps them, so nothing is said of that. -/
+structure GrowsWith (r : Ref) (vs : List (Val sorts)) (σ τ : Store) : Prop where
+  size : σ.size ≤ τ.size
+  same : ∀ s : Nat, s < σ.size → s ≠ r → τ.cell? s = σ.cell? s
+  here : ∀ c, σ.cell? r = some c → ∃ row : Row (Val sorts), row.toList = vs ∧ τ.cell? r = some (c.withElems row)
+
+/-- It grows from the store in which only that is changed. -/
+theorem GrowsWith.grows {r : Ref} {vs : List (Val sorts)} {σ τ : Store} (h : GrowsWith r vs σ τ) {c : Cell} (hc : σ.cell? r = some c) :
+    ∃ row : Row (Val sorts), row.toList = vs ∧ Grows (σ.change (fun c => c.withElems row) r) τ := by
+  obtain ⟨row, hv, ht⟩ := h.here c hc
+  refine ⟨row, hv, h.size, fun s hs => ?_⟩
+  rw [Store.cell?_change]
+  split
+  · next e => subst e; rw [ht, hc]; rfl
+  · next ne => exact h.same s hs ne
+
 variable (p : Profile) (answers : Answers)
 
 /-- A new List changes nothing that was there. -/

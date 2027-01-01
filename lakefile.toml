@@ -24,7 +24,7 @@ name = "Example"
 srcDir = "lean"
 globs = ["Example.+"]
 
-# Checks: `lake exe facts-check same before.js after.js` (spec 030 FR13).
+# Checks: `lake exe facts-check same before.js after.js` (spec 030 FR13), `axioms` and `specs`.
 [[lean_exe]]
 name = "facts-check"
 srcDir = "lean"

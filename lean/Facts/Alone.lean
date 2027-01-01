@@ -189,40 +189,35 @@ def endsAlone (P : Machine.Program) : (n : Nat) → Config M nobody → Option (
       | .done v c => some (v, c.context, c.store)
       | _ => none
 
-/-- spec 020 FR5: where a piece of a run ends that is run alone, every real run comes to its end, too, with the same value. The activation below it gets that in its local. -/
-theorem alone_ends {P : Machine.Program} {H : HostOps M} {a : AlgId} {pc : Nat} {L : Locals M} {dst : Nat} {below : List (Frame M.toSorts)}
-    (hq : quiet P (.alg a pc L dst :: below) = true) : ∀ {n : Nat} {c : Config M nobody} {v : Value M} {cx : List Ref} {σ : M.Store}, endsAlone P n c = some (v, cx, σ) →
-    ∃ k, ∀ (h : H.State) (m j : Nat) (cs : List H.Choice), run (k + j) P H ((c.with h m).over (.alg a pc L dst :: below)) cs =
-      run j P H ⟨.alg a pc (setLocal L (returnsTo c.frames 0) v) dst :: below, cx, c.agent, σ, h, m + k⟩ cs
+/-- spec 020 FR5: where a piece of a run ends that is run alone, every real run comes to its end, too, with the same value. The activation below it gets that in the local `to`. -/
+theorem alone_ends {P Q : Machine.Program} (stands : Stands P Q) {H : HostOps M} (to : Nat) {a : AlgId} {pc : Nat} {L : Locals M} {dst : Nat} {below : List (Frame M.toSorts)}
+    (hq : quiet Q (.alg a pc L dst :: below) = true) : ∀ {n : Nat} {c : Config M nobody} {v : Value M} {cx : List Ref} {σ : M.Store}, endsAlone P n c = some (v, cx, σ) →
+    ∃ k, ∀ (h : H.State) (m j : Nat) (cs : List H.Choice), run (k + j) Q H ((c.with h m).onto to (.alg a pc L dst :: below)) cs =
+      run j Q H ⟨.alg a pc (setLocal L to v) dst :: below, cx, c.agent, σ, h, m + k⟩ cs
   | 0, _, _, _, _, he => by cases he
   | n + 1, c, v, cx, σ, he => by
     unfold endsAlone at he
     split at he
     · cases he
     next no =>
-    have over (h : H.State) (m : Nat) := step_over (c := c.with (H := H) h m) (below := .alg a pc L dst :: below) fun q hq' => quiet_about hq q fun e => by
+    have over (h : H.State) (m : Nat) := step_onto stands (c := c.with (H := H) h m) to (below := .alg a pc L dst :: below) fun q hq' => quiet_about hq q fun e => by
       subst e
       rw [show nextAsks P (c.with (H := H) h m) .garbage = nextAsks P c .garbage from rfl, no] at hq'
       cases hq'
     split at he
     · next c' hc =>
       have agent : c'.agent = c.agent := by have := counted_step P c; rw [hc] at this; exact this.1
-      have same : returnsTo c'.frames 0 = returnsTo c.frames 0 := by
-        have := step_over (c := c) (below := .alg a pc L dst :: below) fun q hq' => quiet_about hq q fun e => by subst e; rw [no] at hq'; cases hq'
-        rw [hc] at this
-        generalize step P nobody (c.over (.alg a pc L dst :: below)) = y at this
-        cases this; assumption
-      obtain ⟨k, rest⟩ := alone_ends (H := H) hq he
+      obtain ⟨k, rest⟩ := alone_ends stands (H := H) to hq he
       refine ⟨k + 1, fun h m j cs => ?_⟩
       have hs : step P H (c.with h m) = .next (c'.with h (m + 1)) := by have := likewise_step (H := H) P c h m; rwa [hc] at this
       have hy := over h m
       rw [hs] at hy
-      generalize hg : step P H ((c.with h m).over (.alg a pc L dst :: below)) = y at hy
+      generalize hg : step Q H ((c.with h m).onto to (.alg a pc L dst :: below)) = y at hy
       cases hy
       rw [show k + 1 + j = k + j + 1 by omega]
-      have one : run (k + j + 1) P H ((c.with h m).over (.alg a pc L dst :: below)) cs = run (k + j) P H ((c'.with h (m + 1)).over (.alg a pc L dst :: below)) cs := by
+      have one : run (k + j + 1) Q H ((c.with h m).onto to (.alg a pc L dst :: below)) cs = run (k + j) Q H ((c'.with h (m + 1)).onto to (.alg a pc L dst :: below)) cs := by
         simp only [run, hg]
-      rw [one, rest, same, agent, show m + 1 + k = m + (k + 1) by omega]
+      rw [one, rest, agent, show m + 1 + k = m + (k + 1) by omega]
     · next v' c' hc =>
       cases he
       have agent : c'.agent = c.agent := by have := counted_step P c; rw [hc] at this; exact this.1
@@ -230,7 +225,7 @@ theorem alone_ends {P : Machine.Program} {H : HostOps M} {a : AlgId} {pc : Nat} 
       have hs : step P H (c.with h m) = .done v (c'.with h (m + 1)) := by have := likewise_step (H := H) P c h m; rwa [hc] at this
       have hy := over h m
       rw [hs] at hy
-      generalize hg : step P H ((c.with h m).over (.alg a pc L dst :: below)) = y at hy
+      generalize hg : step Q H ((c.with h m).onto to (.alg a pc L dst :: below)) = y at hy
       cases hy
       rw [Nat.add_comm 1 j]
       simp only [run, hg, returnValue, deliver]

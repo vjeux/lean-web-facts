@@ -55,7 +55,7 @@ inductive Plan where
   /-- The page asks for an answer, and gets one. -/
   | answer (next : Plan)
   /-- `JSON.parse` reads a text that nobody knows: there is one plan for the SyntaxError, and one for each form that is left after these questions. -/
-  | parse (asked : List Asked) (error : Plan) (each : List Plan)
+  | parse (asked : List Json.Asked) (error : Plan) (each : List Plan)
   /-- There is a term for the value of an operation. -/
   | term (t : Term sorts) (rest : Plan)
   /-- It depends on the answer to a question about Numbers or Strings how it goes on. -/

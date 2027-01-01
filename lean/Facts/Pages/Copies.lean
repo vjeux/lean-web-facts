@@ -91,9 +91,10 @@ where
 
 unsafe def differUnsafe (σ τ : EcmaEngine.Store) : Array Nat := differAt σ.size (unsafeCast σ.cells) (unsafeCast τ.cells) 1 0 #[]
 
-/-- The addresses in a store at which another one may have another cell. Compiled code finds them without a look at the rest. -/
+/-- The addresses in a store at which another one may have another cell. Compiled code finds them without a look at the rest. It is `opaque`, so no proof can say anything of what it
+gives: a certificate that is made with a wrong answer is refused like any other. -/
 @[implemented_by differUnsafe]
-def differ (σ τ : EcmaEngine.Store) : Array Nat := (Array.range σ.size).filter fun r => decide (σ.cell? r ≠ τ.cell? r)
+opaque differ (σ τ : EcmaEngine.Store) : Array Nat
 
 /-! ## The ground -/
 
