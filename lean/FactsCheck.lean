@@ -82,8 +82,8 @@ def compare (page first : String) (others : List String) (isTest : Bool) : IO UI
 
 def usage : String :=
   "usage: facts-check same [--page print|button|dom] <before.js> <after.js>…\n       facts-check named [--page print|button|dom] <script.js> <other.js>…\n" ++
-  "       facts-check answers [--test] <page.js>…\n       facts-check stops <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>\n" ++
-  "       facts-check axioms [library…]\n       facts-check specs [folder] [library…]"
+  "       facts-check answers [--test] <page.js>…\n       facts-check stops <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n" ++
+  "       facts-check names <data.json>\n       facts-check axioms [library…]\n       facts-check specs [folder] [library…]"
 
 def main (args : List String) : IO UInt32 := do
   match args with
