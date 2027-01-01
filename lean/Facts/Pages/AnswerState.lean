@@ -202,11 +202,14 @@ theorem At.also (h : At (p := p) K k a F d) (hw : Whole p K a) {t : Term sorts} 
   · exact h.store.agree hA rfl (fun r hr => hr) (fun _ => by show F.fixed _ = false; exact h.plain.fixed _) hw.store
 
 /-- With the answer to a question. -/
-theorem At.assume (h : At (p := p) K k a F d) {op : Op} {args : List (Val sorts)} {ss : List Shape} (hs : Knowledge.shapesOf (M := Page.M p) K args = some ss) (hq : op.asks ss = true) :
-    ∃ b, At (Knowledge.assume (M := Page.M p) K op args b) k a F d := by
+theorem At.answers (h : At (p := p) K k a F d) {op : Op} {args : List (Val sorts)} {ss : List Shape} (hs : Knowledge.shapesOf (M := Page.M p) K args = some ss) (hq : op.asks ss = true) :
+    ∃ b, Op.value (M := Page.M p) op (args.map F.val) = some (.bool b) ∧ At (Knowledge.assume (M := Page.M p) K op args b) k a F d := by
   obtain ⟨b, hb⟩ := Op.asks_sound (shapesOf_have h.knows hs) hq
   obtain ⟨h₁, h₂⟩ := h.knows.assume h.plain.both h.closed (by rw [hs]; rfl) hb
-  exact ⟨b, h₁, h₂, h.plain, h.below, h.above, h.begins, h.marks, h.frames, h.context, h.agent, h.store, h.host, h.jobs, h.idle⟩
+  exact ⟨b, hb, h₁, h₂, h.plain, h.below, h.above, h.begins, h.marks, h.frames, h.context, h.agent, h.store, h.host, h.jobs, h.idle⟩
+
+theorem At.assume (h : At (p := p) K k a F d) {op : Op} {args : List (Val sorts)} {ss : List Shape} (hs : Knowledge.shapesOf (M := Page.M p) K args = some ss) (hq : op.asks ss = true) :
+    ∃ b, At (Knowledge.assume (M := Page.M p) K op args b) k a F d := let ⟨b, _, h⟩ := h.answers hs hq; ⟨b, h⟩
 
 
 /-! ## Where `JSON.parse` reads a text that nobody knows -/

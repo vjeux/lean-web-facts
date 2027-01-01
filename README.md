@@ -163,6 +163,24 @@ something else with some answers
 
 An empty name gets no comment. With `(name === "" ? "" : "<!-- -->" + name)` the answer is `the same for every answer`, in 79 cases in each engine. That is meant for every text with a `length` of up to 16,777,216, whether it is JSON or not (`theorem Facts.Answers.same_for_every_answer`). The two scripts have to ask for their answers in the same order, and to have shown the same each time where they wait for one.
 
+## Ask what a page writes, whatever the text is
+
+```
+lake exe facts-check written page.js
+```
+
+[tests/server/theme.js](tests/server/theme.js) is a page that chooses its words by a language that it gets from outside. What it writes is a function of that text, and the check finds it and proves it:
+
+```
+if the text is "de": "<main class=\"card\"><h1>Hallo</h1><p>Einstellungen</p></main>\n<!-- de -->\n"
+if the text is "": "<main class=\"card unset\"><h1>Hello</h1><p>Settings</p></main>\n<!--  -->\n"
+"<main class=\"card\"><h1>Hello</h1><p>Settings</p></main>\n<!-- " ++ the text ++ " -->\n"
+```
+
+`theorem Facts.Writes.written_prints` says that the page writes this for every text with a `length` of up to 16,777,216, and that it comes to its end and shows nothing else. Nothing is taken for granted. The function speaks of texts alone, and not of JavaScript, so something else can be proved to compute the same one: a program in another language, or machine code.
+
+For now a page can ask whether the text is this or that one, and put it between others. It can't read it as JSON there, look at its characters, or go through a loop that depends on it. Then the answer is that it isn't known.
+
 The name is unknown in both runs, and what they print has the same unknown in the same place. So nobody has to try names. The two scripts don't read one object, since each of them calls `JSON.parse` itself: what is the same is the text, and the text alone says which value it is. That is taken for granted, too, as above. Each difference that it shows was run on lean-web's machine with both scripts before.
 
 This takes 15 seconds for all three engines on a machine with 160 cores. Nothing is escaped in this page: a regular expression on a text that nobody knows stops the run, and a page with a loop over its characters got no answer within 90 seconds.

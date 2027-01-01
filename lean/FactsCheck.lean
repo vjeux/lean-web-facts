@@ -4,6 +4,7 @@ import Facts.Check.Engines
 import Facts.Check.Names
 import Facts.Check.SameAnswers
 import Facts.Check.Specs
+import Facts.Check.Written
 import Facts.Pages.Waits
 
 /-!
@@ -20,6 +21,8 @@ With `--page answers` the scripts get texts from `answer()`, as from a server, a
 
 `lake exe facts-check answers <page.js>…` asks of a page that gets texts from `answer()`, as from a server, whether some text leads to an error that nobody catches. It says that none does, or
 shows the texts that do, or says that it doesn't know (spec 027 FR6). With `--test` the name of a file begins with what it has to say: `never`, `breaks` or `unknown`.
+
+`lake exe facts-check written <page.js>…` says of a page that gets one text from `answer()` what it writes for it, whatever the text is (spec 027 FR9).
 
 `lake exe facts-check stops <file.js>…` asks whether the run of each script stops, as it has to where a browser may have something that the page doesn't know (spec 010 FR9), and says why.
 `stops --page html` asks the same of whole pages, with everything that can be clicked there.
@@ -106,6 +109,7 @@ def checkPages (files : List String) : IO UInt32 := do
 def usage : String :=
   "usage: facts-check same [--page print|button|dom|answers] <before.js> <after.js>…\n       facts-check same --page html <before.html> <after.html>…\n" ++
   "       facts-check named [--page print|button|dom|html|answers] <script.js> <other.js>…\n       facts-check answers [--test] <page.js>…\n" ++
+  "       facts-check written <page.js>…\n" ++
   "       facts-check stops [--page html] <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>\n" ++
   "       facts-check axioms [library…]\n       facts-check specs [folder] [library…]"
 
@@ -117,6 +121,7 @@ def run (args : List String) : IO UInt32 := do
   | "named" :: first :: others => compare "print" first others true
   | "answers" :: "--test" :: files => Answers.answers budget files true
   | "answers" :: files => Answers.answers budget files false
+  | "written" :: files => Writes.written budget files
   | "stops" :: "--page" :: "html" :: files => checkPages files
   | "stops" :: files => Engines.checkBrowser budget files
   | ["engines", table, folder, prelude] => Engines.check table folder prelude budget false
