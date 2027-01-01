@@ -1,3 +1,4 @@
+import Facts.Matching
 import Facts.Pages.ClickSteps
 
 /-!
@@ -96,14 +97,18 @@ def page (p : EcmaEngine.Profile) (P : Machine.Program := (program p).plain) : S
 open EcmaEngine EcmaEngine.KernelTest
 
 def linkedParts (es : Notation.Program) (parser : ParserOps) :=
-  (Run.Test262.withHost (Page.asFarAsKnown (es.leave Page.ofTheVisitor)) parser host).toOption.map fun P => (Click.partsOf P, (P.def? n%"Answers.Main").isSome)
+  (Run.Test262.withHost (Page.asFarAsKnown (es.leave Page.ofTheVisitor)) parser host).toOption.map fun P =>
+    (Click.partsOf P, (P.def? n%"Answers.Main").isSome, Matching.matching.map P.def?)
 
-theorem linked (parser : ParserOps) : linkedParts Ecma.Gen.Es2026.AnnexB.program parser = some (Click.partsOf Es2026, true) := by kernel_computes
+/-- What the program has of the standard, as the standard has it. -/
+noncomputable def wanted := (Click.partsOf Es2026, true, Matching.matching.map Matching.Steps.def?)
 
-theorem linked_with_zones (parser : ParserOps) : linkedParts (Intl.Zones.withZones Ecma.Gen.Es2026.AnnexB.program) parser = some (Click.partsOf Es2026, true) := by kernel_computes
+theorem linked (parser : ParserOps) : linkedParts Ecma.Gen.Es2026.AnnexB.program parser = some wanted := by kernel_computes
+
+theorem linked_with_zones (parser : ParserOps) : linkedParts (Intl.Zones.withZones Ecma.Gen.Es2026.AnnexB.program) parser = some wanted := by kernel_computes
 
 theorem parts (p : EcmaEngine.Profile) :
-    linkedParts (Run.Test262.inZones p.timeZones Ecma.Gen.Es2026.AnnexB.program) EcmaParse.Es2026.AnnexB.edition.ops = some (Click.partsOf Es2026, true) := by
+    linkedParts (Run.Test262.inZones p.timeZones Ecma.Gen.Es2026.AnnexB.program) EcmaParse.Es2026.AnnexB.edition.ops = some wanted := by
   cases p.timeZones with
   | utc => exact linked _
   | _ => exact linked_with_zones _
@@ -116,6 +121,19 @@ theorem has_steps (p : EcmaEngine.Profile) : HasSteps (program p).plain := by
   dsimp only
   split
   · next P hp => rw [hp] at parts; exact Click.has_steps_of (congrArg Prod.fst (Option.some.inj parts))
+  · next hp => rw [hp] at parts; cases parts
+
+/-- spec 028 FR3: and those that look for a character of a set. -/
+theorem has_matching (p : EcmaEngine.Profile) : Matching.HasMatching (program p).plain := by
+  have parts := parts p
+  unfold linkedParts at parts
+  unfold program
+  dsimp only
+  split
+  · next P hp =>
+    rw [hp] at parts
+    intro a ha
+    rw [ShortcutCorrect.def?_plain, List.map_inj_left.1 (congrArg (·.2.2) (Option.some.inj parts)) a ha]
   · next hp => rw [hp] at parts; cases parts
 
 end Facts.Answers

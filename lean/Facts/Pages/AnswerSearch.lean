@@ -1,5 +1,6 @@
 import Facts.Lacking
 import Facts.Pages.AnswerCheck
+import Facts.Reasons
 import Facts.Pages.Certify
 
 /-!
@@ -10,8 +11,8 @@ Makes the plans that `check` looks at, and the examples. Nothing here is trusted
 
 The search begins with an answer of which nothing is said. Where a step has to know something of it, its form is taken apart, and the run begins again behind `JSON.parse`
 for each of the new forms, the smallest ones first. A run that comes to an error that nobody catches is an example: its form says what the answer has to be. Of two
-scripts the first one runs to its end, and then the second one, and an example is a case in which the two show something else. Where only a term or a yes or no was lacking, the run
-goes on from there with that, and not from the beginning.
+scripts the first one runs to its end, and then the second one, and an example is a case in which the two show something else. Where only a term or a yes or no was
+lacking, the run goes on from there with that, and not from the beginning.
 -/
 
 namespace Facts.Answers
@@ -152,44 +153,44 @@ def needOfAnswer (reads : List Read) (vs : List (Val sorts)) : Option Need := Id
 /-- Where a run comes to in the search: as in the check, or to a step that has to know more. -/
 inductive Place (C : Type) where
   | halts (h : Halt C)
-  /-- what is lacking, and where the run is -/
-  | needs (n : Need) (c : Option C)
+  /-- what is lacking, and where the run is, with how many steps are left of the budget -/
+  | needs (n : Need) (c : Option (C × Nat))
 deriving Inhabited
 
 /-- What an operation lacks: it is a term or a question, unless it is about a part of an answer of which nothing is known. -/
 def needOf (reads : List Read) (op : Op) (args : List (Val sorts)) : Need := (needOfAnswer reads args).getD (.term op args)
 
-/-- Where a run comes to, for any model and any host. They are arguments of this function, so what they can do is made once for a run, and not for every step. It's the run of the check
-(`Knowledge.stretch`), and says what is lacking where that one only stops. -/
+/-- Where a run comes to, for any model and any host. They are arguments of this function, so what they can do is made once for a run, and not for every step. It's the
+run of the check (`Knowledge.stretch`), and says what is lacking where that one only stops. -/
 def placeOf {M : Model} {H : HostOps M} {α : Type} (K : Knowledge M.toSorts) (ss : List (Summary M)) (P : Machine.Program) (wants : Config M H → Bool) (sees waits ends : Config M H → α)
-    (lacks : Op → List (Value M) → Config M H → α) (stops : Stop → Config M H → α) (long : α) : (budget : Nat) → Config M H → α
+    (lacks : Op → List (Value M) → Config M H → Nat → α) (stops : Stop → Config M H → Config M H → Nat → α) (long : α) : (budget : Nat) → Config M H → α
   | 0, _ => long
   | budget + 1, c => match wants c with
     | true => sees c
     | false => match K.call ss P c with
       | some c => placeOf K ss P wants sees waits ends lacks stops long budget c
       | none => match K.lacksToCall ss P c with
-        | some (op, args) => lacks op args c
+        | some (op, args) => lacks op args c (budget + 1)
         | none => match K.step P H c with
           | .next c => placeOf K ss P wants sees waits ends lacks stops long budget c
           | .needs c _ => waits c
           | .done _ c => ends c
-          | .stop why c => stops why c
+          | .stop why d => stops why c d (budget + 1)
 
 def goFrom (P : Machine.Program) (K : Knowledge sorts) (reads : List Read) (budget : Nat) (c : Running p K) : Place (Running p K) :=
-  placeOf (M := Page.M p) K Summary.all P (callsParse P) (.halts ∘ .sees) (.halts ∘ .waits) (.halts ∘ .ends) (fun op args c => .needs (needOf reads op args) (some c))
-    (fun why c => match needOfAnswer reads (valuesAt P K c) with
-      | some n => .needs n (some c)
-      | none => match Knowledge.lacksToStep (M := Page.M p) K P c with
-        | some (op, args) => .needs (needOf reads op args) (some c)
-        | none => .needs (.nothing s!"{Certify.describe why} {Certify.whereIs c.frames}") none)
+  placeOf (M := Page.M p) K Summary.all P (wantsPlan P) (.halts ∘ .sees) (.halts ∘ .waits) (.halts ∘ .ends) (fun op args c left => .needs (needOf reads op args) (some (c, left)))
+    (fun why c d left => match needOfAnswer reads (valuesAt P K d) with
+      | some n => .needs n none
+      | none => match Knowledge.lacksToStep (M := Page.M p) K P d with
+        | some (op, args) => .needs (needOf reads op args) (some (c, left))
+        | none => .needs (.nothing s!"{Certify.describe why} {Certify.whereIs d.frames}") none)
     (.needs (.nothing "it takes too many steps") none) budget c
 
 /-! ## Examples -/
 
 /-- What an answer is in an example. -/
 inductive Reply where
-  /-- It is never read as JSON. -/
+  /-- It is never read as JSON. Then it is a text like a String in an answer. -/
   | any
   | notJson
   | json (f : Answer)
@@ -209,6 +210,9 @@ def replies (texts : List Ref) (reads : List Read) (units : List Nat) : Example 
     | some { form := none, .. } => .notJson
     | none => .any
 
+/-- Code units at the borders of a set of characters: the first and the last one of each interval, and their neighbours. -/
+def unitsOfSet (A : Chars) : List Nat := ((A.take 64).flatMap fun p => [p, p - 1, p + 1]).filter fun u => 32 ≤ u ∧ u < 127
+
 /-- The code units that a question is about: whether a code unit of a String is this one, or less than this one. Then this one and its neighbours are of interest. -/
 def unitsAsked (K : Knowledge sorts) (args : List (Val sorts)) : List Nat :=
   let ofUnit (v : Val sorts) : Bool := match K.madeOf v with
@@ -219,6 +223,14 @@ def unitsAsked (K : Knowledge sorts) (args : List (Val sorts)) : List Nat :=
     args.flatMap fun v => match integerOf (M := EcmaEngine.model .v8) v with
       | some n => [n, n - 1, n + 1].filterMap fun n => if 32 ≤ n ∧ n < 127 then some n.toNat else none
       | none => []
+
+/-- A String of an example as it is, and not as JSON has it. All of its code units are ones that JSON writes as they are, or behind a backslash. -/
+def unquoted (s : String) : String := String.ofList (go (s.toList.drop 1).dropLast)
+where
+  go : List Char → List Char
+    | '\\' :: c :: cs => c :: go cs
+    | c :: cs => c :: go cs
+    | [] => []
 
 /-- A text in quotes, as JSON has it. -/
 def quoted (s : Text) : String :=
@@ -269,13 +281,13 @@ def choices (values : List String) : Nat → List (List String)
 
 /-- What an example can be as texts, the simplest ones first. A String may begin or end with a code unit that was asked about. -/
 def textsOf (e : Example) : List (List String) :=
-  let count := e.replies.foldl (fun n r => match r with | .json f => let m := unknownsIn f; (n.1 + m.1, n.2 + m.2) | _ => n) (0, 0)
+  let count := e.replies.foldl (fun n r => match r with | .json f => let m := unknownsIn f; (n.1 + m.1, n.2 + m.2) | .any => (n.1, n.2 + 1) | .notJson => n) (0, 0)
   let units := e.units.eraseDups.map fun u => quoted (Text.ofUnits [u])
   let others := e.units.eraseDups.map fun u => quoted (Text.ofUnits [97, u, 98])
   let strings := ["\"\"", "\"a\""] ++ units ++ others ++ ["\"1\"", "\"2020-01-01\"", "\" \""]
   let tries := (choices ["0", "1", "-1", "0.5", "1000000", "-0"] count.1).flatMap fun ns => (choices strings count.2).map fun ss => (ns, ss)
   let text : Reply → StateM (List String × List String) String
-    | .any => return ""
+    | .any => return unquoted (← textOf .string)
     | .notJson => return "{"
     | .json f => textOf f
   (tries.take 400).map fun s => ((e.replies.mapM text).run s).1
@@ -285,6 +297,14 @@ def errorsWith (P : Machine.Program) (budget : Nat) (src : Source) (answers : Li
   let S := page p P
   let r := Machine.run budget S.P S.H (S.start src) (answers.map sends)
   (shown (S.observe (last r))).log.filterMap fun | .error _ _ m => some m | _ => none
+
+/-- The integers and the texts that something is known of, by their numbers. -/
+def sizedValues (K : Knowledge sorts) (k : Nat) : List (Val sorts) :=
+  (List.range (k - firstUnknown)).flatMap fun i =>
+    let r := firstUnknown + i
+    (if (K.marks r).isKnown then [mark r] else []) ++ match K.shape r with
+      | some (.string _) | some (.whole _ _) => [.sym r]
+      | _ => []
 
 /-! ## The search -/
 
@@ -318,31 +338,47 @@ abbrev Outcome := Except (Nat × Path × Json.Question) Found
 instance : Inhabited Outcome := ⟨.ok {}⟩
 
 mutual
-/-- What comes of a page from here on. Where something was lacking, the run goes on from there when it's known, and not from the beginning: with a large library that's most of the time. -/
+/-- What comes of a page from here on. Where something was lacking, the run goes on from there when it's known, and not from the beginning: with a large library that's
+most of the time. -/
 partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (a : Small) (questions : Nat) (units : List Nat) : Outcome :=
   let texts := course.texts
   let unclear (why : String) : Outcome := .ok { unclear := [(replies texts reads units, why)], cases := 1 }
   let breaks : Outcome := .ok { examples := [replies texts reads units], cases := 1 }
-  match goFrom S.P K reads S.budget (a.conf (p := p) K k) with
-  | .needs (.of i path q) _ => .error (i, path, q)
-  | .needs (.nothing why) _ => unclear why
-  | .needs (.term op args) here => let a := (here.map ofConf).getD a
-    match Knowledge.shapesOf (M := Page.M p) K args with
+  -- with a term for the value of an operation, or for both answers to a question
+  let lacking (op : Op) (args : List (Val sorts)) (a : Small) : Outcome := match Knowledge.shapesOf (M := Page.M p) K args with
     | none => unclear "something is unknown that nothing is known of"
     | some shapes =>
       if questions = 0 then unclear "there are too many questions" else
       if op.asks shapes then do
         let units := units ++ unitsAsked K args
-        let yes ← find S course reads (Knowledge.assume (M := Page.M p) K op args true) k a (questions - 1) units
-        let no ← find S course reads (Knowledge.assume (M := Page.M p) K op args false) k a (questions - 1) units
+        let vs := sizedValues K k
+        let oneCase (b : Bool) : Outcome :=
+          let K := Knowledge.assume (M := Page.M p) K op args b
+          match Knowledge.whyNever (M := Page.M p) K vs with
+          | some why => .ok { plan := some (.never vs why) }
+          | none => find S course reads K k a (questions - 1) units
+        let yes ← oneCase true
+        let no ← oneCase false
         return { yes.and no with plan := match yes.plan, no.plan with | some y, some n => some (.ask op args y n) | _, _ => none }
       else match op.shape shapes with
         | none => unclear s!"nothing is known of {repr op}"
         | some shape => do
           let t : Term sorts := ⟨k, op, args, shape⟩
           unless t.fits (M := Page.M p) K do return ← unclear s!"no term fits for {repr op}"
+          let units := match op with
+            | .first A => units ++ unitsOfSet A
+            | _ => units
           let rest ← find S course reads (Knowledge.also (M := Page.M p) K t) (k + 1) a (questions - 1) units
           return { rest with plan := rest.plan.map (.term t) }
+  match goFrom S.P K reads S.budget (a.conf (p := p) K k) with
+  | .needs (.of i path q) _ => .error (i, path, q)
+  | .needs (.nothing why) _ => unclear why
+  | .needs (.term op args) here => match here with
+    | some (c, left) => do
+      -- the steps until there are taken before anybody knows more
+      let rest ← lacking op args (ofConf c)
+      return { rest with plan := rest.plan.map (.go (S.budget - left)) }
+    | none => lacking op args a
   | .halts (.ends c) =>
     let b := ofConf c
     match course.last, S.second with
@@ -375,7 +411,13 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
         | none => unclear "it waits for something else"
   | .halts (.sees c) =>
     let b := ofConf c
-    match callOf p S.P K b with
+    if !callsParse S.P c then match lookOf p K b with
+      | .ok l => do
+        let rest ← find S course reads (l.knows K k b) k (l.after b) questions units
+        return { rest with plan := rest.plan.map .look }
+      | .error (some (op, args)) => lacking op args b
+      | .error none => unclear "a regular expression that is no single set of characters looks through a text that nobody knows"
+    else match callOf p S.P K b with
     | none => unclear "the text that it reads is too long, or the page has other prototypes"
     | some call =>
       let n := b.store.size

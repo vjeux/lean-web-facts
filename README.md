@@ -183,7 +183,9 @@ For now a page can ask whether the text is this or that one, and put it between 
 
 The name is unknown in both runs, and what they print has the same unknown in the same place. So nobody has to try names. The two scripts don't read one object, since each of them calls `JSON.parse` itself: what is the same is the text, and the text alone says which value it is. That is taken for granted, too, as above. Each difference that it shows was run on lean-web's machine with both scripts before.
 
-This takes 15 seconds for all three engines on a machine with 160 cores. Nothing is escaped in this page: a regular expression on a text that nobody knows stops the run, and a page with a loop over its characters got no answer within 90 seconds.
+This takes 15 seconds for all three engines on a machine with 160 cores. Nothing is escaped in this page: a page with a loop over the characters of a name got no answer within 90 seconds.
+
+**A regular expression can look through a name,** when it is one set of characters without flags, as `/["'&<>]/`. `exec`, `test` and `search` then find nothing, or the first character that is in the set (`theorem Facts.Matching.looks_for`), and two scripts that look for the same set find the same place ([tests/server/markup.js](tests/server/markup.js)). Any other regular expression on a text that nobody knows stops the run.
 
 ## What is there
 
@@ -196,7 +198,8 @@ All of it is in [lean/Facts](lean/Facts).
 - **The machine with unknowns** (`Carried`, `Actions`, `Questions`, `Step`): each of lean-web's 200 primitives, 46 actions and 75 predicates has a theorem. A new primitive in lean-web stops the build here until it has one.
 - **Terms** (`Terms`, `Concat`): what is computed of unknowns. Two runs that compute the same term have the same value, whatever the unknowns are.
 - **Integers** (`Integers`, `Quantities`, `Bounds`, `Lengths`): an unknown integer lies between two others, and each answer to a question brings these closer together. So `n >= 10` and `n > 9` are one question, a count stays between 0 and 2^53, and the length of an unknown String, the code unit at a place of it (`charCodeAt`) and what is cut out of it are known well enough to go on.
-- **Facts between values** (`Linear`): that one place in a text is not behind another one, or that a new text has 6 code units at most for each one that was read. Whether such a fact follows from others is checked, and who says why doesn't matter ([lean/Example/Linear.lean](lean/Example/Linear.lean)).
+- **Facts between values** (`Linear`, `Reasons`): that one place in a text is not behind another one, or that a new text has 6 code units at most for each one that was read. Whether such a fact follows from others is checked, and who says why doesn't matter ([lean/Example/Linear.lean](lean/Example/Linear.lean)). So a case that never comes is seen, such as an empty text in which a character was found.
+- **Regular expressions** (`Matching`): what `exec` comes to for every text, when the pattern is one set of characters, proved over the steps of the standard.
 - **Summaries** (`Summary`, `Text`): what an algorithm of the standard returns for every Number, so that a run doesn't have to go through its steps: the operators on Numbers but `**`, comparisons, ToBoolean, ToString, and `Math.floor`, `ceil`, `round`, `trunc`, `abs` and `sqrt`.
 - **Cases** (`Cases`): one run for each answer to a question about an unknown, and the theorem that puts them together.
 - **Following a run** (`Follow`, `Within`, `Table`, `Compose`): until the program waits for something from outside. Where the cells are in memory, and what garbage lies between them, makes no difference.

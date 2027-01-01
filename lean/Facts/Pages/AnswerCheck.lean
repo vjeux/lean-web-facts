@@ -1,4 +1,5 @@
-import Facts.Pages.AnswerState
+import Facts.Linear
+import Facts.Pages.AnswerMatch
 import Facts.Pages.Talks
 
 /-!
@@ -33,6 +34,12 @@ inductive Plan where
   | term (t : Term sorts) (rest : Plan)
   /-- It depends on the answer to a question about Numbers or Strings how it goes on. -/
   | ask (op : Op) (args : List (Val sorts)) (yes no : Plan)
+  /-- The run goes on for so many steps first. Nobody knows there yet what the rest of the plan says, so the run is the one of whoever made the plan. -/
+  | go (steps : Nat) (rest : Plan)
+  /-- `exec` looks through a text that nobody knows for a character of a set, and it is known whether there is one. -/
+  | look (rest : Plan)
+  /-- This case never comes, since what is known in it of some values doesn't go together. -/
+  | never (vs : List (Val sorts)) (why : List (Nat × Why))
 deriving Inhabited
 
 /-- What is remembered beside the run: of the answers, and of what the first script has shown. -/
@@ -53,10 +60,19 @@ variable {p : EcmaEngine.Profile}
 
 /-! ## The check -/
 
-/-- Where the run with unknowns comes to: its end, an answer, or a call of ParseJSON. After a call that has a summary what has changed is looked at. -/
+/-- Whether the plan has to say how the run gets on: at a call of ParseJSON, and where `exec` begins to look through an unknown text. -/
+def wantsPlan (P : Machine.Program) {K : Knowledge sorts} (c : Config (Page.M p) (unknownHost (Page.M p) K)) : Bool := callsParse P c || startsToLook c
+
+/-- Where the run with unknowns comes to: its end, an answer, or a place where the plan has to say how it gets on. After a call that has a summary what has changed is
+looked at. -/
 def runs (P : Machine.Program) (budget : Nat) (K : Knowledge sorts) (text : Ref) (a : Small) : Option (Halt (Config (Page.M p) (unknownHost (Page.M p) K))) :=
-  Knowledge.stretch (M := Page.M p) K Summary.all P (callsParse P)
+  Knowledge.stretch (M := Page.M p) K Summary.all P (wantsPlan P)
     (fun seen c => match withinFrom (answers := Intl.Zones.answers p) K (Knowledge.insideAnswers (M := Page.M p) K) seen c with | true => some c.store | false => none) budget a.store (a.conf K text)
+
+/-- Where the run with unknowns is after so many steps, if nobody has to say anything until then. A call that has a summary counts as one. -/
+def goes (P : Machine.Program) (steps : Nat) (K : Knowledge sorts) (text : Ref) (a : Small) : Option Small :=
+  (follow (answers := Intl.Zones.answers p) K (Knowledge.call (M := Page.M p) K Summary.all P) P (Knowledge.insideAnswers (M := Page.M p) K) false steps a.store
+    (a.conf (p := p) K text)).map ofConf
 
 /-- Whether an entry of the log is an error that nobody caught. -/
 def isError : Said sorts → Bool
@@ -133,6 +149,18 @@ def check (P : Machine.Program) (budget : Nat) (second : Option Small) : Plan �
   | .ask op args yes no, c, K, k, a => (match Knowledge.shapesOf (M := Page.M p) K args with | some ss => op.asks ss | none => false) &&
       bothAtOnce (fun _ => check P budget second yes c (Knowledge.assume (M := Page.M p) K op args true) k a) fun _ =>
         check P budget second no c (Knowledge.assume (M := Page.M p) K op args false) k a
+  | .never vs why, _, K, _, _ => Knowledge.proves (M := Page.M p) K [] vs why ⟨-1, []⟩
+  | .go steps rest, c, K, k, a => match goes (p := p) P steps K k a with
+    | some b => b.whole (p := p) K a.store && check P budget second rest c K k b
+    | none => false
+  | .look rest, c, K, k, a => match runs (p := p) P budget K k a with
+    | some (.sees x) =>
+      let b := ofConf x
+      match lookOf p K b with
+      | .ok l => b.whole (p := p) K a.store && Nat.ble b.store.size k && decide (K.marks b.store.size = .anything) && (l.after b).whole (p := p) (l.knows K k b) b.store &&
+          check P budget second rest c (l.knows K k b) k (l.after b)
+      | .error _ => false
+    | _ => false
   | .parse asked error each, c, K, k, a => match runs (p := p) P budget K k a with
     | some (.sees x) =>
       let b := ofConf x
@@ -210,10 +238,33 @@ theorem lasting_later {log : List (Said sorts)} (h : lasting p K log = true) (hK
 /-- Where the run with unknowns comes to, as it is known between two nodes of a plan. -/
 theorem runs_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (h : At (p := p) K k a F d) (hw : Whole p K a) {budget : Nat}
     {x : Halt (Config (Page.M p) (unknownHost (Page.M p) K))} (hr : runs (p := p) P budget K k a = some x) :
-    Halts (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) P (HostUnder (M := Page.M p)) K (callsParse P) F d x :=
+    Halts (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) P (HostUnder (M := Page.M p)) K (wantsPlan P) F d x :=
   stretch_sound (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) (HR := HostUnder (M := Page.M p))
     (host := Knowledge.insideAnswers (M := Page.M p) K) (to := fun F s _ => standsFor (M := Page.M p) F.unknown s) right (fun F _ _ _ _ j h => HostUnder.lasts (M := Page.M p) F j h)
     (fun hA _ hi h => HostUnder.agree (M := Page.M p) h hA hi) h.closed (fun F hF nb => host_goes (M := Page.M p) nb (Exact.fills p _ F) hF) hr hw.store h.knows h.plain.both (h.under k)
+
+theorem goes_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (h : At (p := p) K k a F d) (hw : Whole p K a) {steps : Nat} {b : Small}
+    (hr : goes (p := p) P steps K k a = some b) (hb : b.whole (p := p) K a.store = true) :
+    ∃ d' G, Comes P (hostOps (Page.M p)) d d' ∧ At (p := p) K k b G d' ∧ Whole p K b ∧ Later K K F G := by
+  obtain ⟨w, hw', rfl⟩ := Option.map_eq_some_iff.1 hr
+  have lasts : ∀ F : Filling sorts, Lasts (HostUnder (M := Page.M p) F) := fun F _ _ _ _ j h => HostUnder.lasts (M := Page.M p) F j h
+  have agrees : HostAgrees (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) K (Knowledge.insideAnswers (M := Page.M p) K) (HostUnder (M := Page.M p)) :=
+    fun hA _ hi h => HostUnder.agree (M := Page.M p) h hA hi
+  have skips : Skips (p := p) (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) nothingBeside K (Knowledge.insideAnswers (M := Page.M p) K)
+      (HostUnder (M := Page.M p)) P (Knowledge.call (M := Page.M p) K Summary.all P) :=
+    call_skips (p := p) (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) (Is := nothingBeside) (K := K)
+      (host := Knowledge.insideAnswers (M := Page.M p) K) (HR := HostUnder (M := Page.M p)) (P := P) (ss := Summary.all) right (fun F => lasts F) agrees h.closed
+  have hosts (F : Filling sorts) (hF : Filling.Knows (M := Page.M p) F K) (nb : F.both = false) : HostGoes (M := Page.M p) (unknownHost (Page.M p) K) (hostOps (Page.M p))
+      (fun s _ => standsFor (M := Page.M p) F.unknown s) F (Both nothingBeside F) (HostUnder (M := Page.M p) F) :=
+    HostGoes.beside (p := p) (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) (F := F)
+      (to := fun F s _ => standsFor (M := Page.M p) F.unknown s) (HR := HostUnder (M := Page.M p)) (host_goes (M := Page.M p) nb (Exact.fills p _ F) hF)
+  obtain ⟨j, d', G, hd, hG, hK, hu, -⟩ := follow_marks (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) (HR := HostUnder (M := Page.M p))
+    (host := Knowledge.insideAnswers (M := Page.M p) K) (to := fun F s _ => standsFor (M := Page.M p) F.unknown s) (Is := nothingBeside) (.refl P) skips lasts h.closed
+    hosts hw' hw.store h.knows h.plain.both
+    { h.under k with store := nothing_beside.2 (h.under k).store }
+  have hu : Under (M := Page.M p) G (Filled G) (HostUnder (M := Page.M p) G) w d' := { hu with store := nothing_beside.1 hu.store }
+  obtain ⟨whole, grown⟩ := whole_spec hw.store (.refl K) hb
+  exact ⟨d', G, hd.comes, .of_under hK h.closed (h.plain.moved hG grown) h.below h.above h.begins h.marks hu, whole, .moved hG h.knows.unknown_ne⟩
 
 /-! ### Answers -/
 
@@ -398,7 +449,7 @@ theorem each_form {budget : Nat} {second : Option Small} {c : Course} {call : Ca
 
 /-- spec 027 FR6, FR8: where the check says yes to a plan, this is so for every list of answers. What `JSON.parse` does is taken for granted: each text is the JSON value
 that `read` says. -/
-theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) {read : Text → Option Json.Value}
+theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (has : Matching.HasMatching P) {read : Text → Option Json.Value}
     (json : ParsesAs (p := p) (answers := Intl.Zones.answers p) read P (hostOps (Page.M p))) {ans : Nat → Host.Choice} (ok : ∀ i, isAnswer p (ans i) = true) {budget : Nat}
     {d₂ : Option (Config (Page.M p) (hostOps (Page.M p)))} {second : Option Small} (two : d₂.isSome = second.isSome)
     (begins : ∀ d a₂, d₂ = some d → second = some a₂ → smallOf d = some a₂ ∧ Whole p nothingYet a₂ ∧ a₂.store.size ≤ firstUnknown) :
@@ -467,7 +518,7 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
         size := is.size
         first := nofun
         got := Nat.zero_le _ }
-      have says := check_sound right json ok two begins rest hrest at₂ whole₂ is₂
+      have says := check_sound right has json ok two begins rest hrest at₂ whole₂ is₂
       unfold Says at says ⊢
       rw [hl]
       have says : Talks (page p P) (isAnswer p) d₂' (giving ans 0 (c.texts.length - 0)) ((c.seen.drop 0).map (seenOf p (Answers.again K G))) (seenOf p (Answers.again K G) (ofConf x).log) := says
@@ -481,7 +532,7 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
     simp only [check, Bool.and_eq_true] at hc
     obtain ⟨⟨⟨ht, hk⟩, size⟩, hc⟩ := hc
     obtain ⟨h', later⟩ := h.also hw ht (Nat.beq_eq.mp hk) (Nat.ble_eq.mp size)
-    exact (check_sound right json ok two begins rest hc h' (hw.less (also_less K t)) (is.later later (also_less K t))).before .here is later
+    exact (check_sound right has json ok two begins rest hc h' (hw.less (also_less K t)) (is.later later (also_less K t))).before .here is later
   | .ask op args yes no, c, K, k, a, F, d, hc, h, hw, is => by
     simp only [check, bothAtOnce_eq, Bool.and_eq_true] at hc
     obtain ⟨hq, hy, hn⟩ := hc
@@ -492,8 +543,40 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
     have later : Later K (Knowledge.assume (M := Page.M p) K op args b) F F := ⟨(assume_less (p := p) K op args b).shape, fun _ _ => rfl⟩
     have is' := is.later later (assume_less (p := p) K op args b)
     cases b with
-    | true => exact check_sound right json ok two begins yes hy h (hw.less (assume_less K op args true)) is'
-    | false => exact check_sound right json ok two begins no hn h (hw.less (assume_less K op args false)) is'
+    | true => exact check_sound right has json ok two begins yes hy h (hw.less (assume_less K op args true)) is'
+    | false => exact check_sound right has json ok two begins no hn h (hw.less (assume_less K op args false)) is'
+  | .never vs why, c, K, k, a, F, d, hc, h, hw, is => by
+    unfold check at hc
+    have no : 0 ≤ (-1 : Int) + 0 := proves_sound (M := Page.M p) h.knows (facts := []) (fun _ hm => absurd hm List.not_mem_nil) hc
+    omega
+  | .go steps rest, c, K, k, a, F, d, hc, h, hw, is => by
+    unfold check at hc
+    split at hc
+    case h_2 => cases hc
+    next b hr =>
+    obtain ⟨hb, hc⟩ := Bool.and_eq_true_iff.1 hc
+    obtain ⟨d', G, comes, here, whole, later⟩ := goes_sound right h hw hr hb
+    exact (check_sound right has json ok two begins rest hc here whole (is.later later (.refl K))).before comes is later
+  | .look rest, c, K, k, a, F, d, hc, h, hw, is => by
+    unfold check at hc
+    split at hc
+    case h_2 => cases hc
+    next x hr =>
+    dsimp only at hc
+    split at hc
+    case h_2 => cases hc
+    next l hl =>
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
+    obtain ⟨⟨⟨⟨hwb, size⟩, hm⟩, hwa⟩, hc⟩ := hc
+    obtain ⟨hw', grown⟩ := whole_spec hw.store (.refl K) hwb
+    cases runs_sound right h hw hr with
+    | @sees _ _ G hd hG hK hu _ =>
+    have hb : At (p := p) K k (ofConf x) G _ := .of_under hK h.closed (h.plain.moved hG grown) h.below h.above h.begins h.marks hu
+    have moved := Later.moved (K := K) hG h.knows.unknown_ne
+    obtain ⟨d', G', comes, here, later⟩ := hb.look hw' (Nat.ble_eq.mp size) hm has hl
+    have less := l.knows_less K k (ofConf x)
+    have isG' := (is.later moved (.refl K)).later later less
+    exact ((check_sound right has json ok two begins rest hc here (whole_spec hw'.store less hwa).1 isG').before comes (is.later moved (.refl K)) later).before hd is moved
   | .answer next, c, K, k, a, F, d, hc, h, hw, is => by
     unfold check at hc
     split at hc
@@ -539,7 +622,7 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
         size := by simp only [List.length_append, List.length_singleton]; rw [is.size]
         first := fun _ => by simp only [List.length_append, List.length_singleton]; rw [is.first hl]
         got := by simp only [List.length_append, List.length_singleton]; rw [is.first hl]; exact Nat.le_refl _ }
-      have says := check_sound right json ok two begins next hc at' whole next_
+      have says := check_sound right has json ok two begins next hc at' whole next_
       unfold Says at says ⊢
       simp only [hl] at says ⊢
       obtain ⟨n, seen, o, talks, says⟩ := says
@@ -587,7 +670,7 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
         { isG with
           first := fun e => by rw [show c.last = none from e] at hl; cases hl
           got := lt }
-      have says := check_sound right json ok two begins next hc at' whole next_
+      have says := check_sound right has json ok two begins next hc at' whole next_
       unfold Says at says ⊢
       simp only [hl] at says ⊢
       have drop : c.seen.drop c.got = (ofConf x).log :: c.seen.drop (c.got + 1) := by
@@ -642,7 +725,7 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
       have isG' := isG.later later less
       have next_ : Course.Is p read ans { c with readings := { text := call.text, form := none } :: c.readings } _ G' :=
         { isG' with readings := fun r hr => (List.mem_cons.1 hr).elim (fun e => e ▸ read_) (isG'.readings r) }
-      exact (check_sound right json ok two begins error hc₁ here (whole_spec hw'.store less hw₁).1 next_).before comes isG later
+      exact (check_sound right has json ok two begins error hc₁ here (whole_spec hw'.store less hw₁).1 next_).before comes isG later
     · cases hform : formOf (c.before call.text) with
       | none => rw [hform] at hf; cases hf
       | some g =>
@@ -654,7 +737,7 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
         have isG' := isG.later later less
         have next_ : Course.Is p read ans { c with readings := readAs call.text (knownOf (c.before call.text)) k f :: c.readings } _ G' :=
           { isG' with readings := fun r hr => (List.mem_cons.1 hr).elim (fun e => e ▸ read_) (isG'.readings r) }
-        exact (check_sound right json ok two begins plan hc₃ here (whole_spec hw'.store less hw₂).1 next_).before comes isG later
+        exact (check_sound right has json ok two begins plan hc₃ here (whole_spec hw'.store less hw₂).1 next_).before comes isG later
 
 /-! ## Whole pages -/
 
@@ -704,7 +787,8 @@ def checkTwoFrom (P : Machine.Program) (budget : Nat) (start start₂ : Option S
   | some a, some a₂ => check (p := p) P budget (some a₂) plan {} nothingYet firstUnknown a
   | _, _ => false
 
-/-- Whether the plan is one for a page, in one engine, and no case of it comes to an error that nobody catches. Whoever has run the page to its first answer already asks `checkFrom`. -/
+/-- Whether the plan is one for a page, in one engine, and no case of it comes to an error that nobody catches. Whoever has run the page to its first answer already asks
+`checkFrom`. -/
 def checkPage (P : Machine.Program) (budget : Nat) (src : Source) (plan : Plan) : Bool := checkFrom (p := p) P budget (startOf (p := p) P budget src) plan
 
 /-- Whether the plan is one for two scripts, in one engine, and they show the same in each case of it. -/
@@ -733,7 +817,7 @@ theorem empty_fits (p : EcmaEngine.Profile) : isAnswer p (sends "") = true := by
 def Safe {M : Model} (S : ScriptRun M) (c : Config M S.H) : Prop := ∀ cs, ∃ how o, S.Ends c cs how o ∧ how.known = true ∧ ∀ e ∈ o.log, e.error? = none
 
 /-- spec 027 FR6: no list of answers leads a page to an error that nobody catches, when the check says yes to a plan for it. -/
-theorem checkPage_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (json : ParsesJson (p := p) (answers := Intl.Zones.answers p) P (hostOps (Page.M p))) {budget : Nat} {src : Source}
+theorem checkPage_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (has : Matching.HasMatching P) (json : ParsesJson (p := p) (answers := Intl.Zones.answers p) P (hostOps (Page.M p))) {budget : Nat} {src : Source}
     {plan : Plan} (h : checkPage (p := p) P budget src plan = true) : Safe (page p P) ((page p P).start src) := by
   unfold checkPage checkFrom at h
   split at h
@@ -743,7 +827,7 @@ theorem checkPage_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M 
   obtain ⟨read, json⟩ := json
   intro cs
   let ans := goOn (S := page p P) (isAnswer p) (sends "") cs
-  have says := check_sound (d₂ := none) right json (ans := ans) (goOn_allowed (S := page p P) (empty_fits p) cs) rfl (fun _ _ h => by cases h) plan h (smallOf_at hs).1 hw (begins_empty read ans)
+  have says := check_sound (d₂ := none) right has json (ans := ans) (goOn_allowed (S := page p P) (empty_fits p) cs) rfl (fun _ _ h => by cases h) plan h (smallOf_at hs).1 hw (begins_empty read ans)
   obtain ⟨n, seen, o, talks, quiet⟩ := says
   have follows := follows_goOn (S := page p P) (allowed := isAnswer p) (always := sends "") cs n ans 0 fun i => by rw [Nat.zero_add]
   have ends := (Talks.before (S := page p P) hd talks).end cs follows
@@ -751,7 +835,7 @@ theorem checkPage_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M 
   exact ⟨_, _, ends, known.1, quiet _ known.2⟩
 
 /-- spec 027 FR8, spec 010 FR4: two scripts can stand for each other on this page, whatever the answers are, when the check says yes to a plan for both. -/
-theorem checkTwo_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (json : ParsesJson (p := p) (answers := Intl.Zones.answers p) P (hostOps (Page.M p))) {budget : Nat} {src out : Source}
+theorem checkTwo_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (has : Matching.HasMatching P) (json : ParsesJson (p := p) (answers := Intl.Zones.answers p) P (hostOps (Page.M p))) {budget : Nat} {src out : Source}
     {plan : Plan} (h : checkTwo (p := p) P budget src out plan = true) : (page p P).Interchangeable ((page p P).start src) ((page p P).start out) := by
   unfold checkTwo checkTwoFrom at h
   split at h
@@ -761,7 +845,7 @@ theorem checkTwo_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p
   obtain ⟨d₂, hd₂, hs₂, hw₂, size₂⟩ := startOf_spec ha₂
   obtain ⟨read, json⟩ := json
   refine interchangeable_of_talks (S := page p P) (allowed := isAnswer p) (always := sends "") (empty_fits p) fun ans ok => ?_
-  have says := check_sound (d₂ := some d₂) right json (ans := ans) ok rfl (fun _ _ e e' => by cases e; cases e'; exact ⟨hs₂, hw₂, size₂⟩) plan h (smallOf_at hs).1 hw (begins_empty read ans)
+  have says := check_sound (d₂ := some d₂) right has json (ans := ans) ok rfl (fun _ _ e e' => by cases e; cases e'; exact ⟨hs₂, hw₂, size₂⟩) plan h (smallOf_at hs).1 hw (begins_empty read ans)
   obtain ⟨n, seen, o, talks, talks₂⟩ := says
   have talks₂ : Talks (page p P) (isAnswer p) d₂ (giving ans 0 (0 + n)) ([] ++ seen) o := talks₂
   rw [Nat.zero_add, List.nil_append] at talks₂
@@ -781,12 +865,12 @@ def JsonIsParsed : Prop := ∀ p ∈ Page.browsers, ParsesJson (p := p) (answers
 /-- spec 027 FR6: no answer breaks a page that has a plan which the check says yes to, in each engine. -/
 theorem never_throws (json : JsonIsParsed) {budget : Nat} {src : Source} {plan : EcmaEngine.Profile → Plan}
     (h : ∀ p ∈ Page.browsers, checkPage (p := p) (program p).plain budget src (plan p) = true) : NoAnswerBreaks src := fun p hp =>
-  checkPage_sound (Summary.all_right (has_steps p) (Click.has_room p hp) (Click.has_bits p hp)) (json p hp) (h p hp)
+  checkPage_sound (Summary.all_right (has_steps p) (Click.has_room p hp) (Click.has_bits p hp)) (has_matching p) (json p hp) (h p hp)
 
 /-- spec 027 FR8: two scripts show the same for every answer when they have a plan which the check says yes to, in each engine. -/
 theorem same_for_every_answer (json : JsonIsParsed) {budget : Nat} {src out : Source} {plan : EcmaEngine.Profile → Plan}
     (h : ∀ p ∈ Page.browsers, checkTwo (p := p) (program p).plain budget src out (plan p) = true) : SameForEveryAnswer src out := fun p hp =>
-  checkTwo_sound (Summary.all_right (has_steps p) (Click.has_room p hp) (Click.has_bits p hp)) (json p hp) (h p hp)
+  checkTwo_sound (Summary.all_right (has_steps p) (Click.has_room p hp) (Click.has_bits p hp)) (has_matching p) (json p hp) (h p hp)
 
 end
 

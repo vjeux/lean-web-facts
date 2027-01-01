@@ -386,26 +386,40 @@ theorem textOfLog_is (h : N.Are p t K F) : ∀ {es : List (Said sorts)} {ps : Li
 
 /-! ## The check -/
 
+/-- What is known of a case: what the page writes in it, or that it never comes. -/
+inductive Case where
+  | writes (w : Written)
+  | never
+
 /-- What a page writes from here on, when the plan is right. The Symbols of `N` stand for texts, and the numbers from `k` on are free. -/
-def writesFrom (P : Machine.Program) (budget : Nat) : Plan → Names → Knowledge sorts → Nat → Answers.Small → Option Written
+def writesFrom (P : Machine.Program) (budget : Nat) : Plan → Names → Knowledge sorts → Nat → Answers.Small → Option Case
   | .ends, N, K, k, a => match runs (p := p) P budget K k a with
-    | some (.ends x) => (textOfLog p N (ofConf x).log).map .text
+    | some (.ends x) => (textOfLog p N (ofConf x).log).map fun ps => .writes (.text ps)
     | _ => none
   | .term T rest, N, K, k, a => match T.fits (M := Page.M p) K && Nat.beq T.ref k && Nat.ble a.store.size k with
     | true => writesFrom P budget rest (N.also p T) (Knowledge.also (M := Page.M p) K T) (k + 1) a
     | false => none
-  | .ask op args yes no, N, K, k, a => match Knowledge.shapesOf (M := Page.M p) K args, questionOf p N op args with
-    | some ss, some (s, y) => match op.asks ss, writesFrom P budget yes N (Knowledge.assume (M := Page.M p) K op args true) k a,
-        writesFrom P budget no N (Knowledge.assume (M := Page.M p) K op args false) k a with
-      | true, some w, some w' => match y with
-        | true => some (.is s w w')
-        | false => some (.is s w' w)
-      | _, _, _ => none
-    | _, _ => none
+  | .go steps rest, N, K, k, a => match goes (p := p) P steps K k a with
+    | some b => match b.whole (p := p) K a.store with
+      | true => writesFrom P budget rest N K k b
+      | false => none
+    | none => none
+  | .never vs why, _, K, _, _ => match Knowledge.proves (M := Page.M p) K [] vs why ⟨-1, []⟩ with
+    | true => some .never
+    | false => none
+  | .ask op args yes no, N, K, k, a => match (Knowledge.shapesOf (M := Page.M p) K args).any op.asks,
+      writesFrom P budget yes N (Knowledge.assume (M := Page.M p) K op args true) k a, writesFrom P budget no N (Knowledge.assume (M := Page.M p) K op args false) k a with
+    | true, some .never, some c => some c
+    | true, some c, some .never => some c
+    | true, some (.writes w), some (.writes w') => match questionOf p N op args with
+      | some (s, true) => some (.writes (.is s w w'))
+      | some (s, false) => some (.writes (.is s w' w))
+      | none => none
+    | _, _, _ => none
   | _, _, _, _, _ => none
 
 /-- What a page writes that gets one text. -/
-def writes (P : Machine.Program) (budget : Nat) (start : Option Answers.Small) : Plan → Option Written
+def writes (P : Machine.Program) (budget : Nat) (start : Option Answers.Small) : Plan → Option Case
   | .answer next => match start with
     | some a => match runs (p := p) P budget nothingYet firstUnknown a with
       | some (.waits x) =>
@@ -418,10 +432,10 @@ def writes (P : Machine.Program) (budget : Nat) (start : Option Answers.Small) :
   | _ => none
 
 theorem writesFrom_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) {budget : Nat} {t : String} :
-    ∀ (plan : Plan) {N : Names} {K : Knowledge sorts} {k : Nat} {a : Answers.Small} {F : Filling sorts} {d : Config (Page.M p) (hostOps (Page.M p))} {w : Written},
-      writesFrom (p := p) P budget plan N K k a = some w → At (p := p) K k a F d → Whole p K a → N.Are p t K F →
-      ∃ o, Talks (page p P) (isAnswer p) d [] [] o ∧ output o = some (w.of t)
-  | .ends, N, K, k, a, F, d, w, hc, h, hw, is => by
+    ∀ (plan : Plan) {N : Names} {K : Knowledge sorts} {k : Nat} {a : Answers.Small} {F : Filling sorts} {d : Config (Page.M p) (hostOps (Page.M p))} {c : Case},
+      writesFrom (p := p) P budget plan N K k a = some c → At (p := p) K k a F d → Whole p K a → N.Are p t K F →
+      ∃ w, c = .writes w ∧ ∃ o, Talks (page p P) (isAnswer p) d [] [] o ∧ output o = some (w.of t)
+  | .ends, N, K, k, a, F, d, c, hc, h, hw, is => by
     unfold writesFrom at hc
     split at hc
     case h_2 => cases hc
@@ -429,10 +443,10 @@ theorem writesFrom_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M
     obtain ⟨ps, hp, rfl⟩ := Option.map_eq_some_iff.1 hc
     cases runs_sound right h hw hr with
     | ends hd hs hG hK hu =>
-    refine ⟨_, .ends hd hs, ?_⟩
+    refine ⟨_, rfl, _, .ends hd hs, ?_⟩
     rw [shows (P := P) (a := ofConf x) hu.host.logged]
     exact textOfLog_is (is.later (Later.moved (K := K) hG h.knows.unknown_ne)) hp
-  | .term T rest, N, K, k, a, F, d, w, hc, h, hw, is => by
+  | .term T rest, N, K, k, a, F, d, c, hc, h, hw, is => by
     unfold writesFrom at hc
     split at hc
     case h_2 => cases hc
@@ -441,33 +455,78 @@ theorem writesFrom_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M
     obtain ⟨⟨ht, hk⟩, size⟩ := ok
     obtain ⟨h', later⟩ := h.also hw ht (Nat.beq_eq.mp hk) (Nat.ble_eq.mp size)
     exact writesFrom_sound right rest hc h' (hw.less (also_less K T)) (is.also later)
-  | .ask op args yes no, N, K, k, a, F, d, w, hc, h, hw, is => by
+  | .go steps rest, N, K, k, a, F, d, c, hc, h, hw, is => by
     unfold writesFrom at hc
     split at hc
     case h_2 => cases hc
-    next ss s y hs hq =>
+    next b hr =>
     split at hc
     case h_2 => cases hc
-    next w₁ w₂ ha h₁ h₂ =>
-    obtain ⟨b, hb, h⟩ := h.answers hs ha
-    have says := questionOf_is is hq hb
-    have is' : N.Are p t (Knowledge.assume (M := Page.M p) K op args b) F := is.later ⟨(assume_less (p := p) K op args b).shape, fun _ _ => rfl⟩
-    have all := hw.less (assume_less (p := p) K op args b)
-    cases b with
-    | true =>
-      obtain ⟨o, talks, ho⟩ := writesFrom_sound right yes h₁ h all is'
-      refine ⟨o, talks, ho.trans (congrArg some ?_)⟩
-      cases y with
-      | true => cases hc; rw [Written.of, ite_eq_left (by simpa using says.symm)]
-      | false => cases hc; rw [Written.of, ite_eq_right (by simpa using says.symm)]
-    | false =>
-      obtain ⟨o, talks, ho⟩ := writesFrom_sound right no h₂ h all is'
-      refine ⟨o, talks, ho.trans (congrArg some ?_)⟩
-      cases y with
-      | true => cases hc; rw [Written.of, ite_eq_right (by simpa using says.symm)]
-      | false => cases hc; rw [Written.of, ite_eq_left (by simpa using says.symm)]
+    next hb =>
+    obtain ⟨d', G, comes, here, whole, later⟩ := goes_sound right h hw hr hb
+    obtain ⟨w, rfl, o, talks, ho⟩ := writesFrom_sound right rest hc here whole (is.later later)
+    exact ⟨w, rfl, o, Talks.before (S := page p P) comes talks, ho⟩
+  | .never vs why, N, K, k, a, F, d, c, hc, h, hw, is => by
+    unfold writesFrom at hc
+    split at hc
+    case h_2 => cases hc
+    next hp =>
+    have no : 0 ≤ (-1 : Int) + 0 := proves_sound (M := Page.M p) h.knows (facts := []) (fun _ hm => absurd hm List.not_mem_nil) hp
+    omega
+  | .ask op args yes no, N, K, k, a, F, d, c, hc, h, hw, is => by
+    unfold writesFrom at hc
+    -- Each case is right when it comes, and one of them comes.
+    have is' (b : Bool) : N.Are p t (Knowledge.assume (M := Page.M p) K op args b) F := is.later ⟨(assume_less (p := p) K op args b).shape, fun _ _ => rfl⟩
+    have all (b : Bool) := hw.less (assume_less (p := p) K op args b)
+    have sayYes {c' : Case} (hc' : writesFrom (p := p) P budget yes N (Knowledge.assume (M := Page.M p) K op args true) k a = some c')
+        (h' : At (p := p) (Knowledge.assume (M := Page.M p) K op args true) k a F d) := writesFrom_sound right yes hc' h' (all true) (is' true)
+    have sayNo {c' : Case} (hc' : writesFrom (p := p) P budget no N (Knowledge.assume (M := Page.M p) K op args false) k a = some c')
+        (h' : At (p := p) (Knowledge.assume (M := Page.M p) K op args false) k a F d) := writesFrom_sound right no hc' h' (all false) (is' false)
+    have asked (ok : (Knowledge.shapesOf (M := Page.M p) K args).any op.asks = true) :
+        ∃ b, Op.value (M := Page.M p) op (args.map F.val) = some (.bool b) ∧ At (p := p) (Knowledge.assume (M := Page.M p) K op args b) k a F d := by
+      cases hs : Knowledge.shapesOf (M := Page.M p) K args with
+      | none => rw [hs] at ok; cases ok
+      | some ss => rw [hs] at ok; exact h.answers hs ok
+    split at hc
+    · next ok hy hn =>
+      cases hc
+      obtain ⟨b, _, h'⟩ := asked ok
+      cases b with
+      | true => obtain ⟨_, e, _⟩ := sayYes hy h'; cases e
+      | false => exact sayNo hn h'
+    · next _ ok hy hn =>
+      cases hc
+      obtain ⟨b, _, h'⟩ := asked ok
+      cases b with
+      | true => exact sayYes hy h'
+      | false => obtain ⟨_, e, _⟩ := sayNo hn h'; cases e
+    · next w w' ok hy hn =>
+      obtain ⟨b, hb, h'⟩ := asked ok
+      have one : ∃ o, Talks (page p P) (isAnswer p) d [] [] o ∧ output o = some ((if b = true then w else w').of t) := by
+        cases b with
+        | true => obtain ⟨_, e, rest⟩ := sayYes hy h'; cases e; exact rest
+        | false => obtain ⟨_, e, rest⟩ := sayNo hn h'; cases e; exact rest
+      obtain ⟨o, talks, ho⟩ := one
+      split at hc
+      · next s hq =>
+        cases hc
+        have says := questionOf_is is hq hb
+        refine ⟨_, rfl, o, talks, ho.trans (congrArg some ?_)⟩
+        cases b with
+        | true => exact (ite_eq_left (show t = s by simpa using says.symm)).symm
+        | false => exact (ite_eq_right (show ¬ t = s by simpa using says.symm)).symm
+      · next s hq =>
+        cases hc
+        have says := questionOf_is is hq hb
+        refine ⟨_, rfl, o, talks, ho.trans (congrArg some ?_)⟩
+        cases b with
+        | true => exact (ite_eq_right (show ¬ t = s by simpa using says.symm)).symm
+        | false => exact (ite_eq_left (show t = s by simpa using says.symm)).symm
+      · cases hc
+    · cases hc
   | .next _, _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
   | .answer _, _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
+  | .look _, _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
   | .parse .., _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
 
 /-! ## Whole pages -/
@@ -487,7 +546,7 @@ theorem textOf_sends {t : String} (fits : (Utf16.unitsOfString t).length ≤ mos
 
 /-- spec 027 FR9: for every text, a page that gets one asks for it once, comes to its end with it, and has written then what the tree says. -/
 theorem writes_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) {budget : Nat} {src : Source} {plan : Plan} {w : Written}
-    (h : writes (p := p) P budget (startOf (p := p) P budget src) plan = some w) {t : String} (fits : (Utf16.unitsOfString t).length ≤ mostUnits (Page.M p)) :
+    (h : writes (p := p) P budget (startOf (p := p) P budget src) plan = some (.writes w)) {t : String} (fits : (Utf16.unitsOfString t).length ≤ mostUnits (Page.M p)) :
     ∃ v c, (∀ cs, Runs P (hostOps (Page.M p)) ((page p P).start src) (sends t :: cs) (.done v c cs)) ∧ output (shown ((page p P).observe c)) = some (w.of t) := by
   have ht := textOf_sends (p := p) fits
   unfold writes at h
@@ -531,7 +590,8 @@ theorem writes_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))
       obtain ⟨rfl, rfl⟩ := only r ps hr
       rw [show joined t [.text] = t by simp [joined, Piece.of]]
       exact G'.val_sym_unknown hu'
-  obtain ⟨o, talks, ho⟩ := writesFrom_sound right next h at' whole is
+  obtain ⟨_, e, o, talks, ho⟩ := writesFrom_sound right next h at' whole is
+  cases e
   obtain ⟨v, _, e, hd'', hs'', rfl⟩ := ends_of_talks talks
   exact ⟨v, e, fun cs => hd.runs (hd'.runs (.choice (Step_of_needs hs' hf) (hd''.runs (.done hs'')))), ho⟩
 
@@ -542,7 +602,7 @@ def Prints (src : Source) (f : String → String) : Prop :=
 
 /-- spec 027 FR9: what the check makes of a plan is what the page writes, for every text, in each engine. -/
 theorem prints {budget : Nat} {src : Source} {plan : EcmaEngine.Profile → Plan} {w : Written}
-    (h : ∀ p ∈ Page.browsers, writes (p := p) (program p).plain budget (startOf (p := p) (program p).plain budget src) (plan p) = some w) : Prints src w.of := fun p hp _ ht =>
+    (h : ∀ p ∈ Page.browsers, writes (p := p) (program p).plain budget (startOf (p := p) (program p).plain budget src) (plan p) = some (.writes w)) : Prints src w.of := fun p hp _ ht =>
   writes_sound (Summary.all_right (has_steps p) (Click.has_room p hp) (Click.has_bits p hp)) (h p hp) ht
 
 end

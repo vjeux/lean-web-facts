@@ -28,12 +28,13 @@ def found (budget : Nat) (src : Source) (p : EcmaEngine.Profile) : Except String
     | .ok f => match f.plan with
       | none => .error ("; ".intercalate ((f.unclear.map (·.2)).eraseDups ++ (if f.examples.isEmpty then [] else ["some text leads to an error that nobody catches"]) ++ (if f.left = 0 then [] else ["there are too many cases"])))
       | some plan => match writes (p := p) P budget start plan with
-        | some w => .ok w
+        | some (.writes w) => .ok w
+        | some .never => .error "the page never comes to an end"
         | none => .error "the page asks the text something else than whether it is this or that one, or it reads it as JSON"
 
 /-- What it says is right for that engine. -/
 theorem found_writes {budget : Nat} {src : Source} {w : Written} (h : found budget src p = .ok w) :
-    ∃ plan, writes (p := p) (program p).plain budget (startOf (p := p) (program p).plain budget src) plan = some w := by
+    ∃ plan, writes (p := p) (program p).plain budget (startOf (p := p) (program p).plain budget src) plan = some (.writes w) := by
   unfold found at h
   simp only at h
   split at h
@@ -47,6 +48,7 @@ theorem found_writes {budget : Nat} {src : Source} {w : Written} (h : found budg
   next plan hp =>
   split at h
   · next w' hw => cases h; exact ⟨plan, hw⟩
+  · cases h
   · cases h
 
 end
@@ -87,7 +89,7 @@ theorem written_prints {budget : Nat} {src : Source} {w : Written} (h : inEach b
       | error why => rw [hf] at this; exact absurd rfl this
       | ok w' => rw [hf] at this; rw [Decidable.byContradiction fun ne => this (decide_eq_true ne)]
   have plans (p : EcmaEngine.Profile) (hp : p ∈ Page.browsers) := found_writes (all p hp)
-  have choose : ∃ plan : EcmaEngine.Profile → Plan, ∀ p ∈ Page.browsers, writes (p := p) (program p).plain budget (startOf (p := p) (program p).plain budget src) (plan p) = some w := by
+  have choose : ∃ plan : EcmaEngine.Profile → Plan, ∀ p ∈ Page.browsers, writes (p := p) (program p).plain budget (startOf (p := p) (program p).plain budget src) (plan p) = some (.writes w) := by
     refine ⟨fun p => if h : p ∈ Page.browsers then (plans p h).choose else .ends, fun p hp => ?_⟩
     show writes (p := p) _ budget _ (if h : p ∈ Page.browsers then (plans p h).choose else .ends) = _
     rw [dite_eq_left hp]; exact (plans p hp).choose_spec
