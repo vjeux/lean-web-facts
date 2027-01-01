@@ -123,7 +123,7 @@ theorem waitForAnAnswer_alike (nb : F.both = false) (method : Value M) (url : M.
   | none => exact .stop
   | some bs =>
     rw [bytesOf_same hb, hb]
-    exact startSteps_alike hR hh k k' _ steps hh.made rfl
+    exact startSteps_alike hR hh k k' _ steps rfl
 
 theorem domain_alike (domain : Option (List Nat)) : AnswersAlike to F R (PageFilled F O) (.value (Web.domainOrFailure domain) σ s) (.value (Web.domainOrFailure domain) τ t) :=
   same_alike hR hh (by cases domain <;> rfl)

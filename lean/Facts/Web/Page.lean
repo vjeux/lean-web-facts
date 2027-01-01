@@ -182,17 +182,14 @@ theorem dequeueAMicrotask_alike : AnswersAlike to F R (PageFilled F O) (Web.dequ
   | nil => exact .stop
   | cons w ws => exact .value hR { hh with microtasks := rfl, causes := rfl, current := rfl, resume := rfl }
 
-/-! ## The clock, and values that nobody has yet -/
+/-! ## The clock -/
 
 theorem unsafeSharedCurrentTime_alike : AnswersAlike to F R (PageFilled F O) (Web.unsafeSharedCurrentTime k σ s) (Web.unsafeSharedCurrentTime k' τ t) := by
   unfold Web.unsafeSharedCurrentTime
   rw [hh.clock]
   exact .value (v := .math _) hR hh
 
-theorem newUniqueInternalValue_alike : AnswersAlike to F R (PageFilled F O) (Web.newUniqueInternalValue k σ s) (Web.newUniqueInternalValue k' τ t) := by
-  unfold Web.newUniqueInternalValue
-  obtain ⟨o, rfl, hh⟩ := hh.to_page
-  exact .value (v := .math _) hR { hh with made := rfl }
+
 
 /-! ## Causes -/
 

@@ -168,7 +168,7 @@ theorem eval_over (stands : Stands P (P.having defs index)) (L : Locals M) : ∀
       | nil => rfl
       | cons n ns ih => unfold earlyErrorClosures; rw [ih]
     simp only [eval]
-    exact (eval_over stands L e σ quiet).with fun v σ => .of_eq (by cases v <;> first | rfl | (next t n => simp only [earlyErrorsOf, rules]))
+    exact (eval_over stands L e σ quiet).with fun v σ => .of_eq (by cases v <;> first | rfl | (next t n => simp only [earlyErrorsOf, earlyErrorsIn, rules]))
   | .childNodes es, σ, quiet => by simp only [eval]; exact (evalArgs_over stands L es σ quiet).with fun _ _ => .refl _
   | .parse a b, σ, quiet => by
     have ⟨hq, h⟩ := quiet_or quiet

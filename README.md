@@ -27,9 +27,12 @@ Put 41 in the place of A. Then B is 42, C is "42" and D is "Clicked 42 times", a
 ```
 lake exe facts-check same before.js after.js
 lake exe facts-check same --page button before.js after.js
+lake exe facts-check same --page html before.html after.html
 ```
 
 The first one runs both scripts to their end and compares what they print and throw, in the engine of each of three browsers (V8, SpiderMonkey, JavaScriptCore). The second one is about a page with a button that waits for its visitor: a yes means that both scripts show the same **however often the visitor clicks**. `--page dom` is the same page on lean-web's DOM. Nobody has to say how the second script was made, and nothing is taken for granted of either of them.
+
+**The third one is about two whole pages**, each an HTML text with its scripts in it. lean-web's own parser reads the text and runs the scripts where they stand, and lean-web's event loop goes on from there. A yes means that the document looks the same whatever the visitor clicks, `load` and timers in any order with the clicks (`theorem Facts.Html.check_sound`). What the scripts are is not a part of what one sees. Three pages are in [tests/html](tests/html), each with others beside it. This is new: a page whose timer starts another one for ever gets no yes yet, a script with `src`, a style sheet, and a click on a link, a form or a field stop the run, and the text comes to the page in one piece.
 
 A page that waits never ends, so this goes like a proof by induction. The program looks for a list of states that the page can be in, and runs one click from each of them, with both scripts. They have to show the same, and to come to a state of the list. A state can have unknowns in it: for a counter, "the count is some number" is one state. `theorem Facts.Pages.compare_sound` says what a yes means, and who made the list doesn't matter.
 
@@ -81,7 +84,7 @@ Every theorem rests on `propext`, `Quot.sound` and `Classical.choice` alone, and
 
 Nothing can be said yet of an unknown that is a BigInt or an object, so a run stops where a step looks at one. Many built-in functions stop a run when they get an unknown. Three larger things are begun or planned:
 
-- **What comes from outside** ([spec 027](specs/027-from-outside/spec.md)): timers, answers of a server and typed text beside clicks, in every order, on a page that lean-web loads itself. With that a page can be proved to break for no answer, or an answer is shown that breaks it.
+- **What comes from outside** ([spec 027](specs/027-from-outside/spec.md)): answers of a server, typed text and the time beside clicks and timers, on a page that lean-web loads itself. With that a page can be proved to break for no answer, or an answer is shown that breaks it.
 - **States without an end** ([spec 028](specs/028-without-an-end/spec.md)): lists of any length, and loops over them that are run once for all elements.
 - **Types that hold in every run** ([spec 029](specs/029-types/spec.md)): found by a search, checked by a theorem, for every variable and property of a program.
 

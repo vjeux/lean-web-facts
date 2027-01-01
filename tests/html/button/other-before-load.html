@@ -1,0 +1,6 @@
+<!doctype html><title>A</title><button id=button>Go</button><script>
+window.addEventListener("load", function () {
+  var n = 0; var b = document.getElementById("button");
+  b.addEventListener("click", function () { n = (n + 1) % 3; b.textContent = "Clicked " + n; });
+});
+</script>

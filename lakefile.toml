@@ -10,7 +10,7 @@ relaxedAutoImplicit = false
 [[require]]
 name = "lean-web"
 git = "https://github.com/vjeux/lean-web"
-rev = "288ae01721fad25efaf086accfdbe463d2739ecc"
+rev = "42553922ccd6b787184d72bd1553010b7108d676"
 
 # The library: every module of lean/Facts.
 [[lean_lib]]

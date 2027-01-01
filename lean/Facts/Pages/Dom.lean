@@ -1,4 +1,4 @@
-import Facts.Web.Host
+import Facts.Pages.Document
 import Facts.Pages.Page
 import Run.Interfaces
 
@@ -85,6 +85,24 @@ def setOfTheWindow : Alg := BuiltIns.completing n%"Dom.SetOfTheWindow" [n%"O", n
     .return_ 0x0201 (.returnIfAbrupt (.call n%"CreateDataProperty" [v n%"O", v n%"P", v n%"V"]))] [],
   .return_ 3 (.returnIfAbrupt (.call n%"OrdinarySetWithOwnDescriptor" [v n%"O", v n%"P", v n%"V", v n%"Receiver", v n%"own"]))]
 
+/-- Whether it is known what the window inherits by a name. `Window.prototype`, `EventTarget.prototype` and `Object.prototype` are there, each with its guard. In a browser the elements come
+in between, by their names (HTML §7.2.2.3). What a Symbol names, the texts say. -/
+def isKnownAboveTheWindow : Cond :=
+  let above := .is (.call n%"BuiltIns.IsInTheChain" [.field (v n%"O") n%"Prototype", v n%"P"]) yes
+  .or [.not (.isA (v n%"P") .string), .and [.or [above, .not (Page.isOfABrowser n%"P")], .not (Page.mayBeAnElement (v n%"P"))]]
+
+/-- [[HasProperty]] of the window. -/
+def hasPropertyOfTheWindow : Alg := BuiltIns.completing n%"Dom.HasPropertyOfTheWindow" [n%"O", n%"P"] [
+  .if_ 1 (.pred .hasOwnProperty [v n%"O", v n%"P"]) [.return_ 0x0101 yes] [],
+  .if_ 2 isKnownAboveTheWindow [.return_ 0x0201 (.returnIfAbrupt (.internalMethod (.field (v n%"O") n%"Prototype") n%"HasProperty" [v n%"P"]))] [],
+  Page.stop 3]
+
+/-- [[Get]] of the window. -/
+def getOfTheWindow : Alg := BuiltIns.completing n%"Dom.GetOfTheWindow" [n%"O", n%"P", n%"Receiver"] [
+  .if_ 1 (.pred .hasOwnProperty [v n%"O", v n%"P"]) [.return_ 0x0101 (.returnIfAbrupt (.call n%"OrdinaryGet" [v n%"O", v n%"P", v n%"Receiver"]))] [],
+  .if_ 2 isKnownAboveTheWindow [.return_ 0x0201 (.returnIfAbrupt (.internalMethod (.field (v n%"O") n%"Prototype") n%"Get" [v n%"P", v n%"Receiver"]))] [],
+  Page.stop 3]
+
 /-- [[SetPrototypeOf]] of the window. In a browser its prototype can't be changed. -/
 def setPrototypeOfTheWindow : Alg := BuiltIns.completing n%"Dom.SetPrototypeOfTheWindow" [n%"O", n%"V"] [Page.stop 1, .return_ 2 no]
 
@@ -112,7 +130,7 @@ def guardAll : Alg := operation n%"Dom.Guard" [n%"realm"] ([
   ((BuiltIns.namesIn Names.lackingGlobals).mapIdx fun i name => .if_ (0x0400 + i) (.pred .hasOwnProperty [v n%"global", str name]) [
     .act (0x040000 + i) .removeOwnProperty [str name, v n%"global"]] []) ++
   BuiltIns.setMethods 5 (v n%"global") [(n%"GetOwnProperty", getOwnPropertyOfTheWindow), (n%"OwnPropertyKeys", ownPropertyKeys), (n%"Set", setOfTheWindow),
-    (n%"HasProperty", Page.hasPropertyOfTheGlobal), (n%"Get", Page.getOfTheGlobal), (n%"SetPrototypeOf", setPrototypeOfTheWindow), (Page.isGlobal, Page.dontKnow)] ++ [
+    (n%"HasProperty", hasPropertyOfTheWindow), (n%"Get", getOfTheWindow), (n%"SetPrototypeOf", setPrototypeOfTheWindow), (Page.isGlobal, Page.dontKnow)] ++ [
   .return_ 6 unused])
 
 /-- Steps that answer here although they can't know: what depends on where the page is, and when, and the words of an engine. They are left out, so a run stops there. -/
@@ -222,12 +240,16 @@ that asks for it stops: `SVGElement`, `WebAssembly`, `GPU`, `fetch`. -/
 /-- Whether a text has one of these algorithms. -/
 def hasOneOf (ids : List Name) (P : Notation.Program) : Bool := ids.any P.algs.contains
 
-/-- The programs of Infra, Web IDL, DOM, HTML, URL and Encoding, each found by an algorithm that it has, so that the version is lean-web's. HTML queues a task that fires an event for each
+/-- The programs of Infra, Web IDL, DOM, HTML, URL and Encoding, each found by an algorithm that it has, so that the version is lean-web's, and those with one of `more`. A page has its own steps
+for some hooks of ECMA-262 and for some algorithms. -/
+def textsWithout (fills algs : List Name) (more : List Name := []) : List Notation.Program :=
+  (Run.Interfaces.webs.filter (hasOneOf ([n%"MapOf", n%"CreateAnInterfaceObject", n%"Dispatch", n%"PrepareToRunScript", n%"URLParser", n%"UTF8Encode"] ++ more))).map fun p =>
+    { p with fills := p.fills.filter (fun a => !fills.contains a.id), algs := .ofSorted (p.algs.toList.filter fun (id, _) => !algs.contains id) }
+
+/-- What these texts say, as the page with the DOM has it. HTML queues a task that fires an event for each
 promise that is rejected without a handler, and fires one for an exception that nothing catches. This page has its own steps for both (`Page.tracker`, `reportAnException`), since it stops
 where a script listens to these events. -/
-def texts : List Notation.Program :=
-  (Run.Interfaces.webs.filter (hasOneOf [n%"MapOf", n%"CreateAnInterfaceObject", n%"Dispatch", n%"PrepareToRunScript", n%"URLParser", n%"UTF8Encode"])).map fun p =>
-    { p with fills := p.fills.filter (fun a => !Nat.beq a.id Page.tracker.id), algs := .ofSorted (p.algs.toList.filter fun (id, _) => !Nat.beq id n%"ReportAnException") }
+def texts : List Notation.Program := textsWithout [Page.tracker.id] [n%"ReportAnException"]
 
 /-- What these texts say that an agent has from the start: each is an operation that gives an Agent Record what it lacks of that. -/
 def ofAnAgent : List Name := Run.Interfaces.ofAnAgent.filter fun a => texts.any (·.algs.contains a)
@@ -262,7 +284,7 @@ def ofTheShell : List Name := [n%"Idl.NewRealm", n%"Idl.GiveADocument", n%"Idl.G
 
 def page : Notation.Program where
   algs := .ofEntries ((Run.Interfaces.shell.algs.toList.filter fun (id, _) => ofTheShell.contains id) ++
-    (BuiltIns.algs ++ Page.algsOfDeclarations ++ [Page.hasPropertyOfTheGlobal, Page.getOfTheGlobal, mayBeAnElement] ++ marks ++ console.algs ++ [openAlg, visitAlg, click, runTheScript, makeTheTree, guardAll, getOwnProperty, ownPropertyKeys, getOwnPropertyOfTheWindow, setOfTheWindow, setPrototypeOfTheWindow, reportAnException,
+    (BuiltIns.algs ++ Page.algsOfDeclarations ++ [hasPropertyOfTheWindow, getOfTheWindow, mayBeAnElement] ++ marks ++ console.algs ++ [openAlg, visitAlg, click, runTheScript, makeTheTree, guardAll, getOwnProperty, ownPropertyKeys, getOwnPropertyOfTheWindow, setOfTheWindow, setPrototypeOfTheWindow, reportAnException,
       noBehaviorOfHTML n%"activation behavior of html", noBehaviorOfHTML n%"legacy-pre-activation behavior of html",
       noBehaviorOfHTML n%"legacy-canceled-activation behavior of html",
       makesAnEvent n%"new UIEvent", makesAnEvent n%"new MouseEvent", makesAnEvent n%"new PointerEvent", Page.dontKnow,
@@ -313,132 +335,21 @@ def saysOf : List Nat → Bool
   | c :: cs => Web.Idl.startsWith (c :: cs) t%" of " || saysOf cs
 
 /-- What the steps of Web IDL ask of the host, in such a program: what is declared, which of it has steps, and what an object of each interface has from the start. -/
-def sourceOf (P : Option Notation.Program) : Web.Bindings.Source :=
+def sourceOf (P : Option Notation.Program) (more : List (NameMap (List Member)) := [slots]) : Web.Bindings.Source :=
   let algs := (P.map (·.algs)).getD .leaf
   let others := NameMap.ofSorted (Web.Bindings.sorted Web.Gen.Latest.otherNames.flatten)
   let windows : List (Name × Name × List Name) := [(n%"Window", n%"initial Window of the shell", [n%"associated Document"])]
   { declared := Web.Bindings.declared fragments { other := others.find?, isDefined := algs.contains }
-    slots := Run.Interfaces.together (slots :: Run.Interfaces.slotsOfTheShell :: texts.map (·.members))
+    slots := Run.Interfaces.together (more ++ Run.Interfaces.slotsOfTheShell :: texts.map (·.members))
     firstStates := Run.Interfaces.together ((windows :: Web.Gen.Latest.firstStates).map fun one =>
       .ofSorted ((one.filter fun (_, state, _) => algs.contains state).map fun (interface, state) => (interface, [state])))
     params := fun id => (algs.find? id).map (·.params)
     algorithms := algs.toList.filterMap fun (id, _) => if saysOf id.bytes then some id else none }
 
-/-! ## The document as a text -/
+/-! ## The host -/
 
 section
 variable {M : Model}
-
-/-- A piece of the text. -/
-inductive Piece (S : Sorts) where
-  /-- here the start tag of an element begins -/
-  | element (o : Ref)
-  /-- what the form of the text asks for -/
-  | mark (s : String)
-  /-- a name from the document, as it is -/
-  | name (v : Val S)
-  /-- character data, or the value of an attribute -/
-  | data (v : Val S)
-
-/-- What is left to write: pieces, and nodes with all that is in them. -/
-inductive Left (S : Sorts) where
-  | pieces (ps : List (Piece S))
-  | node (v : Val S)
-
-abbrev Written (S : Sorts) := List (Piece S) × List (Left S)
-
-/-- What is in a List that a node has. Nothing can be said of the node when something else is there. -/
-def listIn (σ : M.Store) (o : Ref) (f : Name) : Option (List (Value M)) := match M.field σ o f with
-  | .list r => some (M.elems σ r)
-  | .absent => some []
-  | _ => none
-
-/-- A name with its prefix, if it has one. -/
-def nameOf (σ : M.Store) (o : Ref) : Option (List (Piece M.toSorts)) := match M.field σ o n%"namespace prefix" with
-  | .null => some [.name (M.field σ o n%"local name")]
-  | .str p => some [.name (.str p), .mark ":", .name (M.field σ o n%"local name")]
-  | _ => none
-
-def attributeOf (σ : M.Store) : Value M → Option (List (Piece M.toSorts))
-  | .obj a => (nameOf σ a).map fun name => .mark " " :: name ++ [.mark "=\"", .data (M.field σ a n%"value"), .mark "\""]
-  | _ => none
-
-def attributesOf (σ : M.Store) : List (Value M) → Option (List (Piece M.toSorts))
-  | [] => some []
-  | a :: more => match attributeOf σ a, attributesOf σ more with
-    | some one, some others => some (one ++ others)
-    | _, _ => none
-
-/-- The namespace, unless it is HTML's. -/
-def namespaceOf (σ : M.Store) (o : Ref) : Option (List (Piece M.toSorts)) := match M.field σ o n%"namespace" with
-  | .null => some [.mark " xmlns=\"\""]
-  | .str s => match M.strIs s (M.strLit u%"http://www.w3.org/1999/xhtml") with
-    | true => some []
-    | false => some [.mark " xmlns=\"", .data (.str s), .mark "\""]
-  | _ => none
-
-/-- What is in the shadow tree of an element, when it has one. -/
-def shadowOf (σ : M.Store) (o : Ref) : Option (List (Left M.toSorts)) := match M.field σ o n%"shadow root" with
-  | .null => some []
-  | .obj s => (listIn σ s n%"children").map fun vs => .pieces [.mark "<#shadow-root>"] :: vs.map .node ++ [.pieces [.mark "</#shadow-root>"]]
-  | _ => none
-
-/-- A node as far as its own text goes, and what is in it. -/
-def nodeOf (σ : M.Store) : Value M → Option (Written M.toSorts)
-  | .obj o =>
-    let is (interface : Name) : Bool := !(M.field σ o interface).isAbsent
-    match is n%"Element", is n%"CharacterData", is n%"DocumentType" with
-    | true, _, _ => match nameOf σ o, namespaceOf σ o, (listIn σ o n%"attribute list").bind (attributesOf σ), shadowOf σ o, listIn σ o n%"children" with
-      | some name, some «namespace», some attributes, some shadow, some children =>
-        some (.element o :: .mark "<" :: name ++ «namespace» ++ attributes ++ [.mark ">"],
-          shadow ++ children.map .node ++ [.pieces (.mark "</" :: name ++ [.mark ">"])])
-      | _, _, _, _, _ => none
-    | _, true, _ => match is n%"Text", is n%"Comment", is n%"ProcessingInstruction" with
-      | true, _, _ => some ([.data (M.field σ o n%"data")], [])
-      | _, true, _ => some ([.mark "<!--", .data (M.field σ o n%"data"), .mark "-->"], [])
-      | _, _, true => some ([.mark "<?", .name (M.field σ o n%"target"), .mark " ", .data (M.field σ o n%"data"), .mark "?>"], [])
-      | _, _, _ => none
-    | _, _, true => some ([.mark "<!DOCTYPE ", .name (M.field σ o n%"name"), .mark ">"], [])
-    | _, _, _ => none
-  | _ => none
-
-/-- The text of some nodes, one after the other. `fuel` bounds how many nodes and ends of elements there are. -/
-def write (σ : M.Store) : (fuel : Nat) → List (Left M.toSorts) → Option (List (Piece M.toSorts))
-  | _, [] => some []
-  | 0, _ :: _ => none
-  | n + 1, .pieces ps :: more => (write σ n more).map (ps ++ ·)
-  | n + 1, .node v :: more => match nodeOf σ v with
-    | some (ps, inside) => (write σ n (inside ++ more)).map (ps ++ ·)
-    | none => none
-
-/-- How many nodes a document can have for the page to go on. -/
-def mostNodes : Nat := 1000000
-
-/-- What is in the document `d`. -/
-def written (σ : M.Store) (d : Ref) : Option (List (Piece M.toSorts)) := (listIn σ d n%"children").bind fun vs => write σ mostNodes (vs.map .node)
-
-/-- The elements of a text, in tree order. -/
-def elementsOf {S : Sorts} (ps : List (Piece S)) : List Ref := ps.filterMap fun | .element o => some o | _ => none
-
-/-- The characters that the form of the text has for itself stand in the document's own text as references. -/
-def escaped (s : String) : String := String.join (s.toList.map fun c => match c with
-  | '&' => "&amp;" | '<' => "&lt;" | '>' => "&gt;" | '"' => "&quot;" | c => c.toString)
-
-def Piece.shown : Piece M.toSorts → String
-  | .element _ => ""
-  | .mark s => s
-  | .name v => match v with | .str s => Web.text s | _ => "?"
-  | .data v => match v with | .str s => escaped (Web.text s) | _ => "?"
-
-/-- The document of the page. The host keeps all those that are fully active, and here there is one. -/
-def theDocument (s : Web.State M) : Option Ref := s.documents.head?
-
-/-- What one sees of the page's document. -/
-def seen (σ : M.Store) (d : Option Ref) : String := match d.bind (written σ) with
-  | some ps => String.join (ps.map Piece.shown)
-  | none => ""
-
-/-! ## The host -/
 
 /-- The element that a choice is a click on: the visitor says its number, which is its place in tree order, from 0. -/
 def clicked (elements : List Ref) : Host.Choice → Option Ref

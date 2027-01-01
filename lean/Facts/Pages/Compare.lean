@@ -18,9 +18,8 @@ namespace Facts
 structure Pages where
   watch : (p : EcmaEngine.Profile) → p ∈ Page.browsers → Watch p
   copies : ∀ p hp, Certify.Copies (watch p hp)
-
-/-- How many states a page can have at most when the search lists them. -/
-def mostStates : Nat := 64
+  /-- How many states a page can have at most when the search lists them. -/
+  mostStates : Nat := 64
 
 namespace Pages
 
@@ -35,13 +34,21 @@ structure Loaded where
   watch : Watch p
   /-- How many steps a run may take, also one of another script that is compared. -/
   budget : Nat
+  mostStates : Nat
   setting : Option (Certify.Setting watch)
   waiting : Option watch.Conf
 
-def load (W : Pages) (src : Source) (p : EcmaEngine.Profile) (hp : p ∈ Page.browsers) : Loaded :=
-  let w := W.watch p hp
+/-- A script on a page that is there already. -/
+def loadOn {p : EcmaEngine.Profile} (w : Watch p) (C : Certify.Copies w) (mostStates : Nat) (src : Source) : Loaded :=
   let c := w.page.start src
-  ⟨p, w, budgetFor src, Certify.settingOf (W.copies p hp) (budgetFor src) c, w.comesTo (budgetFor src) c⟩
+  ⟨p, w, budgetFor src, mostStates, Certify.settingOf C (budgetFor src) c, w.comesTo (budgetFor src) c⟩
+
+def load (W : Pages) (src : Source) (p : EcmaEngine.Profile) (hp : p ∈ Page.browsers) : Loaded := loadOn (W.watch p hp) (W.copies p hp) W.mostStates src
+
+/-- How to load any script in the engine of each browser. What belongs to the page alone is done once. -/
+def ready (W : Pages) : List (Source → Loaded) := Page.browsers.attach.map fun p =>
+  let w := W.watch p.1 p.2
+  loadOn w (W.copies p.1 p.2) W.mostStates
 
 /-- The same in the engine of each browser, side by side. -/
 def loadAll (W : Pages) (src : Source) : List Loaded := (Page.browsers.attach.map fun p => Task.spawn fun _ => W.load src p.1 p.2).map Task.get
@@ -50,7 +57,7 @@ def loadAll (W : Pages) (src : Source) : List Loaded := (Page.browsers.attach.ma
 all of them at the same time, by the search and by the check. -/
 def Loaded.compare (l : Loaded) (out : Source) : Except Certify.Failure Nat :=
   match l.setting, l.waiting, l.watch.comesTo l.budget (l.watch.page.start out) with
-  | some S, some w, some v => match Certify.certify S mostStates w v with
+  | some S, some w, some v => match Certify.certify S l.mostStates w v with
     | .ok cert => match l.watch.verify S.inPage l.budget w v cert with
       | true => .ok cert.places.size
       | false => .error (.stopped "the certificate doesn't fit")

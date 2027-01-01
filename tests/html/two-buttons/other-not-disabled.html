@@ -1,0 +1,8 @@
+<!doctype html>
+<title>Two buttons</title>
+<div id=root><button id=less disabled>-</button><b id=n>0</b><button id=more>+</button></div>
+<script>
+  var n = 0, less = document.getElementById("less"), more = document.getElementById("more");
+  function show() { document.getElementById("n").textContent = n; less.disabled = n === 0; more.disabled = n === 4; }
+  document.getElementById("root").addEventListener("click", function (e) { if (e.target === less) n--; else if (e.target === more) n++; show(); });
+</script>

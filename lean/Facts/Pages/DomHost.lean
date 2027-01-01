@@ -1,4 +1,3 @@
-import Facts.Web.Host
 import Facts.Pages.DomSteps
 import Facts.Pages.Waiting
 
@@ -14,142 +13,10 @@ namespace Facts.Dom
 
 open Ecma Ecma.Machine
 
-/-! ## The document -/
+/-! ## The clicks -/
 
 section
 variable {M : Model} {F : Filling M.toSorts} {K : Knowledge M.toSorts} {R : M.Store → M.Store → Prop} {σ τ : M.Store}
-
-/-- A piece of the text with its unknowns filled in. -/
-def filled (F : Filling M.toSorts) : Piece M.toSorts → Piece M.toSorts
-  | .element o => .element (F.addr o)
-  | .mark s => .mark s
-  | .name v => .name (F.val v)
-  | .data v => .data (F.val v)
-
-def filledLeft (F : Filling M.toSorts) : Left M.toSorts → Left M.toSorts
-  | .pieces ps => .pieces (ps.map (filled F))
-  | .node v => .node (F.val v)
-
-theorem map_node (vs : List (Value M)) : (vs.map F.val).map Left.node = (vs.map Left.node).map (filledLeft F) := by
-  rw [List.map_map, List.map_map]; rfl
-
-section
-variable (h : Fills M F R) (hR : R σ τ)
-include h hR
-
-theorem listIn_sound {o : Ref} {f : Name} {vs : List (Value M)} (hv : listIn σ o f = some vs) (hf : isSecret f = false := by rfl) : listIn τ (F.addr o) f = some (vs.map F.val) := by
-  unfold listIn at hv ⊢
-  rw [h.plain o f hR hf]
-  split at hv
-  · next r e => cases hv; rw [e]; exact congrArg some (h.elems r hR)
-  · next e => cases hv; rw [e]; rfl
-  · cases hv
-
-theorem nameOf_sound {o : Ref} {ps : List (Piece M.toSorts)} (hp : nameOf σ o = some ps) : nameOf τ (F.addr o) = some (ps.map (filled F)) := by
-  unfold nameOf at hp ⊢
-  rw [h.plain o _ hR, h.plain o _ hR]
-  split at hp
-  · next e => cases hp; rw [e]; rfl
-  · next e => cases hp; rw [e]; rfl
-  · cases hp
-
-theorem attributeOf_sound {v : Value M} {ps : List (Piece M.toSorts)} (hp : attributeOf σ v = some ps) : attributeOf τ (F.val v) = some (ps.map (filled F)) := by
-  unfold attributeOf at hp
-  split at hp
-  · next a =>
-    obtain ⟨name, hn, rfl⟩ := Option.map_eq_some_iff.1 hp
-    simp only [notSecret, Filling.val, attributeOf, nameOf_sound h hR hn, h.said a _ hR, Option.map_some, List.map_cons, List.map_append, List.map_nil, filled, List.cons_append]
-  · cases hp
-
-theorem attributesOf_sound : ∀ {vs : List (Value M)} {ps : List (Piece M.toSorts)}, attributesOf σ vs = some ps → attributesOf τ (vs.map F.val) = some (ps.map (filled F))
-  | [], _, hp => by cases hp; rfl
-  | v :: vs, ps, hp => by
-    unfold attributesOf at hp
-    split at hp
-    · next one others h₁ h₂ =>
-      cases hp
-      simp only [List.map_cons, attributesOf, attributeOf_sound h hR h₁, attributesOf_sound h₂, List.map_append]
-    · cases hp
-
-theorem namespaceOf_sound {o : Ref} {ps : List (Piece M.toSorts)} (hp : namespaceOf σ o = some ps) : namespaceOf τ (F.addr o) = some (ps.map (filled F)) := by
-  unfold namespaceOf at hp ⊢
-  rw [h.plain o _ hR]
-  split at hp
-  · next e => cases hp; rw [e]; rfl
-  · next s e =>
-    rw [e]
-    simp only [Filling.val]
-    split at hp
-    · cases hp; rfl
-    · cases hp; rfl
-  · cases hp
-
-theorem shadowOf_sound {o : Ref} {ls : List (Left M.toSorts)} (hp : shadowOf σ o = some ls) : shadowOf τ (F.addr o) = some (ls.map (filledLeft F)) := by
-  unfold shadowOf at hp ⊢
-  rw [h.plain o _ hR]
-  split at hp
-  · next e => cases hp; rw [e]; rfl
-  · next s e =>
-    obtain ⟨vs, hv, rfl⟩ := Option.map_eq_some_iff.1 hp
-    rw [e]
-    simp only [Filling.val, listIn_sound h hR hv, Option.map_some, map_node, List.map_cons, List.map_append, List.map_nil, filledLeft, filled]
-  · cases hp
-
-theorem nodeOf_sound {v : Value M} {ps : List (Piece M.toSorts)} {ls : List (Left M.toSorts)} (hp : nodeOf σ v = some (ps, ls)) :
-    nodeOf τ (F.val v) = some (ps.map (filled F), ls.map (filledLeft F)) := by
-  unfold nodeOf at hp
-  split at hp
-  case h_2 => cases hp
-  next o =>
-  have is (f : Name) (hf : isSecret f = false) : (!(M.field τ (F.addr o) f).isAbsent) = !(M.field σ o f).isAbsent := by rw [h.plain o f hR hf, F.isAbsent_val]
-  simp only [notSecret, Filling.val, nodeOf, is]
-  simp only at hp
-  split at hp
-  · split at hp
-    · next name space attributes shadow children h₁ h₂ h₃ h₄ h₅ =>
-      cases hp
-      obtain ⟨vs, hv, h₃⟩ := Option.bind_eq_some_iff.1 h₃
-      simp only [nameOf_sound h hR h₁, namespaceOf_sound h hR h₂, listIn_sound h hR hv, Option.bind_some, attributesOf_sound h hR h₃, shadowOf_sound h hR h₄, listIn_sound h hR h₅,
-        map_node, List.map_cons, List.map_append, List.map_nil, filledLeft, filled, List.cons_append]
-    · cases hp
-  · split at hp <;> cases hp <;> simp only [notSecret, h.said o _ hR, List.map_cons, List.map_nil, filled]
-  · cases hp; simp only [notSecret, h.said o _ hR, List.map_cons, List.map_nil, filled]
-  · cases hp
-
-theorem write_sound : ∀ {fuel : Nat} {ls : List (Left M.toSorts)} {ps : List (Piece M.toSorts)}, write σ fuel ls = some ps →
-    write τ fuel (ls.map (filledLeft F)) = some (ps.map (filled F))
-  | 0, [], _, hp | _ + 1, [], _, hp => by cases hp; rfl
-  | 0, _ :: _, _, hp => by cases hp
-  | n + 1, .pieces qs :: more, ps, hp => by
-    unfold write at hp
-    obtain ⟨rest, hr, rfl⟩ := Option.map_eq_some_iff.1 hp
-    simp only [List.map_cons, filledLeft, write, write_sound hr, Option.map_some, List.map_append]
-  | n + 1, .node v :: more, ps, hp => by
-    unfold write at hp
-    split at hp
-    · next qs inside hv =>
-      obtain ⟨rest, hr, rfl⟩ := Option.map_eq_some_iff.1 hp
-      have := write_sound hr
-      rw [List.map_append] at this
-      simp only [List.map_cons, filledLeft, write, nodeOf_sound h hR hv, this, Option.map_some, List.map_append]
-    · cases hp
-
-/-- The text of the page's document is the one of the run with unknowns, filled in. -/
-theorem written_sound {d : Ref} {ps : List (Piece M.toSorts)} (hp : written σ d = some ps) : written τ (F.addr d) = some (ps.map (filled F)) := by
-  obtain ⟨vs, hv, hp⟩ := Option.bind_eq_some_iff.1 hp
-  simp only [written, listIn_sound h hR hv, Option.bind_some, map_node]
-  exact write_sound h hR hp
-
-end
-
-theorem elementsOf_filled (ps : List (Piece M.toSorts)) : elementsOf (ps.map (filled F)) = (elementsOf ps).map F.addr := by
-  induction ps with
-  | nil => rfl
-  | cons p ps ih =>
-    unfold elementsOf at ih ⊢
-    cases p <;> simp only [List.map_cons, filled, List.filterMap_cons, ih]
-
-/-! ## The clicks -/
 
 theorem clicked_filled (elements : List Ref) (ch : Host.Choice) : clicked (elements.map F.addr) ch = (clicked elements ch).map F.addr := by
   unfold clicked
@@ -171,9 +38,7 @@ theorem isQuiet_eq {O : Outside → Outside → Prop} {s t : Web.State M} (hh : 
   unfold isQuiet
   rw [hh.tasks, hh.microtasks, hh.parallel, hh.registered, hh.turn, List.isEmpty_map, List.isEmpty_map, List.isEmpty_map]
 
-theorem theDocument_eq {O : Outside → Outside → Prop} {s t : Web.State M} (hh : PageFilled F O s t) : theDocument t = (theDocument s).map F.addr := by
-  unfold theDocument
-  rw [hh.documents, List.head?_map]
+
 
 /-- The visitor can click the same elements in both runs. -/
 theorem theElementThatIsClicked_alike (nb : F.both = false) (h : Fills M F R) (hR : R σ τ) {HR : Web.State M → Web.State M → Prop} {O : Outside → Outside → Prop} {s t : Web.State M}
@@ -302,81 +167,6 @@ theorem no_other {S : Web.Bindings.Source} {agent : Ref} {a : AlgId} {args : Lis
       simp only [clicked_none hc, Option.map_none]
     · cases hf
     · cases hf
-
-/-! ## What one sees -/
-
-/-- A part of what one sees: a text, or a String that isn't known, as a name or as data. -/
-inductive Bit where
-  | text (s : String)
-  | name (r : Ref)
-  | data (r : Ref)
-deriving DecidableEq
-
-/-- Its text, when the unknowns are these. -/
-def Bit.shown (u : Ref → Option (LanguageValue M.toSorts)) : Bit → String
-  | .text s => s
-  | .name r => Piece.shown (M := M) (.name (((u r).map (·.val)).getD (.sym r)))
-  | .data r => Piece.shown (M := M) (.data (((u r).map (·.val)).getD (.sym r)))
-
-/-- One piece as such a part. Of a mark nothing can be seen. -/
-def bitOf : Piece M.toSorts → Option Bit
-  | .name (.sym r) => some (.name r)
-  | .data (.sym r) => some (.data r)
-  | .name (.real _) | .data (.real _) => none
-  | p => some (.text p.shown)
-
-/-- One more part. Two texts beside each other are one, so it makes no difference in which nodes a text is. -/
-def Bit.cons : Bit → List Bit → List Bit
-  | .text s, .text t :: bits => .text (s ++ t) :: bits
-  | bit, bits => bit :: bits
-
-/-- What one sees of some pieces. -/
-def sightOf : List (Piece M.toSorts) → Option (List Bit)
-  | [] => some []
-  | p :: ps => match bitOf p, sightOf ps with
-    | some bit, some bits => some (bit.cons bits)
-    | _, _ => none
-
-def textOf (u : Ref → Option (LanguageValue M.toSorts)) (bits : List Bit) : String := String.join (bits.map (Bit.shown u))
-
-theorem bitOf_shown {p : Piece M.toSorts} {bit : Bit} (hb : bitOf p = some bit) : bit.shown F.unknown = (filled F p).shown := by
-  have sym (r : Ref) : ((F.unknown r).map (·.val)).getD (.sym r) = F.val (.sym r) ∨ (((F.unknown r).map (·.val)).getD (.sym r) = .sym r ∧ F.val (.sym r) = .sym (F.addr r)) := by
-    cases hr : F.unknown r with
-    | some w => exact .inl (F.val_sym_unknown hr).symm
-    | none => exact .inr ⟨rfl, F.val_sym hr⟩
-  cases p with
-  | element o => cases hb; rfl
-  | mark s => cases hb; rfl
-  | name v =>
-    cases v with
-    | sym r => cases hb; rcases sym r with h | ⟨h, h'⟩ <;> simp only [Bit.shown, filled, h] <;> rw [h'] <;> rfl
-    | real x => cases hb
-    | _ => cases hb; rfl
-  | data v =>
-    cases v with
-    | sym r => cases hb; rcases sym r with h | ⟨h, h'⟩ <;> simp only [Bit.shown, filled, h] <;> rw [h'] <;> rfl
-    | real x => cases hb
-    | _ => cases hb; rfl
-
-theorem cons_text (u : Ref → Option (LanguageValue M.toSorts)) (bit : Bit) (bits : List Bit) : textOf u (bit.cons bits) = bit.shown u ++ textOf u bits := by
-  unfold Bit.cons textOf
-  split
-  · simp only [List.map_cons, String.join_cons, Bit.shown, String.append_assoc]
-  · rw [List.map_cons, String.join_cons]
-
-theorem sightOf_text : ∀ {ps : List (Piece M.toSorts)} {bits : List Bit}, sightOf ps = some bits → textOf F.unknown bits = String.join ((ps.map (filled F)).map Piece.shown)
-  | [], _, h => by cases h; rfl
-  | p :: ps, _, h => by
-    unfold sightOf at h
-    split at h
-    · next hb hs => cases h; rw [cons_text, sightOf_text hs, bitOf_shown hb, List.map_cons, List.map_cons, String.join_cons]
-    · cases h
-
-/-- What one sees of the page is what is known of it, with the unknowns in their places. -/
-theorem seen_sound (h : Fills M F R) (hR : R σ τ) {d : Option Ref} {ps : List (Piece M.toSorts)} {bits : List Bit} (hp : d.bind (written σ) = some ps) (hb : sightOf ps = some bits) :
-    seen τ (d.map F.addr) = textOf F.unknown bits := by
-  obtain ⟨d, rfl, hp⟩ := Option.bind_eq_some_iff.1 hp
-  simp only [seen, Option.map_some, Option.bind_some, written_sound h hR hp, sightOf_text hb]
 
 /-! ## From one state to the next -/
 
