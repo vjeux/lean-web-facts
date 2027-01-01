@@ -293,69 +293,144 @@ partial def casesOf (S : Setting W) (L : Loops) (a b : W.State) (x : Option W.Ev
 
 /-! ## States with unknowns -/
 
-/-- What is unknown in states that are the same but for their Numbers and Strings: the places of these, each with the number of its unknown, and the shape of each unknown. -/
+/-- How an unknown is computed of another one, by the place of that in `Unknown.each`: it is the Number of an integer, or an integer that is always as much more. -/
+inductive Rule where
+  | number (of : Nat)
+  | more (of : Nat) (difference : Int)
+deriving DecidableEq
+
+/-- An unknown of a state: its shape, and how it is computed, if it is. -/
+structure Each where
+  shape : Shape
+  rule : Option Rule := none
+deriving DecidableEq
+
+/-- What is unknown in states that are the same but for their Numbers, Strings and integers: the places of these, each with the number of its unknown, and the unknowns. One that is computed
+comes after the one that it is computed of. -/
 structure Unknown where
   places : Std.HashMap Nat Nat := {}
-  shapes : Array Shape := #[]
+  each : Array Each := #[]
+
+/-- What stands for the unknown with a number. -/
+def Each.val (e : Each) (n : Nat) : Val sorts := match e.shape.isMarked with
+  | true => mark (base + n)
+  | false => .sym (base + n)
 
 /-- A state of the list. Its unknowns have the numbers from `base` on. -/
 structure Draft (W : Watch p) where
-  shapes : Array Shape
+  each : Array Each
   one : W.State
   two : W.State
   content : Content
 
 /-- Whether two of them are the same. -/
 def Draft.isSame (d e : Draft W) : Bool :=
-  d.content.rest == e.content.rest && decide (d.shapes = e.shapes) && decide (d.content.scalars = e.content.scalars) && decide (d.content.fixed = e.content.fixed)
+  d.content.rest == e.content.rest && decide (d.each = e.each) && decide (d.content.scalars = e.content.scalars) && decide (d.content.fixed = e.content.fixed)
 
-def Draft.unknowns (d : Draft W) : List (Nat × Shape) := d.shapes.toList.zipIdx.map fun (s, i) => (base + i, s)
+/-- The unknowns as the check wants them. -/
+def givenOf (each : Array Each) : Given sorts :=
+  let all := each.toList.zipIdx
+  let val (n : Nat) : Val sorts := (each[n]?.map (·.val n)).getD .undefined
+  { free := all.filterMap fun (e, n) => if e.rule.isNone then some (base + n, e.shape) else none
+    terms := all.filterMap fun (e, n) => e.rule.map fun
+      | .number m => ⟨base + n, .toNumber, [val m], e.shape⟩
+      | .more m c => ⟨base + n, .sum, [val m, .math (.int c)], e.shape⟩ }
+
+def Draft.unknowns (d : Draft W) : Given sorts := givenOf d.each
 
 /-- A state of the list from one that the page comes to. -/
 def draft (C : Copies W) (ground : Exact.Ground) (u : Unknown) (t : Two W) : Draft W :=
-  let g := fun i => u.places[i]?.map fun n => Val.sym (base + n)
-  if u.places.isEmpty then { shapes := #[], one := t.one.state, two := t.two.state, content := t.content } else
+  let g := fun i => u.places[i]?.bind fun n => u.each[n]?.map (·.val n)
+  if u.places.isEmpty then { each := #[], one := t.one.state, two := t.two.state, content := t.content } else
     let (one, n) := (putCopy g C ground t.one).run 0
     let (two, _) := (putCopy g C ground t.two).run n
-    { shapes := u.shapes, one := one.state, two := two.state, content := { t.content with scalars := t.content.scalars.mapIdx fun i v => (g i).getD v } }
+    { each := u.each, one := one.state, two := two.state, content := { t.content with scalars := t.content.scalars.mapIdx fun i v => (g i).getD v } }
 
-/-- Whether two states are the same but for their Numbers and Strings. -/
+/-- Whether two states are the same but for their Numbers, Strings and integers. -/
 def alike (a b : Content) : Bool := a.rest == b.rest && a.scalars.size == b.scalars.size && decide (a.fixed = b.fixed)
 
 /-- What the unknowns of a state of the list are in another state, if that one is the same. -/
 def Draft.values (d : Draft W) (K : Knowledge sorts) (s : Content) : Option Values := do
   guard (alike d.content s)
-  let mut found : Array (Option (Val sorts)) := .replicate d.shapes.size none
+  let mut found : Array (Option (Val sorts)) := .replicate d.each.size none
   for i in [0:s.scalars.size] do
     let v := d.content.scalars[i]!
     let w := s.scalars[i]!
-    match v with
-    | .sym r => match found[(r : Nat) - base]? with
+    match unknownNumber? v with
+    | some r => match found[r - base]? with
       | some none => found := found.set! (r - base) (some w)
       | some (some w') => guard (decide (w = w'))
       | none => failure
-    | v => guard (decide (v = w))
-  (found.zip d.shapes).toList.mapM fun (v, shape) => do
-    let v ← v
-    let fits : Bool := match Knowledge.shapeOf (M := Page.M p) K v with
-      | some s => s.le shape
-      | none => false
-    guard fits
-    v.language?
+    | none => guard (decide (v = w))
+  let values ← found.toList.mapM id
+  guard (Given.fitsHere (M := Page.M p) d.unknowns K values)
+  return values
 
 /-- The Numbers up to here are all integers that follow on each other. -/
 def farthest : Int := 9007199254740992
 
-/-- One shape for what has either, and a wider one than both when a String gets longer, or a Number that is an integer greater or less than it was. -/
+/-- The least integer that something can be, when it is less than it was: one of some that often are the least. -/
+def lessThanBefore (bounds : List Int) : Option Int → Option Int → Option Int
+  | some a, some c => if a ≤ c then some a else bounds.find? (· ≤ c)
+  | _, _ => none
+
+def moreThanBefore (bounds : List Int) : Option Int → Option Int → Option Int
+  | some b, some d => if d ≤ b then some b else bounds.find? (d ≤ ·)
+  | _, _ => none
+
+/-- One shape for what has either, and a wider one than both when a String gets longer, or an integer greater or less than it was. Up to 2^31 - 1 is what Web IDL calls a `long`, such as the
+number of a timer. -/
 def shapeOfBoth : Shape → Shape → Shape
   | .string n, .string m => if m ≤ n then .string n else .string (max (2 * n) m)
-  | .whole a b, .whole c d =>
-    .whole (match a, c with | some a, some c => if a ≤ c then some a else if -farthest ≤ c then some (-farthest) else none | _, _ => none)
-      (match b, d with | some b, some d => if d ≤ b then some b else if d ≤ farthest then some farthest else none | _, _ => none)
+  | .whole a b, .whole c d => .whole (lessThanBefore [-farthest] a c) (moreThanBefore [farthest] b d)
+  | .integer a b, .integer c d => .integer (lessThanBefore [1, 0, -2147483648] a c) (moreThanBefore [2147483647] b d)
   | .whole _ _, .number => .number
   | s, _ => s
 
-/-- Some of the states that are alike but for their Numbers and Strings: those with these values, where there is one, and what is unknown in them. -/
+/-- The shape of a value. Of an integer the answers say more. With a Number that counts they would say how far it is by now, and so there would be a wider shape in each round. -/
+def shapeNow (K : Knowledge sorts) (v : Val sorts) : Option Shape :=
+  match Knowledge.shapeOf (M := Page.M p) K v, Knowledge.span (M := Page.M p) K v with
+  | some (.integer _ _), some (a, b) => some (.integer a b)
+  | s, _ => s
+
+/-- Whether a value is what a rule gives for another one, as far as it is known. -/
+def Rule.gives (K : Knowledge sorts) (v w : Val sorts) : Rule → Bool
+  | .number _ => Knowledge.gives (M := Page.M p) K .toNumber [v] w
+  | .more _ c => Knowledge.gives (M := Page.M p) K .sum [v, .math (.int c)] w
+
+/-- Places that had the same value in each state: the unknown that they were, if they were one, and their values, those of the new state last. -/
+structure Group where
+  old : Option Nat
+  values : List (Val sorts)
+deriving DecidableEq
+
+def Group.isInteger (g : Group) : Bool := g.values.all fun
+  | .math (.int _) => true
+  | .real x => (marked x).isSome
+  | _ => false
+
+/-- How a group is computed of another one, if it is. Of two that were unknowns before it is the rule that they had. Of two new ones it has to have been so in each state until now. -/
+def ruleOf (p : EcmaEngine.Profile) (K : Knowledge sorts) (each : Array Each) (g h : Group) (n : Nat) : Option Rule := do
+  let v ← h.values.getLast?
+  let w ← g.values.getLast?
+  guard h.isInteger
+  let rule ← match g.old, h.old with
+    | some i, some j => match (← each[i]?).rule with
+      | some (.number m) => if m = j then some (.number n) else none
+      | some (.more m c) => if m = j then some (.more n c) else none
+      | none => none
+    | none, none =>
+      let rule ← match g.isInteger, h.values.head?, g.values.head? with
+        | true, some (.math (.int a)), some (.math (.int b)) => some (.more n (b - a))
+        | true, _, _ => none
+        | false, _, _ => some (.number n)
+      guard ((h.values.dropLast.zip g.values.dropLast).all fun (v, w) => rule.gives (p := p) Knowledge.nothing v w)
+      some rule
+    | _, _ => none
+  guard (rule.gives (p := p) K v w)
+  return rule
+
+/-- Some of the states that are alike but for their Numbers, Strings and integers: those with these values, where there is one, and what is unknown in them. -/
 structure Class where
   known : Array (Option (Val sorts)) := #[]
   unknown : Unknown := {}
@@ -366,49 +441,73 @@ def Class.has (c : Class) (s : Content) : Bool := c.known.size == s.scalars.size
 def Class.isIn (c d : Class) : Bool := c.known.size == d.known.size && (c.known.zip d.known).all fun (k, l) => l.isNone || decide (k = l)
 
 /-- What has to be unknown beside, when a state comes that is none of the list: what has an unknown in it, and what had more than `limit` values until now. Two places have the same
-unknown when their values were always the same. `none` when nothing has to be.
+unknown when their values were always the same, and one is computed of the other when it always was (`Rule`). `none` when nothing has to be.
 
 What is known of an unknown comes from the states of its class. With `isApart` these have the same values as the new one in all places that have only a few. So a count that began when a flag
 was set is at least 1 where the flag is set, and isn't thought to be 0 there. -/
 def Unknown.wider (u : Unknown) (isApart : Bool) (limit : Nat) (list : List Content) (K : Knowledge sorts) (s : Content) : Option Class := do
   let list := list.filter (alike s)
-  let isUnknown : Val sorts → Bool := fun | .sym _ => true | _ => false
+  let isUnknown (v : Val sorts) : Bool := (unknownNumber? v).isSome
   let isOpen (i : Nat) (v : Val sorts) : Bool := u.places.contains i || isUnknown v ||
     (list.any (fun c => decide (c.scalars[i]! ≠ v)) && (v :: list.map fun c => c.scalars[i]!).eraseDups.length > limit)
   let few : List (Nat × Val sorts) := if isApart then (s.scalars.toList.zipIdx.map fun (v, i) => (i, v)).filter fun (i, v) => !isOpen i v else []
   let list := list.filter fun c => few.all fun (i, v) => decide (c.scalars[i]! = v)
-  let mut keys : Array (Option Nat × List (Val sorts)) := #[]
+  let mut groups : Array Group := #[]
   let mut places : Std.HashMap Nat Nat := {}
   for i in [0:s.scalars.size] do
     let v := s.scalars[i]!
-    let key ← match u.places[i]? with
-      | some n => pure (some (some n, [v]))
+    let group ← match u.places[i]? with
+      | some n => pure (some ⟨some n, [v]⟩)
       | none =>
         if isUnknown v || list.any fun c => decide (c.scalars[i]! ≠ v) then
           let values := (list.map fun c => c.scalars[i]!) ++ [v]
-          if isUnknown v || values.eraseDups.length > limit then pure (some (none, values)) else pure none
+          if isUnknown v || values.eraseDups.length > limit then pure (some ⟨none, values⟩) else pure none
         else pure none
-    if let some key := key then
-      match keys.findIdx? fun k => decide (k = key) with
+    if let some group := group then
+      match groups.findIdx? fun g => decide (g = group) with
       | some n => places := places.insert i n
       | none =>
-        places := places.insert i keys.size
-        keys := keys.push key
-  let shapes ← keys.mapM fun (n, values) => do
-    let shapes ← values.mapM fun v => Knowledge.shapeOf (M := Page.M p) K v
-    let shape ← match n with
-      | some n => u.shapes[n]?
-      | none => shapes.head?
-    return shapes.foldl shapeOfBoth shape
-  if places.size = u.places.size && decide (shapes = u.shapes) then none
-  else some { known := s.scalars.mapIdx fun i v => if isApart && !places.contains i then some v else none, unknown := { places, shapes } }
+        places := places.insert i groups.size
+        groups := groups.push group
+  -- first those that are free, then the integers that are always as much more than one of these, and then the Numbers of integers
+  let mut rules : Array (Option Rule) := #[]
+  for g in groups, i in [0:groups.size] do
+    let of := (List.range groups.size).findSome? fun j => do
+      guard (if g.isInteger then j < i && (rules[j]?.join).isNone else j ≠ i)
+      ruleOf p K u.each g (← groups[j]?) j
+    rules := rules.push of
+  let rank (i : Nat) : Nat := match rules[i]?.join with
+    | none => 0
+    | some (.more ..) => 1
+    | some (.number _) => 2
+  let order := [0, 1, 2].flatMap fun r => (List.range groups.size).filter fun i => rank i == r
+  let place (i : Nat) : Nat := (order.idxOf? i).getD 0
+  let mut each : Array Each := #[]
+  for i in order do
+    let g ← groups[i]?
+    let e ← match rules[i]?.join with
+      | none => do
+        let shapes ← g.values.mapM (shapeNow (p := p) K)
+        let shape ← match g.old with
+          | some n => (u.each[n]?).map (·.shape)
+          | none => shapes.head?
+        pure { shape := shapes.foldl shapeOfBoth shape }
+      | some (.number j) => do
+        let e ← each[place j]?
+        pure { shape := ← Op.toNumber.shape [e.shape], rule := some (.number (place j)) }
+      | some (.more j c) => do
+        let e ← each[place j]?
+        pure { shape := ← Op.sum.shape [e.shape, .integer (some c) (some c)], rule := some (.more (place j) c) }
+    each := each.push e
+  if places.size = u.places.size && decide (each = u.each) then none
+  else some { known := s.scalars.mapIdx fun i v => if isApart && !places.contains i then some v else none, unknown := { places := places.map fun _ n => place n, each } }
 
 /-! ## The list of states -/
 
 /-- Why a list isn't complete yet. -/
 inductive Gap where
   | failed (why : Failure)
-  /-- More has to be unknown in some of the states that are alike but for their Numbers and Strings. -/
+  /-- More has to be unknown in some of the states that are alike but for their Numbers, Strings and integers. -/
   | wider (rest : UInt64) (c : Class)
 
 def mapCases {m : Type → Type} [Monad m] {α β : Type} (f : α → m β) : Cases sorts α → m (Cases sorts β)

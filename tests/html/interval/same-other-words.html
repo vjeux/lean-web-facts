@@ -1,0 +1,14 @@
+<!doctype html>
+<title>Stopwatch</title>
+<p id=time>0 s</p><button id=go>Start</button>
+<script>
+{
+  let seconds = 0, timer;
+  const go = document.getElementById("go"), time = document.getElementById("time");
+  go.addEventListener("click", () => {
+    const starts = !timer;
+    timer = starts ? setInterval(() => { time.textContent = `${seconds += 1} s`; }, 1e3) : void clearInterval(timer);
+    go.textContent = starts ? "Stop" : "Start";
+  });
+}
+</script>

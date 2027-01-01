@@ -25,7 +25,12 @@ def Told.lacks {S : Sorts} {α : Type} : Told S α → Lacks S
 mutual
 /-- What is lacking for an expression. -/
 def Knowledge.lacksFor (K : Knowledge M.toSorts) (E : Env M) (L : Locals M) (σ : M.Store) : Exp → Lacks M.toSorts
-  | .list es | .record _ _ es | .childNodes es | .byValue _ es => K.lacksForOne E L σ es
+  | .list es | .record _ _ es | .childNodes es => K.lacksForOne E L σ es
+  | .byValue p es => K.lacksForOne E L σ es <|> match K.evalArgs E L es σ with
+    | .ok vs σ =>
+      let vs := if !countsByValue p vs || vs.all K.counts then operands p vs else []
+      if vs.isEmpty || K.readsAll σ p vs then none else (K.ofUnknowns σ p vs).lacks
+    | .fail _ _ => none
   | .field e _ | .elements e | .asCompletion e => K.lacksFor E L σ e
   | .index e i => K.lacksFor E L σ e <|> K.lacksFor E L σ i
   | .prim p es => K.lacksForOne E L σ es <|> match K.evalArgs E L es σ with
