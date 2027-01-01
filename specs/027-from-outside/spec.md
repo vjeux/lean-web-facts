@@ -27,12 +27,14 @@ And of the answers of a server: "This is the exciting part, parsing bugs is the 
 - **FR6 — A page that no answer breaks.** `facts-check answers <page>` MUST say one of two things: that no list of choices leads to an exception that nobody catches, with a theorem, or a list of choices that does, with each answer written out as JSON and as small as the cases that led there. Such an example MUST be run on lean-web's machine without unknowns before it is shown. Which exceptions count SHOULD be an option: also those that are caught and logged, or a text on the page such as `undefined` or `NaN`.
 - **FR7 — What is taken for granted of an answer is said.** Whoever knows more of a server than "anything" MAY give a type for an answer. It is then a hypothesis of the theorem, and MUST be in what the tool says.
 
+What is there of FR1 and FR2 is `Facts.Html`. Its visitor only clicks. Typed text, answers, frames and the time are still to come. The text comes to the page in one piece: a browser may get it in several, and then a timer of the first script can fire before the second one runs.
+
 ## Verification plan
 
 | Req | Verification | Level |
 |---|---|---|
-| FR1 | TODO a page in `tests/` that is an HTML text; TODO the list of what is written by hand | conformance |
-| FR2, FR3 | `theorem Facts.needs_calls` (what can happen where a run waits); TODO a page with a timer and a button, where each comes first | proof, conformance |
+| FR1 | `def Facts.Html.scriptRun`, `theorem Facts.Html.is_there`; the list of what is written by hand at the head of `lean/Facts/Pages/Html.lean`; `lake exe facts-check named --page html tests/html/button.html tests/html/button/*.html`, the same for `two-buttons` (yes to the same page written in another way, and no to one that shows something else at the third click, to another title, and to one that listens only after `load`) | proof, conformance |
+| FR2, FR3 | `theorem Facts.needs_calls` (what can happen where a run waits); `theorem Facts.Html.no_other` (nothing else can happen than what the check tries), `theorem Facts.Html.check_sound`; `lake exe facts-check named --page html tests/html/timer.html tests/html/timer/*.html` (no to a timer that isn't cleared, and to one that waits longer); `lake exe facts-check stops --page html tests/html/stops/*.html` (the run stops where a browser can do something that isn't here: another event, a style sheet, a script with `src`, another page, the time); TODO a yes for the same timer written in another way | proof, conformance |
 | FR4 | TODO a page that shows how long something took | conformance |
 | FR5 | `theorem Facts.Json.covers` (no JSON value is left out, whatever is asked and in which order), `theorem Facts.Json.small_stands` (what stands for a form is each value that has it), `theorem Facts.Answers.At.parse` (a run past `JSON.parse`); TODO a proof of `Facts.Json.ParsesJson`, which is a hypothesis until then; `tests/answers`, `lean/Example/Forms.lean` | proof, conformance |
 | FR6 | `theorem Facts.Answers.never_throws`, with `ParsesJson` as a hypothesis that the program names each time; `facts-check answers --test tests/answers/*.js`, where each answer that is shown is run without unknowns; TODO which exceptions count is an option; TODO a page with `fetch` | proof, conformance |

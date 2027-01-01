@@ -445,5 +445,19 @@ theorem answer_goes {s : Shortcut} {P : Program} {cx : List Ref} {ag : Ref} {arg
         exact .goes h₁.1 (by rw [in_obj]; exact h₁.2)
       · exact .none hσ
     · exact .none hσ
+  | hexDigits => simp only; split <;> first | (split <;> first | exact .same hσ (by rw [in_nat]; trivial) | exact .none hσ) | exact .none hσ
+  | jsonValue =>
+    simp only
+    split
+    · refine ⟨hσ, .refl σ, fun v h => ?_⟩
+      rw [in_cons, in_node] at ha
+      unfold shallowestValue at h
+      repeat' split at h
+      all_goals cases h
+      next found _ =>
+      cases found with
+      | none => exact in_enum.mpr trivial
+      | some n => exact in_node.mpr ha.1
+    · exact .none hσ
 
 end Facts.Memory.Reach

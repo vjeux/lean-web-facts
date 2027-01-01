@@ -1,0 +1,381 @@
+import Facts.Pages.Dom
+
+/-!
+# A page from its HTML text
+
+The page that a browser makes of a file. lean-web's parser reads the text and makes the tree, and it runs each script where the script stands (HTML §13.2, §4.12.1). Then the event loop goes
+on (§8.1.7.3): `DOMContentLoaded`, `load`, timers, and a visitor who clicks any element that can be seen. All of that is what the texts say, as lean-web has transcribed them (spec 027 FR1).
+
+What is ours is this list:
+
+- the order of what happens: one choice says what comes next, a click or one of the things that lean-web offers (`Html.WhatHappens`);
+- where a browser has something that is not here, the run stops (spec 010 FR9), as on the page with the DOM (`Facts.Dom`);
+- what HTML says of a click on a control that is disabled, and which elements do something by themselves when they are clicked: a run stops for those;
+- the elements that bring something from elsewhere, and a style sheet: a run stops when one comes into the document (`Html.StopsFor`);
+- the slot of a `PageTransitionEvent` for its one attribute;
+- what the console shows of an error (spec 010 FR10), and what one sees of the document (`Dom.written`);
+- while the page waits, its work is numbered anew, its clock goes by the oldest timer, and timers that were cleared are gone (`Html.Settle`): no script can tell, and so a page can come back
+  to where it was;
+- nobody is told the time: the steps that would say it to a script are left out, and those that only note it get 0.
+
+The text comes in one piece. A browser may get it in several, and then a timer of the first script can fire before the second script runs. That isn't here.
+-/
+
+namespace Facts.Html
+
+open Ecma Ecma.Machine Ecma.Notation
+open Host.Test (operation undef unused agentRecord)
+open Dom (v str null yes no)
+
+/-! ## The program -/
+
+/-- The texts, where only the console has steps of this page. SVG's is one of them, since HTML asks whether an element is one of SVG's. What that declares isn't known here, so a run stops where
+such an element is made. -/
+def texts : List Notation.Program := Dom.textsWithout [] [n%"ReportToADeveloperConsole"] [n%"IsAnSVGElement"]
+
+/-- The names that browsers have on the objects of each interface. An element of this page has the interface that HTML gives it, so nothing is added for elements (`Dom.tables`). -/
+def tables : List (Name × List (Lit × Lit)) := Names.ofInterfaces.map fun (i, s) => (Dom.tableFor i, BuiltIns.tableOf (BuiltIns.namesIn s))
+
+def html : Expr := str u%"http://www.w3.org/1999/xhtml"
+
+/-- An element of HTML with one of these local names. -/
+def isNamed (e : Expr) (names : List Utf16) : Cond :=
+  .and [.hasSlot e n%"Element", .is (.field e n%"namespace") html, .isOneOf (.field e n%"local name") (names.map str)]
+
+def has (e : Expr) (name : Utf16) : Cond := .is (.call n%"HasContentAttribute" [e, str name]) yes
+
+/-- The elements that do something by themselves when they are clicked, or that the visitor can change. A link without `href` is none of them, nor is a button without a form. Nobody types on
+this page, so as long as a run stops for a click on a field, no page with one gets a yes. -/
+def withBehavior : List Utf16 := [u%"input", u%"label", u%"summary", u%"details", u%"select", u%"option", u%"optgroup", u%"textarea", u%"iframe", u%"frame", u%"object", u%"embed", u%"video", u%"audio"]
+
+/-- “activation behavior” of HTML's elements (§4.6.4, §4.10.6 and others), which lean-web has no steps for yet. -/
+def behaviorOfHTML (name : Name) : Alg := operation name [n%"object"] [
+  .if_ 1 (.not (.hasSlot (v n%"object") n%"Element")) [.return_ 0x0101 null] [],
+  .if_ 2 (isNamed (v n%"object") withBehavior) [Page.stop 0x0201] [],
+  .if_ 3 (.and [isNamed (v n%"object") [u%"a", u%"area"], has (v n%"object") u%"href"]) [Page.stop 0x0301] [],
+  .if_ 4 (isNamed (v n%"object") [u%"button"]) [
+    .if_ 0x0401 (.or [.not (.is (.field (v n%"object") n%"form owner") null), has (v n%"object") u%"popovertarget", has (v n%"object") u%"commandfor"]) [Page.stop 0x040101] []] [],
+  -- An element of another standard, such as a link of SVG.
+  .if_ 5 (.not (.is (.field (v n%"object") n%"namespace") html)) [Page.stop 0x0501] [],
+  .return_ 6 null]
+
+/-- `Html.StopsFor ( _element_ )`: an element of the document that brings something which this page doesn't have: a style sheet, which can show what is hidden here, another page, a policy that
+keeps scripts from running, another page after some time, and a text that the visitor can change. It is asked when an element comes into the document and when one of its attributes changes. -/
+def stopsFor : Alg :=
+  let words (name : Utf16) : Expr := .call n%"SplitOnASCIIWhitespace" [.call n%"AsciiLowercase" [.call n%"AttributeValue" [v n%"element", str name]]]
+  operation n%"Html.StopsFor" [n%"element"] [
+    .if_ 1 (.or [.not (.hasSlot (v n%"element") n%"Element"), .not (.is (.call n%"IsConnected" [v n%"element"]) yes)]) [.return_ 0x0101 unused] [],
+    .if_ 2 (isNamed (v n%"element") [u%"style", u%"iframe", u%"frame", u%"object", u%"embed"]) [Page.stop 0x0201] [],
+    .if_ 3 (.and [isNamed (v n%"element") [u%"link"], has (v n%"element") u%"rel", .contains (words u%"rel") (str u%"stylesheet")]) [Page.stop 0x0301] [],
+    .if_ 4 (.and [isNamed (v n%"element") [u%"meta"], has (v n%"element") u%"http-equiv",
+        .not (.isOneOf (.call n%"AsciiLowercase" [.call n%"AttributeValue" [v n%"element", str u%"http-equiv"]]) ([u%"content-type", u%"content-language", u%"x-ua-compatible"].map str))]) [
+      Page.stop 0x0401] [],
+    .if_ 5 (.and [has (v n%"element") u%"contenteditable", .not (.is (.call n%"AsciiLowercase" [.call n%"AttributeValue" [v n%"element", str u%"contenteditable"]]) (str u%"false"))]) [
+      Page.stop 0x0501] [],
+    .return_ 6 unused]
+
+/-- `Html.IsDisabled ( _element_ )`: “A form control that is disabled must prevent any `click` events that are queued on the user interaction task source from being dispatched on the
+element” (§4.10.19.5). A `fieldset` can disable all controls in it but for those in its first `legend`, and there a run stops. -/
+def isDisabled : Alg := operation n%"Html.IsDisabled" [n%"element"] [
+  .if_ 1 (.not (isNamed (v n%"element") [u%"button", u%"input", u%"select", u%"textarea"])) [
+    -- A browser doesn't say of each element in a disabled button whether the click is the button's.
+    .let_ 0x0101 n%"around" (.field (v n%"element") n%"parent"),
+    .while_ 0x0102 (.not (.is (v n%"around") null)) [
+      .if_ 0x010201 (.and [isNamed (v n%"around") [u%"button"], has (v n%"around") u%"disabled"]) [Page.stop 0x01020101] [],
+      .set 0x010202 (v n%"around") (.field (v n%"around") n%"parent")],
+    .return_ 0x0103 no] [],
+  .if_ 2 (has (v n%"element") u%"disabled") [.return_ 0x0201 yes] [],
+  .let_ 3 n%"ancestor" (.field (v n%"element") n%"parent"),
+  .while_ 4 (.not (.is (v n%"ancestor") null)) [
+    .if_ 0x0401 (.and [isNamed (v n%"ancestor") [u%"fieldset"], has (v n%"ancestor") u%"disabled"]) [Page.stop 0x040101] [],
+    .set 0x0402 (v n%"ancestor") (.field (v n%"ancestor") n%"parent")],
+  .return_ 5 no]
+
+/-- `Html.Click ( _target_ )`: a task of the user interaction task source, in which the element that the visitor clicked hears of it, and then the microtasks (§8.1.7.3). -/
+def click : Alg := operation n%"Html.Click" [n%"target"] [
+  .if_ 1 (.is (.call n%"Html.IsDisabled" [v n%"target"]) yes) [.return_ 0x0101 unused] [],
+  .set 2 Run.Interfaces.runningTask Run.Interfaces.newTask,
+  .perform 3 (.call n%"FireAnEvent" [str u%"click", v n%"target", .call n%"TheInterface" [str u%"PointerEvent"],
+    .record n%"Record" [n%"bubbles", n%"cancelable", n%"composed"] [yes, yes, yes]]),
+  .set 4 Run.Interfaces.runningTask null,
+  .perform 5 (.call n%"PerformAMicrotaskCheckpoint" []),
+  .return_ 6 unused]
+
+/-- `Html.GoOnOnce ( )`: one thing happens, and everything that belongs to it. What `Html.WhatHappens` gives is the element that the visitor clicks, the steps that queue a task where something
+comes from outside, such as a timer, ~empty~ where a task that waits goes next, and ~unused~ where only time has passed. -/
+def goOnOnce : Alg := operation n%"Html.GoOnOnce" [n%"realm"] [
+  .perform 1 (.call n%"Html.Settle" [v n%"realm"]),
+  .let_ 2 n%"what" (.call n%"Html.WhatHappens" []),
+  .if_ 3 (.is (v n%"what") unused) [.return_ 0x0301 unused] [],
+  .if_ 4 (.isA (v n%"what") .object) [.perform 0x0401 (.call n%"Html.Click" [v n%"what"])] [
+    .if_ 0x0402 (.is (v n%"what") (.lit (.enum n%"empty"))) [] [.perform 0x040201 (.apply (v n%"what") [])],
+    .perform 0x0403 (.call n%"RunTheEventLoopOnce" [])],
+  .return_ 5 unused]
+
+/-- `Html.Settle ( )`: what the page keeps while it waits. A timer that was cleared is no value in the window's map of timers any more, and when its time comes its steps find nothing to do there
+(§8.7). So the host lets go of it. Then it counts the work that waits anew, and the time (`settled`). -/
+def settle : Alg := operation n%"Html.Settle" [n%"realm"] [
+  .let_ 1 n%"global" (.field (v n%"realm") n%"GlobalObject"),
+  .let_ 2 n%"live" (.call n%"MapValues" [.field (v n%"global") n%"map of setTimeout and setInterval IDs"]),
+  .forEach 3 n%"key" (.call n%"MapKeys" [.field (v n%"global") n%"map of active timers"]) [
+    .if_ 0x0301 (.not (.contains (v n%"live") (v n%"key"))) [
+      .if_ 0x030101 (.is (.call n%"Html.LetGoOf" [v n%"key"]) yes) [
+        .perform 0x03010101 (.call n%"MapRemove" [.field (v n%"global") n%"map of active timers", v n%"key"])] []] []],
+  .perform 4 (.call n%"Html.CountAnew" []),
+  .return_ 5 unused]
+
+/-! ### The console -/
+
+/-- What there was to tell of a promise when it was rejected, while the window hears of it. -/
+def toBeTold : Expr := .field agentRecord n%"ToBeTold"
+
+/-- The steps with which the host's hook for a promise that is rejected begins (§8.1.6.4): what a console could say of it now is noted with the promise. -/
+def notesWhatToTell : List Notation.Step := [.if_ 0 (.is (v n%"operation") (str u%"reject")) [
+  .set 0x0100 (.field (v n%"promise") n%"Told") (.call n%"Page.Tell" [.field (v n%"promise") n%"PromiseResult"])] []]
+
+/-- And those of “fire an event” when the window hears of such a promise (§8.1.4.7). -/
+def saysWhatToTell : List Notation.Step := [.if_ 0 (.is (v n%"e") (str u%"unhandledrejection")) [.set 0x0100 toBeTold (.field (.field (v n%"attributes") n%"promise") n%"Told")] []]
+
+/-- `ReportToADeveloperConsole ( _kind_, _thrown_ )`: “the user agent may report …” (§8.1.4.6, §8.1.4.7). Browsers do, and the text says all that a console can show (`Page.Tell`). A browser
+can take the text of a rejection when the promise is rejected or when it is told, so a run stops for an error that has changed meanwhile. -/
+def report : Alg := operation n%"ReportToADeveloperConsole" [n%"kind", n%"thrown"] [
+  .let_ 1 n%"told" (.call n%"Page.Tell" [v n%"thrown"]),
+  .if_ 2 (.is (v n%"told") Page.unknown) [Page.stop 0x0201] [],
+  .if_ 3 (.and [.is (v n%"kind") (.lit (.enum n%"rejection")), .not (.is (v n%"told") toBeTold)]) [Page.stop 0x0301] [],
+  .perform 4 (.call n%"LogAnError" [v n%"kind", v n%"told", v n%"told"]),
+  .return_ 5 unused]
+
+/-- What an `error` event of the window says of the place of an error and of its words is the engine's (§8.1.4.6, “implementation-defined values”), so no script gets it here. An `onerror` gets
+it in its arguments, and there a run stops. -/
+def ofAnError : List Name := [n%"get ErrorEvent.message", n%"get ErrorEvent.filename", n%"get ErrorEvent.lineno", n%"get ErrorEvent.colno"]
+def noOnerror : List Notation.Step := [.if_ 0 (.hasSlot (v n%"event") n%"ErrorEvent") [Page.stop 0x0100] []]
+
+/-- What a canvas shows isn't in the text of the document, so nobody draws on one here. -/
+def ofACanvas : List Name := [n%"HTMLCanvasElement.getContext", n%"HTMLCanvasElement.transferControlToOffscreen"]
+/-- `Html.Open ( )`: the window and its empty document, before a browser reads the text. It returns the realm. -/
+def openAlg : Alg := operation n%"Html.Open" [] <| (Dom.ofAnAgent.mapIdx fun i a => .perform (0x0100 + i) (.call a [agentRecord])) ++ [
+  .let_ 2 n%"context" (.mustBeNormal (.call n%"Idl.NewRealm" [])),
+  .let_ 3 n%"realm" (.field (v n%"context") n%"Realm"),
+  .act 4 .pushContext [v n%"context"],
+  .perform 5 (.call n%"Dom.Guard" [v n%"realm"]),
+  .set 6 toBeTold null,
+  .act 7 .removeContext [v n%"context"],
+  .return_ 8 (v n%"realm")]
+
+/-- `Html.Visit ( _realm_, _html_ )`: the parser reads the text, and the scripts in it run on the way. Then one thing happens after the other, for ever. The parser stays in the document, and
+nothing reads its input any more, so that goes. -/
+def visitAlg : Alg := operation n%"Html.Visit" [n%"realm", n%"html"] [
+  .let_ 1 n%"document" (.field (.field (v n%"realm") n%"GlobalObject") n%"associated Document"),
+  .set 2 (.field (v n%"document") n%"current document readiness") (str u%"loading"),
+  .set 3 Run.Interfaces.runningTask Run.Interfaces.newTask,
+  .perform 4 (.call n%"ParseHTMLFromAString" [v n%"document", v n%"html"]),
+  .set 5 Run.Interfaces.runningTask null,
+  .set 6 (.field (.field (v n%"document") n%"parser") n%"input stream") (.list []),
+  .set 7 (v n%"html") unused,
+  .perform 8 (.call n%"PerformAMicrotaskCheckpoint" []),
+  .repeat_ 9 [.perform 0x0901 (.call n%"Html.GoOnOnce" [v n%"realm"])]]
+
+/-- What is there of a realm from the start: the document of its window, which lean-web's shell makes, with its browsing context (§7.3.2.1). -/
+def defineGlobalProperties : Alg := operation n%"HostDefineGlobalProperties" [n%"global"] [
+  .perform 1 (.call n%"Idl.GiveADocument" [v n%"global"]),
+  .return_ 2 unused]
+
+
+
+/-! ### What the page knows -/
+
+/-- The events that come to this page: a click anywhere, the events of a page that is loaded, what nobody caught, and what a signal hears of its controller. A script that listens to anything
+else waits for what nobody tells it here. `pageshow` is one of these, since it comes again when the visitor goes back to the page. -/
+def otherEvents : Cond :=
+  let type := .field (v n%"listener") n%"type"
+  .not (.or [.is type (str u%"click"), .and [.is type (str u%"abort"), .hasSlot (v n%"eventTarget") n%"AbortSignal"],
+    .and [.isOneOf type ([u%"load", u%"error", u%"unhandledrejection", u%"rejectionhandled"].map str), .hasSlot (v n%"eventTarget") n%"Window"],
+    .and [.isOneOf type [str u%"DOMContentLoaded", str u%"readystatechange"], .or [.hasSlot (v n%"eventTarget") n%"Document", .hasSlot (v n%"eventTarget") n%"Window"]]])
+
+/-- The program of the texts, as far as this page knows what it says. A script with `src` needs a file that this page doesn't have. -/
+def asFarAsKnown (P : Notation.Program) : Notation.Program :=
+  let P := Page.asFarAsKnown (P.leave (Dom.unknowable ++ ofAnError ++ ofACanvas))
+  let other (a : Alg) (algs : NameMap Alg) := algs.modify (fun b => { b with body := a.body }) a.id
+  let first (steps : List Notation.Step) (id : Name) (algs : NameMap Alg) := algs.modify (Dom.before steps) id
+  { P with algs := other Dom.createASimpleException <| other Dom.messageOfTheEngine <| first [.if_ 0 otherEvents [Page.stop 0x0100] []] n%"AddAnEventListener" <|
+      first notesWhatToTell n%"HostPromiseRejectionTracker" <| first saysWhatToTell n%"FireAnEvent" <| first noOnerror n%"TheEventHandlerProcessingAlgorithm" <|
+      first [.if_ 0 (has (v n%"el") u%"src") [Page.stop 0x0100] []] n%"PrepareTheScriptElement" <|
+      first [.perform 0 (.call n%"Html.StopsFor" [v n%"insertedNode"])] n%"insertion steps of html" <|
+      first [.perform 0 (.call n%"Html.StopsFor" [v n%"element"])] n%"attribute change steps of html" P.algs }
+
+/-- What this page takes from lean-web's shell beside what the one with the DOM takes: what an event loop, a timer and a parser ask of texts that lean-web doesn't have yet. -/
+def ofTheShell : List Name := Dom.ofTheShell ++ [n%"RecordTaskStartTime", n%"RecordTaskEndTime", n%"RecordTimingInfoForTimerHandler", n%"ReportLongTasks", n%"StartAnIdlePeriod",
+  n%"ActiveDocumentOfABrowsingContext", n%"EnsureCSPDoesNotBlockStringCompilation", n%"RecordClassicScriptCreationTime", n%"RecordClassicScriptExecutionStartTime",
+  n%"RecordModuleScriptExecutionStartTime", n%"GetTrustedTypeCompliantString", n%"ShouldElementsInlineBehaviorBeBlocked", n%"IsBaseAllowedForDocument", n%"EnableTheClientMessageQueueOf",
+  n%"InvokeWebDriverBiDiDOMContentLoaded", n%"InvokeWebDriverBiDiLoadComplete", n%"IsAJavaScriptMIMETypeEssenceMatch", n%"ReportAWarningToTheConsole",
+  n%"MayReportAnErrorToTheDeveloperConsole", n%"UpdateThePseudoClassesOfLinks"]
+
+def nothing (id : Name) (params : List Name) : Alg := operation id params [.return_ 1 unused]
+
+/-- The page's own program. -/
+def page : Notation.Program where
+  algs :=
+    let own := BuiltIns.algs ++ Page.algsOfDeclarations ++ Dom.marks ++ [Page.tellAValue, Page.find, Page.tell, report,
+      Dom.hasPropertyOfTheWindow, Dom.getOfTheWindow, Dom.mayBeAnElement, openAlg, visitAlg, goOnOnce, settle, click, isDisabled, stopsFor,
+      Dom.guardAll, Dom.getOwnProperty, Dom.ownPropertyKeys, Dom.getOwnPropertyOfTheWindow, Dom.setOfTheWindow, Dom.setPrototypeOfTheWindow, Page.dontKnow,
+      behaviorOfHTML n%"activation behavior of html", nothing n%"legacy-pre-activation behavior of html" [n%"object"], nothing n%"legacy-canceled-activation behavior of html" [n%"object"],
+      Dom.makesAnEvent n%"new UIEvent", Dom.makesAnEvent n%"new MouseEvent", Dom.makesAnEvent n%"new PointerEvent",
+      nothing n%"QueueTheNavigationTimingEntry" [n%"document"], nothing n%"PrintingSteps" [n%"document"],
+      operation n%"Idl.TheGlobal" [] [.return_ 1 (str u%"Window")], Host.Test.atomic n%"KeepTheDocument" [n%"document"],
+      Host.Test.atomic n%"Html.LetGoOf" [n%"timer"], Host.Test.atomic n%"Html.CountAnew" [], Host.Test.atomic n%"Html.WhatHappens" []]
+    .ofEntries ((Run.Interfaces.shell.algs.toList.filter fun (id, _) => ofTheShell.contains id) ++ own.map fun a => (a.id, a))
+  tables := .ofEntries ((Dom.tablesByMark, Names.ofInterfaces.map fun (i, _) => (.algorithm (Dom.tableFor i), .enum (Dom.tableFor i))) :: tables ++ Page.tables)
+  fills := [Run.Interfaces.requiresGlobalObject, Run.Interfaces.requiresGlobalThis, Run.Interfaces.createGlobalObject, defineGlobalProperties]
+
+/-- ES2026 with Annex B, as an engine has it, the texts of the web, and the page. -/
+def linked (es : Notation.Program) : Option Notation.Program :=
+  match Notation.Program.link (es :: page :: texts) with
+  | .ok P => some (asFarAsKnown P)
+  | .error _ => none
+
+/-- The same in the engine of a profile. -/
+def whole (p : EcmaEngine.Profile) : Option Notation.Program := linked (Run.Test262.inZones p.timeZones Ecma.Gen.Es2026.AnnexB.program)
+
+def program (p : EcmaEngine.Profile) : Machine.Program := Dom.programOf (whole p)
+
+/-- What no text says yet of an object: the attribute of a `PageTransitionEvent`. -/
+def slots : NameMap (List Member) := .ofEntries [(n%"PageTransitionEvent", [{ name := n%"persisted", default := some (.bool false) }])]
+
+/-- What the steps of Web IDL ask of the host in such a program. -/
+def sourceOf (P : Option Notation.Program) : Web.Bindings.Source := Dom.sourceOf P [slots]
+
+/-! ## The host -/
+
+section
+variable {M : Model}
+
+/-- The numbers by which lean-web tells pieces of work apart, of all that waits. -/
+def numbersOf (s : Web.State M) : List Nat := s.tasks.map (·.made) ++ s.parallel.flatMap fun p => p.id :: p.since :: match p.waiting with
+  | .task (some n) => [n]
+  | _ => []
+
+/-- How many of some numbers are less. Who was first stays first. -/
+def place (numbers : List Nat) (n : Nat) : Nat := (numbers.filter fun m => Nat.blt m n).length
+
+/-- What a piece of work waits for, when its numbers and times are counted anew. A task that is queued after one that is gone waits for nothing any more. -/
+def waitingAnew (f : Nat → Nat) (past : Nat) (ps : List (Web.Parallel M)) : Web.Waiting → Web.Waiting
+  | .task (some n) => match Web.State.isInUse n ps with
+    | true => .task (some (f n))
+    | false => .task none
+  | .timer ordering start milliseconds => .timer ordering (start - past) milliseconds
+  | w => w
+
+/-- When the oldest of the timers that wait was set, or now if there is none. -/
+def oldest (s : Web.State M) : Nat := s.parallel.foldl (fun least p => match p.waiting with | .timer _ start _ => min least start | _ => least) s.clock
+
+/-- The state of a page with its work and its time counted anew. lean-web gives each piece of work the next number, for ever, and all that it ever asks of two of them is which one is less, or
+whether they are the same. Of the clock it asks how long ago a timer was set. So nobody can see these numbers, and here they are the places in the order in which the work began, and the time
+since the oldest timer was set. A choice names a timer by its place. -/
+def settled (s : Web.State M) : Web.State M :=
+  let numbers := (numbersOf s).eraseDups
+  let f := place numbers
+  let past := oldest s
+  { s with
+    tasks := s.tasks.map fun t => { t with made := f t.made }
+    parallel := s.parallel.map fun p => { p with id := f p.id, since := f p.since, waiting := waitingAnew f past s.parallel p.waiting }
+    clock := s.clock - past
+    made := numbers.length }
+
+/-- Whether a value is the Record at an address. -/
+def isRecord (key : Ref) : Value M → Bool
+  | .record r => Nat.beq r key
+  | _ => false
+
+/-- Whether the steps that wait are those of a timer with this key. They have it among what they captured. -/
+def isOfTheTimer (key : Ref) (p : Web.Parallel M) : Bool := match p.waiting, p.item with
+  | .timer ordering _ _, .closure _ captured => decide (ordering = u%"setTimeout/setInterval") && captured.any (isRecord key)
+  | _, _ => false
+
+/-- `Html.LetGoOf ( _timer_ )`: the steps of a timer that was cleared go, and whether there were any. -/
+def letGoOf (key : Ref) : Host.Op M (Web.State M) := fun _ σ s => .value (.bool (s.parallel.any (isOfTheTimer key))) σ { s with parallel := s.parallel.filter fun p => !isOfTheTimer key p }
+
+/-- Whether everything has come to its end that belongs to what happened. -/
+def isOver (s : Web.State M) : Bool := s.microtasks.isEmpty && !s.registered && decide (s.turn = .nothing)
+
+/-- `Html.WhatHappens ( )`: the page waits. The next thing is a choice: the visitor clicks an element that can be seen, or something happens that lean-web offers (`Web.State.offers`): a task of
+one of the queues goes next, a timer fires, time passes. -/
+def whatHappens : Host.Op M (Web.State M) := fun _ σ s => match isOver s, (Dom.theDocument s).bind (Dom.written σ) with
+  | true, some ps => .choose fun ch => match Dom.clicked (Dom.elementsOf ps) ch with
+    | some o => some (.obj o, σ, s)
+    | none => match decide (ch ∈ s.offers) with
+      | true => some (Web.happen σ s ch)
+      | false => none
+  | false, _ => .stop (.unsupported n%"something else that can happen while the page waits")
+  | true, none => .stop (.unsupported n%"a document that nobody can show")
+
+/-- The operations that this page does itself, by their names. -/
+def own (alg : AlgId) (args : List (Value M)) : Option (Host.Op M (Web.State M)) := match args with
+  | [] => Web.named alg [(n%"Html.WhatHappens", whatHappens), (n%"Html.CountAnew", fun _ σ s => .value (.enum n%"unused") σ (settled s)),
+      (n%"UnsafeSharedCurrentTime", fun _ σ s => .value (.math (.int 0)) σ s)]
+  | [.record key] => Web.named alg [(n%"Html.LetGoOf", letGoOf key)]
+  | _ => none
+
+/-- Whether an operation is one of these. -/
+def isOwn (alg : AlgId) : Bool := [n%"Html.WhatHappens", n%"Html.CountAnew", n%"UnsafeSharedCurrentTime", n%"Html.LetGoOf"].any (Nat.beq alg)
+
+/-- The page's host: that of a page of lean-web's, where one choice says what happens next. -/
+@[reducible] def hostOps (M : Model) (S : Web.Bindings.Source) (agent : Ref) : HostOps M where
+  State := Web.State M
+  Choice := Host.Choice
+  op alg args step σ s := match isOwn alg with
+    | true => match own alg args with
+      | some f => Facts.answerInside Dom.forget (f step σ s)
+      | none => .stop (.stuck alg 0 n%"argument types")
+    | false => Facts.answerInside Dom.forget ((Web.environment M (Web.Bindings.bindings S agent)).toOps.op alg args step σ s)
+
+end
+
+/-! ## The page -/
+
+section
+variable (p : EcmaEngine.Profile)
+
+/-- What the host of a page does, when it runs the program `P`. -/
+abbrev H (P : Machine.Program) (S : Web.Bindings.Source) : HostOps (Page.M p) := hostOps (Page.M p) S (Dom.agentOf p P)
+
+/-- The window before the text is read, and its realm: what `Html.Open` comes to, if it returns. -/
+def opened (P : Machine.Program) (S : Web.Bindings.Source) : Option (Value (Page.M p) × Config (Page.M p) (H p P S)) :=
+  match Machine.start P (H p P S) n%"Html.Open" [] {} with
+  | .ok c => match run 100000000 P (H p P S) c [] with
+    | .done realm c _ => some (realm, c)
+    | _ => none
+  | .error _ => none
+
+/-- What a page runs, what its host is made for, and the window before the text is read. It is made once, and given to what runs it. -/
+structure Made where
+  program : Machine.Program
+  source : Web.Bindings.Source
+  opened : Option (Value (Page.M p) × Config (Page.M p) (H p program source))
+
+def made : Made p :=
+  let whole := whole p
+  let program := Dom.programOf whole
+  let source := sourceOf whole
+  { program, source, opened := opened p program source }
+
+variable {p}
+
+/-- The page of an HTML text. Where there is no window, nothing runs. -/
+def start (m : Made p) (src : Source) : Config (Page.M p) (H p m.program m.source) :=
+  let nothing : Config (Page.M p) (H p m.program m.source) := ⟨[], [], 0, (Page.M p).empty, {}, 0⟩
+  match m.opened with
+  | some (realm, c) => match activate m.program n%"Html.Visit" [realm, .str ((Page.M p).strOfUnits src)] c.store with
+    | .ok (frame, σ) => { c with frames := [frame], store := σ }
+    | .error _ => nothing
+  | none => nothing
+
+/-- The page as a script run. What one sees is the document, and the errors that nothing caught. -/
+def scriptRun (m : Made p) : ScriptRun (Page.M p) where
+  P := m.program
+  H := H p m.program m.source
+  start := start m
+  observe c := Host.Observation.ofLedger c.host.ledger (Dom.seen c.store (Dom.theDocument c.host)) .completed
+
+end
+
+end Facts.Html

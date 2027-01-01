@@ -206,12 +206,20 @@ theorem keepTheDocument_alike (document : Ref) :
 
 /-! ## Steps in parallel -/
 
-theorem startSteps_alike {id id' : Web.State M → Nat} (source : Name) {waiting waiting' : Web.State M → Web.Waiting} (steps : Value M) (hi : id' t = id s)
-    (hw : waiting' t = waiting s) :
-    AnswersAlike to F R (PageFilled F O) (Web.startSteps id source waiting steps k σ s) (Web.startSteps id' source waiting' (F.val steps) k' τ t) := by
+/-- The waits of a timer that has fired are over in both. -/
+theorem waited_alike (op : Name) : AnswersAlike to F R (PageFilled F O) (Web.waited op k σ s) (Web.waited op k' τ t) := by
+  unfold Web.waited
+  rw [hh.turn]
+  split
+  · exact .value (v := .enum _) hR hh
+  · exact .stop
+
+
+theorem startSteps_alike (source : Name) {waiting waiting' : Web.State M → Web.Waiting} (steps : Value M) (hw : waiting' t = waiting s) :
+    AnswersAlike to F R (PageFilled F O) (Web.startSteps source waiting steps k σ s) (Web.startSteps source waiting' (F.val steps) k' τ t) := by
   unfold Web.startSteps
-  rw [hi, hw]
-  generalize id s = id, waiting s = waiting
+  rw [hw]
+  generalize waiting s = waiting
   obtain ⟨o, rfl, hh⟩ := hh.to_page
   obtain ⟨ledger, tasks, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
   cases Web.State.isSource source with
@@ -220,28 +228,23 @@ theorem startSteps_alike {id id' : Web.State M → Nat} (source : Name) {waiting
     | nothing =>
       exact .value (v := .enum _) hR { hh with
         parallel := map_snoc F.parallel parallel
-          { item := steps, cause := ledger.current, id, source, waiting, since := match waiting with | .user => 0 | _ => made }
+          { item := steps, cause := ledger.current, id := made, source, waiting, since := match waiting with | .user => 0 | _ => made }
         made := rfl }
     | _ => exact .stop
 
-theorem startATimer_alike (key : Nat) (ordering : M.Str) (milliseconds : Nat) (steps : Value M) :
-    AnswersAlike to F R (PageFilled F O) (Web.startATimer key ordering milliseconds steps k σ s) (Web.startATimer key ordering milliseconds (F.val steps) k' τ t) := by
+theorem startATimer_alike (ordering : M.Str) (milliseconds : Nat) (steps : Value M) :
+    AnswersAlike to F R (PageFilled F O) (Web.startATimer ordering milliseconds steps k σ s) (Web.startATimer ordering milliseconds (F.val steps) k' τ t) := by
   unfold Web.startATimer
-  rw [hh.made, hh.parallel, isInUse_map]
   cases Web.timeoutSource (Web.packed ordering) with
   | none => exact .stop
-  | some source => cases Nat.blt key s.made with
-    | false => exact .stop
-    | true => cases Web.State.isInUse key s.parallel with
-      | true => exact .stop
-      | false => exact startSteps_alike hR hh k k' source steps rfl (by rw [hh.clock])
+  | some source => exact startSteps_alike hR hh k k' source steps (by rw [hh.clock])
 
 theorem inParallel_alike (source : Name) (steps : Value M) :
     AnswersAlike to F R (PageFilled F O) (Web.inParallel source steps k σ s) (Web.inParallel source (F.val steps) k' τ t) :=
-  startSteps_alike hR hh k k' source steps hh.made rfl
+  startSteps_alike hR hh k k' source steps rfl
 
 theorem theUserGoesOn_alike (steps : Value M) : AnswersAlike to F R (PageFilled F O) (Web.theUserGoesOn steps k σ s) (Web.theUserGoesOn (F.val steps) k' τ t) :=
-  startSteps_alike hR hh k k' _ steps hh.made rfl
+  startSteps_alike hR hh k k' _ steps rfl
 
 end
 
