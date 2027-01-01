@@ -140,7 +140,7 @@ partial def casesOf (S : Setting W) (a b : W.State) (x : W.Event) (K : Knowledge
         let second := runFrom S K' b x
         casesOf S a b x K' n (depth - 1) none (some second) (runUntil S.budget c)
       return .ask op args (← branch true) (← branch false)
-    else match op.shape shapes with
+    else match Knowledge.shapeOfTerm (M := Page.M p) K op args with
       | none => throw (.stopped s!"nothing is known of {repr op}")
       | some shape =>
         let t : Term sorts := ⟨termBase + n, op, args, shape⟩
