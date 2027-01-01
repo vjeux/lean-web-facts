@@ -3,9 +3,9 @@ import Ecma.Machine.Step
 /-!
 # What is computed of unknowns
 
-The operations whose result can stay unknown: the sum of some number and 1 is some number, too, and two runs that add the same have the same one. `Op.value` says what each
-gives for values that are known (spec 025 FR4). Some are conditions, such as whether that number is less than 10: they give a Boolean, and a run with unknowns is done once for each
-answer (`Facts.Cases`, spec 025 FR6).
+The operations whose result can stay unknown: the sum of some number and 1 is some number, too, and two runs that add the same have the same one. `Op.value` says what
+each gives for values that are known (spec 025 FR4). Some are conditions, such as whether that number is less than 10: they give a Boolean, and a run with unknowns is
+done once for each answer (`Facts.Cases`, spec 025 FR6).
 -/
 
 namespace Facts
@@ -17,8 +17,8 @@ inductive Bits where
   | and | xor | or | left | right | rightZero
 deriving DecidableEq, Repr
 
-/-- The functions of Math that give an integer (§21.3.2.10, §21.3.2.16, §21.3.2.28, §21.3.2.35): the least one that is not less, the greatest one that is not greater, the closest one, and
-what is left without the fraction. -/
+/-- The functions of Math that give an integer (§21.3.2.10, §21.3.2.16, §21.3.2.28, §21.3.2.35): the least one that is not less, the greatest one that is not greater, the
+closest one, and what is left without the fraction. -/
 inductive Rounding where
   | ceil | floor | round | trunc
 deriving DecidableEq, Repr
@@ -61,6 +61,8 @@ inductive Op where
   | part
   /-- the numeric value of the code unit at a place of a String, which is an integer. Where none is, it counts as 0 -/
   | unit
+  /-- the place of the first code unit of a String that is in a set of characters, or how many it has when none is. It's an integer -/
+  | first (set : Chars)
   /-- 𝔽(_x_) of an integer (§6.1.6.1) -/
   | toNumber
   /-- ℝ(_x_) of a Number (§5.2.6) -/
@@ -71,8 +73,8 @@ inductive Op where
   | isNaN
   /-- whether a Number is an integral one (§6.1.6.1) -/
   | isWhole
-  /-- whether a Number is less than another one (§6.1.6.1.12), and not when one of them is *NaN*; whether an integer is less than another one; or whether a String comes before another
-  one (§7.2.12) -/
+  /-- whether a Number is less than another one (§6.1.6.1.12), and not when one of them is *NaN*; whether an integer is less than another one; or whether a String comes
+  before another one (§7.2.12) -/
   | less
   /-- whether two Numbers or two Strings are the same, for one of the operations of §7.2 that say it -/
   | same (how : Sameness)
@@ -80,9 +82,9 @@ inductive Op where
   | truth
   /-- what a loop leaves at a place, when it begins with the first `vars` of the arguments. The others are the same in every round -/
   | rounds (round : Round) (vars i : Nat)
-/-- What a round of a loop works with: one of the values that it has, a text or a number that is always the same, or what an operation gives for some of these. The values are those that the
-round begins with, and then those that are the same in every round, by their places. So two loops that do the same are equal, whatever their variables are called, in which order they
-compute, and what else they compute on the way. -/
+/-- What a round of a loop works with: one of the values that it has, a text or a number that is always the same, or what an operation gives for some of these. The values
+are those that the round begins with, and then those that are the same in every round, by their places. So two loops that do the same are equal, whatever their variables
+are called, in which order they compute, and what else they compute on the way. -/
 inductive Atom where
   | at (i : Nat)
   | text (units : List Nat)
@@ -114,7 +116,8 @@ instance : Inhabited Round := ⟨.leave .nil⟩
 
 variable {M : Model}
 
-/-- The code units of the text of a Number that isn't negative, by step 5 to 12 of Number::toString: from where the point is, how many digits there are, and the integer that they make. -/
+/-- The code units of the text of a Number that isn't negative, by step 5 to 12 of Number::toString: from where the point is, how many digits there are, and the integer
+that they make. -/
 def digitsText : Int × Nat × Nat → List Nat
   | (n, k, s) =>
     let ds := Prim.digitUnits 10 s
@@ -157,10 +160,26 @@ def unitsLess : List Nat → List Nat → Bool
     | false, true => false
     | false, false => unitsLess us vs
 
+/-- How many code units there are before the first one that is in a set. -/
+def firstOf (A : Chars) : List Nat → Nat
+  | [] => 0
+  | u :: us => match A.contains u with
+    | true => 0
+    | false => firstOf A us + 1
+
+theorem firstOf_le (A : Chars) : ∀ us : List Nat, firstOf A us ≤ us.length
+  | [] => Nat.le_refl 0
+  | u :: us => by
+    unfold firstOf
+    split
+    · exact Nat.zero_le _
+    · exact Nat.succ_le_succ (firstOf_le A us)
+
 /-- A rational number without its fraction (§5.2.6, truncate). -/
 def truncated (q : Rat) : Int := if q < 0 then -(-q).floor else q.floor
 
-/-- Number::remainder (§6.1.6.1.6) of `n` and `d`. Of finite Numbers that are no zeros it is ℝ(_n_) − ℝ(_d_) × truncate(ℝ(_n_) / ℝ(_d_)), with the sign of _n_ also when it is 0. -/
+/-- Number::remainder (§6.1.6.1.6) of `n` and `d`. Of finite Numbers that are no zeros it is ℝ(_n_) − ℝ(_d_) × truncate(ℝ(_n_) / ℝ(_d_)), with the sign of _n_ also when
+it is 0. -/
 def remainderOf (n d : M.Number) : M.Number :=
   match M.numView n, M.numView d with
   | .nan, _ | _, .nan | .posInf, _ | .negInf, _ => M.numNaN
@@ -299,6 +318,7 @@ noncomputable def Op.value : Op → List (Value M) → Option (Value M)
   | .length, [.str s] => some (.math (.int (M.strLength s)))
   | .part, [.str s, .math (.int m), .math (.int n)] => some (.str (M.strSub s m.toNat n.toNat))
   | .unit, [.str s, .math (.int n)] => some (.math (.int (((M.strUnits s)[n.toNat]?.getD 0 : Nat) : Int)))
+  | .first A, [.str s] => some (.math (.int (firstOf A (M.strUnits s))))
   | .toNumber, [.math (.int n)] => some (.num (M.numOf (.int n)))
   | .toMath, [.num x] => (M.numMath x).map .math
   | .trim side, [.str s] => some (.str (trimmed side s))

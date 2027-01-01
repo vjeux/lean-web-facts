@@ -10,8 +10,8 @@ import Facts.Within
 
 Some unknowns are free: nothing is known of them but their shape, such as the count of a page after any number of clicks. The others are terms: an operation of unknowns
 that came before, such as that count plus 1, or the text of it. Two runs that compute the same term have the same value there, whatever the free ones are. `Term.fits`
-checks a table of terms, and then the values of the free ones give the values of all (spec 025 FR4). Who made the table doesn't matter. An unknown that is a value of the language
-has a Symbol in its place, and one that is a mathematical value has a mark. Which are free, and which are terms, says `Facts.Given`.
+checks a table of terms, and then the values of the free ones give the values of all (spec 025 FR4). Who made the table doesn't matter. An unknown that is a value of the
+language has a Symbol in its place, and one that is a mathematical value has a mark. Which are free, and which are terms, says `Facts.Given`.
 -/
 
 namespace Facts
@@ -51,6 +51,7 @@ def Op.shape : Op → List Shape → Option Shape
   | .length, [.string most] => some (.integer (some 0) (some most))
   | .part, [.string most, .integer l _, .integer _ m] => some (.string (mostBetween most l m))
   | .unit, [.string _, .integer _ _] => some (.integer (some 0) (some 65535))
+  | .first _, [.string most] => some (.integer (some 0) (some most))
   | .toNumber, [.integer l m] => some (.numberOf l m)
   | .toMath, [.whole l m] => some (.integer l m)
   | .trim _, [.string most] => some (.string most)
@@ -159,6 +160,17 @@ theorem Op.shape_sound {op : Op} {ss : List Shape} {vs : List (Value M)} {s : Sh
               | _ => cases hs
             | _ => cases hs
           | cons h₄ h => cases h₁ <;> cases h₂ <;> cases h₃ <;> cases hs
+  | first A =>
+    cases h with
+    | nil => cases hs
+    | cons h₁ h => cases h with
+      | nil => cases h₁ with
+        | string s hl =>
+          cases hs
+          have le : firstOf A (M.strUnits s) ≤ _ := Nat.le_trans (firstOf_le A (M.strUnits s)) (by rw [← M.laws.strLength_eq]; exact hl)
+          exact ⟨_, rfl, .integer _ (liesIn_iff.2 ⟨fun _ e => by cases e; exact Int.natCast_nonneg _, fun _ e => by cases e; exact Int.ofNat_le.2 le⟩)⟩
+        | _ => cases hs
+      | cons h₂ h => cases h₁ <;> cases hs
   | unit =>
     cases h with
     | nil => cases hs

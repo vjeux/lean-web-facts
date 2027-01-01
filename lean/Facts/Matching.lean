@@ -376,25 +376,11 @@ end
 
 /-! ## The loop -/
 
-/-- How many code units there are before the first one that is in the set. -/
-def firstOf (A : Chars) : List Nat → Nat
-  | [] => 0
-  | u :: us => match A.contains u with
-    | true => 0
-    | false => firstOf A us + 1
-
-theorem firstOf_le (A : Chars) : ∀ us : List Nat, firstOf A us ≤ us.length
-  | [] => Nat.le_refl 0
-  | u :: us => by
-    unfold firstOf
-    split
-    · exact Nat.zero_le _
-    · exact Nat.succ_le_succ (firstOf_le A us)
-
 theorem firstOf_drop {A : Chars} {us : List Nat} {i u : Nat} (h : us[i]? = some u) :
     firstOf A (us.drop i) = match A.contains u with | true => 0 | false => firstOf A (us.drop (i + 1)) + 1 := by
   obtain ⟨hi, rfl⟩ := List.getElem?_eq_some_iff.1 h
   rw [List.drop_eq_getElem_cons hi, firstOf]
+  cases A.contains us[i] <;> rfl
 
 /-- The place of a character is that of its code unit, when all characters are code units. -/
 theorem characterAt_self : ∀ (us : List Nat) (i k : Nat), (∀ u ∈ us, u < 65536) → i ≤ us.length → characterAt i k us = k + i
@@ -445,12 +431,12 @@ structure AtRound (L₀ L : Locals M) (i : Nat) : Prop where
   going : local? L 10 = .bool false
 
 /-- The locals behind the loop, when it has found something at the place `i`: a MatchState. -/
-def behind (L : Locals M) (i : Nat) (y : Ref) : Locals M :=
-  setLocal (setLocal (setLocal (setLocal (setLocal L 3 (Prim.nat i)) 10 (.bool true)) 12 (.record y)) 13 (Prim.nat i)) 33 (.bool false)
+def behind {S : Sorts} (L : Array (Val S)) (i : Val S) (y : Ref) : Array (Val S) :=
+  setLocal (setLocal (setLocal (setLocal (setLocal L 3 i) 10 (.bool true)) 12 (.record y)) 13 i) 33 (.bool false)
 
 /-- Locals are those, when each one that the loop writes is. -/
 theorem Since.behind {L₀ L : Locals M} {i : Nat} {y : Ref} (h : Since L₀ L) (size : L₀.size = 36) (h3 : local? L 3 = Prim.nat i) (h10 : local? L 10 = .bool true) (h12 : local? L 12 = .record y)
-    (h13 : local? L 13 = Prim.nat i) (h33 : local? L 33 = .bool false) : L = Matching.behind L₀ i y := by
+    (h13 : local? L 13 = Prim.nat i) (h33 : local? L 33 = .bool false) : L = Matching.behind L₀ (Prim.nat i) y := by
   refine Ecma.Lower.locals_ext (by unfold Matching.behind; simp only [size_setLocal]; exact h.size) fun x => ?_
   unfold Matching.behind
   by_cases e33 : x = 33
@@ -569,7 +555,7 @@ include has
 theorem one_round {L₀ L : Locals M} {s : M.Str} {rer : Ref} {A : CharSet} {input : Ref} {i : Nat} (looks : Looks L₀ s rer A input) (h : AtRound L₀ L i) (rec : IsPlainRecord σ rer)
     (hi : M.contents σ input = ShortcutCorrect.listOf ((M.strUnits s).map Prim.nat)) (le : i ≤ (M.strUnits s).length) (short : (M.strUnits s).length ≤ 9007199254740991) (hb : 64 ≤ M.limits.bigIntBits) :
     match (M.strUnits s)[i]?.any A.chars.contains with
-    | true => Gets P H cx ag σ n%"RegExpBuiltinExec" 53 L 95 fun L' σ' => Adds σ σ' ∧ ∃ y caps, L' = behind L₀ i y ∧ M.contents σ' y = stateOf input (i + 1) caps ∧
+    | true => Gets P H cx ag σ n%"RegExpBuiltinExec" 53 L 95 fun L' σ' => Adds σ σ' ∧ ∃ y caps, L' = behind L₀ (Prim.nat i) y ∧ M.contents σ' y = stateOf input (i + 1) caps ∧
         M.contents σ' caps = ShortcutCorrect.listOf [] ∧ New σ y ∧ New σ caps ∧ y ≠ caps
     | false => Gets P H cx ag σ n%"RegExpBuiltinExec" 53 L 53 fun L' σ' => Adds σ σ' ∧ AtRound L₀ L' (i + 1) := by
   have at_ := has.fetch (a := n%"RegExpBuiltinExec") (by decide)
@@ -627,7 +613,7 @@ theorem one_round {L₀ L : Locals M} {s : M.Str} {rer : Ref} {A : CharSet} {inp
       exact next
   -- something there: a MatchState
   have out (L₁ : Locals M) (σ₁ : M.Store) (h₁ : Called L₁ σ₁) {y caps : Ref} (h12 : local? L₁ 12 = .record y) (contents : M.contents σ₁ y = stateOf input (i + 1) caps) :
-      Gets P H cx ag σ₁ n%"RegExpBuiltinExec" 80 L₁ 95 fun L' σ' => σ' = σ₁ ∧ L' = behind L₀ i y := by
+      Gets P H cx ag σ₁ n%"RegExpBuiltinExec" 80 L₁ 95 fun L' σ' => σ' = σ₁ ∧ L' = behind L₀ (Prim.nat i) y := by
     obtain ⟨adds, since, h3, h10, h13, h33, -⟩ := h₁
     have lk₁ := since.looks looks
     have kind : M.kind σ₁ y = some n%"MatchState" := congrArg Contents.kind contents
@@ -665,7 +651,7 @@ theorem the_loop {L₀ : Locals M} {s : M.Str} {rer : Ref} {A : CharSet} {input 
     (hi : M.contents σ input = ShortcutCorrect.listOf ((M.strUnits s).map Prim.nat)) (short : (M.strUnits s).length ≤ 9007199254740991) (hb : 64 ≤ M.limits.bigIntBits) :
     ∀ (left i : Nat) {L : Locals M} {σ₁ : M.Store}, (M.strUnits s).length ≤ i + left → i ≤ (M.strUnits s).length → Adds σ σ₁ → AtRound L₀ L i →
       let j := i + firstOf A.chars ((M.strUnits s).drop i)
-      (j < (M.strUnits s).length ∧ Gets P H cx ag σ₁ n%"RegExpBuiltinExec" 53 L 95 fun L' σ' => Adds σ σ' ∧ ∃ y caps, L' = behind L₀ j y ∧ M.contents σ' y = stateOf input (j + 1) caps ∧
+      (j < (M.strUnits s).length ∧ Gets P H cx ag σ₁ n%"RegExpBuiltinExec" 53 L 95 fun L' σ' => Adds σ σ' ∧ ∃ y caps, L' = behind L₀ (Prim.nat j) y ∧ M.contents σ' y = stateOf input (j + 1) caps ∧
           M.contents σ' caps = ShortcutCorrect.listOf [] ∧ New σ y ∧ New σ caps ∧ y ≠ caps) ∨
         (j = (M.strUnits s).length ∧ ∀ K, Ends P H cx ag K σ₁ n%"RegExpBuiltinExec" 53 L fun v σ' => Adds σ σ' ∧ v = .normal .null) := by
   have at_ := has.fetch (a := n%"RegExpBuiltinExec") (by decide)
@@ -732,7 +718,7 @@ MatchState behind it, and else the result is *null*. All that is left behind is 
 theorem looks_for {L : Locals M} {s : M.Str} {rer : Ref} {A : CharSet} (h : Begins L s rer A) (rec : IsPlainRecord σ rer) (short : (M.strUnits s).length ≤ 9007199254740991)
     (hb : 64 ≤ M.limits.bigIntBits) :
     let j := firstOf A.chars (M.strUnits s)
-    (j < (M.strUnits s).length ∧ Gets P H cx ag σ n%"RegExpBuiltinExec" 30 L 95 fun L' σ' => Adds σ σ' ∧ ∃ input y caps, L' = behind (setLocal L 11 (.list input)) j y ∧
+    (j < (M.strUnits s).length ∧ Gets P H cx ag σ n%"RegExpBuiltinExec" 30 L 95 fun L' σ' => Adds σ σ' ∧ ∃ input y caps, L' = behind (setLocal L 11 (.list input)) (Prim.nat j) y ∧
         M.contents σ' y = stateOf input (j + 1) caps ∧ M.contents σ' caps = ShortcutCorrect.listOf [] ∧ New σ y ∧ New σ caps ∧ y ≠ caps) ∨
       (j = (M.strUnits s).length ∧ ∀ K, Ends P H cx ag K σ n%"RegExpBuiltinExec" 30 L fun v σ' => Adds σ σ' ∧ v = .normal .null) := by
   have at_ := has.fetch (a := n%"RegExpBuiltinExec") (by decide)
