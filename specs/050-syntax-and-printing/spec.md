@@ -32,7 +32,7 @@ Nothing here has a theorem, and nobody has to trust it: what was printed can be 
 | FR2 | `def Facts.Syntax.viewOf`; `lean/Example/Syntax.lean`, which the build runs; in lean-js-minifier `lake exe minify-check view` (each file reads into a view, what is printed from it has the same tree but for what says nothing, and the same view): its tests, the JavaScript of lean-web, and ten libraries with 6 MB, React DOM, Three.js and Vue among them; TODO the files of test262 | conformance |
 | FR3 | `def Facts.Syntax.Print.needsSpace`; in lean-js-minifier `lake exe minify-check trees` (random views come back as they were: every operator in every place of the others, in heads of `for`, behind arrows and at the start of statements), and `minify-check text` for the tokens as they are | conformance |
 | FR4 | `def Facts.Syntax.print`; `minify-check trees` | conformance |
-| FR5 | `def Facts.Syntax.numberText`, `def Facts.Syntax.stringText`, tested by the two checks above; TODO `theorem Facts.Syntax.shortestNumber_value`, `theorem Facts.Syntax.shortestString_value` | conformance |
+| FR5 | `def Facts.Syntax.numberText`, `def Facts.Syntax.stringText`, `theorem Facts.Syntax.unescaped_quotedBy` and `theorem Facts.Syntax.unescaped_template` (what stands between the quotes of a String literal, and of a template without expressions, is the String that was printed), `lean/Example/Literals.lean` (those texts are read back, and the quotes themselves are not the String); tested by the two checks above; TODO `theorem Facts.Syntax.shortestNumber_value`, `theorem Facts.Syntax.shortestString_value` | proof, conformance |
 
 ## Decision log
 

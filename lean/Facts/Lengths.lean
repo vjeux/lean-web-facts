@@ -63,6 +63,46 @@ theorem spells_self {v : Value M} {s : M.Str} (hv : F.val v = .str s) : Spells [
 theorem lengthOf_sound (hF : F.Knows K) {v n : Value M} {s : M.Str} (h : K.lengthOf v = .ok n) (hv : F.val v = .str s) : F.val n = .math (.int (M.strUnits s).length) :=
   lengthOfAll_sound hF h (partsOf_spells hF (spells_self hv))
 
+/-! ## Whether it isn't too long -/
+
+/-- Whether some Strings have no more code units together than a String of the implementation can have, when that is known. They are counted in the form in which their concatenation is a
+term (`Knowledge.join`), so that the answer says how long the value of that term is. -/
+def Knowledge.isShort (K : Knowledge M.toSorts) (vs : List (Value M)) : Told M.toSorts Bool :=
+  match K.lengthOfAll (gathered (vs.flatMap K.partsOf)) with
+  | .ok n => K.isLessThan n (M.limits.stringLength + 1)
+  | .error q => .error q
+
+theorem isShort_sound (hF : F.Knows K) {vs : List (Value M)} {us : List Nat} (hs : Spells (vs.map F.val) us) {b : Bool} (h : K.isShort vs = .ok b) :
+    decide (us.length ≤ M.limits.stringLength) = b := by
+  unfold Knowledge.isShort at h
+  split at h
+  · next n hn =>
+    have len := lengthOfAll_sound hF hn (gathered_spells (flat_spells hF hs))
+    rw [← isLessThan_sound hF (n := us.length) (by rw [len]; rfl) h]
+    exact decide_eq_decide.2 (by omega)
+  · cases h
+
+/-- How many code units some Strings have together at most, when each of them has so many that they are `most` together: what was answered about all of them can say less. -/
+def Knowledge.mostOf (K : Knowledge M.toSorts) (vs : List (Value M)) (most : Nat) : Nat :=
+  match K.lengthOfAll vs with
+  | .ok n => match K.span n with
+    | some (_, some m) => min most m.toNat
+    | _ => most
+  | .error _ => most
+
+theorem mostOf_sound (hF : F.Knows K) {vs : List (Value M)} {us : List Nat} (hs : Spells (vs.map F.val) us) {most : Nat} (h : us.length ≤ most) : us.length ≤ K.mostOf vs most := by
+  unfold Knowledge.mostOf
+  split
+  · next n hn =>
+    split
+    · next l m hp =>
+      have := span_sound hF (n := us.length) (by rw [lengthOfAll_sound hF hn hs]; rfl) hp
+      rw [liesIn_iff] at this
+      have := this.2 m rfl
+      omega
+    · exact h
+  · exact h
+
 /-! ## What is cut out -/
 
 /-- Whether an integer is not greater than another one, when that is known. -/

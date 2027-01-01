@@ -49,10 +49,10 @@ variable {S : Sorts}
 /-- The value that stands for the unknown `r`, when that need not be a value of the language. -/
 def mark (r : Nat) : Val S := .real (markOf r)
 
-/-- Whether a value can stand for itself: in a field, a List or a local, as something that is there. A Completion Record can't, nor what a loop has still to visit, nor an optional symbol
-that isn't present. -/
+/-- Whether a value can stand for itself: in a field, a List or a local, as something that is there. A Completion Record can't, nor an optional symbol that
+isn't present. A list of values can, so one unknown can be all elements of an Array (spec 028 DEC-1). -/
 def isThing : Val S → Bool
-  | .absent | .completion _ _ _ | .rest _ | .interval _ _ _ | .prop _ _ => false
+  | .absent | .completion _ _ _ | .interval _ _ _ | .prop _ _ => false
   | .node _ n => n.present
   | _ => true
 

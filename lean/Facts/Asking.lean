@@ -530,8 +530,8 @@ theorem stands_without {P Q : Machine.Program} {a : AlgId} (rest : ∃ defs inde
 
 /-! ## What two lists of activations say -/
 
-/-- The activations `gs` of the program `Q` answer a question as `fs` of the program `P` do. Where `fs` has no Parse Node that is being evaluated, `gs` can have one. Of garbage nobody can say
-it. -/
+/-- The activations `gs` of the program `Q` answer a question as `fs` of the program `P` do. Where `fs` has no Parse Node that is being evaluated, `gs` can have one. What is garbage
+depends on all activations, so only the same ones say the same of it. -/
 def Sees (P : Machine.Program) (fs : List (Frame M.toSorts)) (Q : Machine.Program) (gs : List (Frame M.toSorts)) : Asked → Prop
   | .node => ∀ v, Prim.nodeOfFrames P fs = some v → Prim.nodeOfFrames Q gs = some v
   | .operator => ∀ cx ag, Prim.isOperator ⟨Q, gs, cx, ag⟩ = Prim.isOperator ⟨P, fs, cx, ag⟩
@@ -543,11 +543,11 @@ def Sees (P : Machine.Program) (fs : List (Frame M.toSorts)) (Q : Machine.Progra
   | .copied => isSortingFor (Nat.beq n%"%Array.prototype.toSorted%") gs = isSortingFor (Nat.beq n%"%Array.prototype.toSorted%") fs
   | .caught => ∀ env : Ref, (gs.any fun f => match aliasOf Q n%"catchEnv" f with | .record r => Nat.beq r env | _ => false) =
       fs.any fun f => match aliasOf P n%"catchEnv" f with | .record r => Nat.beq r env | _ => false
-  | .garbage => False
+  | .garbage => gs = fs
 
 /-- The same activations say the same in both programs. -/
-theorem Stands.sees {Q : Machine.Program} (stands : Stands P Q) (fs : List (Frame M.toSorts)) : ∀ {q : Asked}, q ≠ .garbage → Sees P fs Q fs q
-  | .node, _ => fun v => by
+theorem Stands.sees {Q : Machine.Program} (stands : Stands P Q) (fs : List (Frame M.toSorts)) : ∀ q : Asked, Sees P fs Q fs q
+  | .node => fun v => by
     induction fs with
     | nil => exact id
     | cons f fs ih => cases f with
@@ -566,7 +566,7 @@ theorem Stands.sees {Q : Machine.Program} (stands : Stands P Q) (fs : List (Fram
           | some df => cases df with
             | host => exact ih
             | proc q => simp only [(stands.more hp hq).node]; exact ih
-  | .operator, _ => fun cx ag => by
+  | .operator => fun cx ag => by
     rcases fs with _ | ⟨f, fs⟩
     · rfl
     · cases f with
@@ -579,11 +579,11 @@ theorem Stands.sees {Q : Machine.Program} (stands : Stands P Q) (fs : List (Fram
         | true =>
           obtain rfl := Nat.eq_of_beq_eq_true h
           simp only [stands.alias (x := n%"opText") (a := n%"ApplyStringOrNumericBinaryOperator") (.inr (.inr (by decide))) pc L d]
-  | .strictEval, _ => by
+  | .strictEval => by
     cases fs with
     | nil => rfl
     | cons f _ => exact stands.says _ _ f
-  | .directEval, _ => by
+  | .directEval => by
     show isDirectEval Q fs = isDirectEval P fs
     rcases fs with _ | ⟨f, _ | ⟨g, fs⟩⟩
     · rfl
@@ -591,8 +591,8 @@ theorem Stands.sees {Q : Machine.Program} (stands : Stands P Q) (fs : List (Fram
     · cases f with
       | resumed => rfl
       | alg a pc L d => unfold isDirectEval; simp only [stands.says]
-  | .json, _ | .sorted, _ | .copied, _ => rfl
-  | .joined, _ => fun o => by
+  | .json | .sorted | .copied | .garbage => rfl
+  | .joined => fun o => by
     show fs.any _ = fs.any _
     congr 1
     funext f
@@ -605,13 +605,12 @@ theorem Stands.sees {Q : Machine.Program} (stands : Stands P Q) (fs : List (Fram
       | false => cases h' : Nat.beq a n%"%Array.prototype.toLocaleString%" with
         | true => obtain rfl := Nat.eq_of_beq_eq_true h'; simp only [stands.alias (x := n%"array") (a := n%"%Array.prototype.toLocaleString%") (.inr (.inr (by decide))) pc L d]
         | false => rfl
-  | .caught, _ => fun env => by
+  | .caught => fun env => by
     congr 1
     funext f
     cases f with
     | resumed => rfl
     | alg a pc L d => rw [stands.alias (.inr (.inl (Nat.beq_refl _))) pc L d]
-  | .garbage, h => absurd rfl h
 
 theorem sees_over (fs : List (Frame M.toSorts)) : ∀ {q : Asked}, quietAbout P below q = true → Sees P fs P (fs ++ below) q
   | .node, _ => fun _ h => node_over h
@@ -755,16 +754,15 @@ theorem ButInto.sees {fs gs : List (Frame M.toSorts)} (h : ButInto fs gs) : ∀ 
 theorem Sees.trans {Q R : Machine.Program} {fs gs hs : List (Frame M.toSorts)} : ∀ {q : Asked}, Sees P fs Q gs q → Sees Q gs R hs q → Sees P fs R hs q
   | .node, h, h' => fun v hv => h' v (h v hv)
   | .operator, h, h' => fun cx ag => (h' cx ag).trans (h cx ag)
-  | .strictEval, h, h' | .directEval, h, h' | .json, h, h' | .sorted, h, h' | .copied, h, h' => Eq.trans h' h
+  | .strictEval, h, h' | .directEval, h, h' | .json, h, h' | .sorted, h, h' | .copied, h, h' | .garbage, h, h' => Eq.trans h' h
   | .joined, h, h' | .caught, h, h' => fun o => (h' o).trans (h o)
-  | .garbage, h, _ => h
 
 /-- Activations below that make no difference to a question make none when the last one above them returns somewhere else, either. -/
 theorem sees_onto {Q : Machine.Program} (stands : Stands P Q) (d : Nat) (fs : List (Frame M.toSorts)) {q : Asked} (h : quietAbout Q below q = true) : Sees P fs Q (onto d below fs) q := by
   obtain ⟨gs, hi, e⟩ := onto_eq d below fs
   rw [e]
   have ne : q ≠ .garbage := fun e => by subst e; cases h
-  exact (stands.sees fs ne).trans ((hi.sees ne).trans (sees_over gs h))
+  exact (stands.sees fs q).trans ((hi.sees ne).trans (sees_over gs h))
 
 end
 

@@ -18,6 +18,7 @@ vjeux, Jan 1 2027, asked for "facts and proofs for all these", growing lists amo
 - **FR4 — Sorting.** ECMA-262 says what `sort` comes to and leaves open which pairs it compares. What is proved MUST hold for every way to sort that asks one question after the other, each about two elements. So the comparison has to end with a Number, change nothing, and be consistent for every two elements. Where one of this isn't so, the run stops. What the standard asks of an engine MUST be a hypothesis about the program of the engine, in the words of lean-web's `Ecma.Terms.IsSortOf`, and not V8's steps. The comparison MUST be run once for each two elements in both orders, and for each element with itself, and the caller MUST be able to say how many elements are too many.
 - **FR5 — Objects that stand for many.** A cell of a state MAY stand for any number of cells of the real store. A step that only reads one of them goes on, and a write to one of many keeps what the others have.
 - **FR6 — The same on both sides.** Two lists of unknown length are the same when both have the same unknown as their length and the same terms for the element at any index. A page that keeps a list as an Array, and one that keeps it in the document, MUST be comparable.
+- **FR7 — A text of unknown length.** An unknown String MUST be able to have as many code units as the engine allows, and no more: that is its bound. Where Strings are put together and it isn't known that they fit, a run MUST ask whether they do. With a yes, the new String MUST have the same bound, so that it can grow again. With a no, the run MUST come to the engine's limit, and go on with the engine's error where it has one (DEC-3).
 
 ## Verification plan
 
@@ -25,4 +26,39 @@ vjeux, Jan 1 2027, asked for "facts and proofs for all these", growing lists amo
 |---|---|---|
 | FR1, FR2, FR5, FR6 | TODO a page that adds a row with each click, written in two ways, and one that forgets a row at the hundredth click | proof, conformance |
 | FR3 | `theorem Facts.Exact.later_call`, `lean/Example/Calls.lean` (an operation that is run once for all later calls, and one that is refused since it changes what was there); TODO the induction over the elements | proof |
-| FR4 | `theorem Facts.Exact.sortsTo_right`, `theorem Facts.Exact.sortsTo_plain` (a run without unknowns), with `def Facts.Exact.SortsAsAsked` (what the standard asks of an engine) and `theorem Facts.Order.sort_unique` (only one List is a sort); `lean/Example/Sorting.lean`: the texts of some values are sorted, a consistent comparator of the standard is one here (`ranks_of_consistent`), and there is no answer for a comparison that throws, one that says *0* for half of the pairs, one that goes round, and too many elements; TODO the step in a run, TODO a page that sorts | proof, conformance |
+| FR7 | `theorem Facts.isShort_sound` (whether they fit), `theorem Facts.mostOf_sound` with `theorem Facts.shapeOfTerm_sound` (the bound that an answer gives), `theorem Facts.joinShort_sound` and `theorem Facts.isTooLong_sound` (what the machine gives in either case); `lean/Example/Long.lean` (a text as long as it can be, and one code unit more); TODO a page whose text grows with each click, in `tests/click`, when it's the same in all three engines (DEC-3) | proof, conformance |
+| FR4 | `theorem Facts.Exact.sortsTo_right`, `theorem Facts.Exact.sortsTo_plain` (a run without unknowns), with `def Facts.Exact.SortsAsAsked` (what the standard asks of an engine) and `theorem Facts.Order.sort_unique` (only one List is a sort); `lean/Example/Sorting.lean`: the texts of some values are sorted, a consistent comparator of the standard is one here (`ranks_of_consistent`), and there is no answer for a comparison that throws, one that says *0* for half of the pairs, one that goes round, and too many elements; `theorem Facts.Exact.sort_skips` with `lean/Example/SortStep.lean` (a run with unknowns goes on behind a sort, in every engine that sorts as the standard asks); TODO unknown elements in an example, TODO a page that sorts | proof, conformance |
+
+## Decision log
+
+### DEC-1 — The elements are one unknown, and the small store says which
+
+The elements of a list of unknown length are one unknown: a list of values. In the small store the cell of such an Array has its *"length"* and its other properties as always. Of its indices it says nothing (`Filling.unsaid`, which exists), and in a field of its own it says which unknown the elements are. So `push` leads to the same cell with another unknown, *these elements and one more*, which is a term as the sum of two Numbers is one. Two pages that do the same have the same terms, and that is FR6.
+
+Every step that asks for an index of such an Array is refused already, since nothing is said of it. What can be said comes through `Facts.Exact.Skips`, a theorem for each: `push`, `length`, the element at an index, `join`, and a loop with a function that is run once. No primitive has to change for it.
+
+What the elements are is no part of `Filling` or of the relation of two stores. Such a cell is one that stays as it is (`Filling.stays`), and `theorem Facts.Exact.fills_kept` says that a run keeps whatever is known of the cells that stay, and of the real ones.
+
+It begins with elements that are primitive values. Elements that are objects need FR5.
+
+Proposed by the agent that builds it, Jan 1 2027.
+
+### DEC-2 — The loop comes with the list
+
+A list of known length is run element by element, as before. So the induction over the elements (FR3) is made for these lists and not before them.
+
+### DEC-3 — A text that grows without an end comes to the engine's limit
+
+A String can't be longer than an engine allows. So a page that makes a text longer with each click comes to that limit, and a theorem about *however often* has to say what it does there. Where two texts are put together and it isn't known that they fit, the run MUST ask whether they do. Then it goes on once with a text that is not longer than the limit, and once with what the engine does when a text is too long.
+
+What the engines do in lean-web's model, run with their own limits on a page that doubles a text with each click:
+
+| Engine | Longest String, in code units | The last click that fits | The click after it |
+|---|---|---|---|
+| V8 | 536,870,888 | 28 | a *RangeError*, and the page goes on |
+| SpiderMonkey | 1,073,741,822 | 29 | the run stops: the model has no error there |
+| JavaScriptCore | 2,147,483,647 | 30 | a *RangeError*, and the page goes on |
+
+SpiderMonkey throws an *InternalError* there, which the standard doesn't have, and lean-web's model of it has none yet. A run that stops so says nothing about the script (spec 010 FR4), so no page with such a text can be *the same* in all three engines until the model has that error. Until then the check says *no certificate* for SpiderMonkey. Two runs that stop at the same limit don't count as the same: the statement would be weaker, and it's what everybody reads.
+
+Decided by the coordinator, Jan 1 2027: the model gets the error, the statement isn't weakened.

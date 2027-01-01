@@ -37,39 +37,63 @@ def braced : List Nat → (digits : List Nat) → Option (Nat × List Nat)
   | 0x7D :: rest, ds => (digitsIn 16 ds.reverse).map (·, rest)
   | c :: rest, ds => braced rest (c :: ds)
 
-/-- The value of a text with escapes (§12.9.4.2). In a template the octal ones are errors (§12.9.6). -/
-partial def unescaped (inTemplate : Bool) (us : List Nat) : Option Units :=
-  go us #[]
+/-- What is left after `\u{…}` is shorter than the text that had the braces. -/
+theorem braced_shorter : ∀ (us ds : List Nat) {c : Nat} {rest : List Nat}, braced us ds = some (c, rest) → rest.length < us.length
+  | [], _, _, _, h => by cases h
+  | d :: us, ds, c, rest, h => by
+    by_cases hd : d = 0x7D
+    · rw [hd] at h
+      cases hdig : digitsIn 16 ds.reverse with
+      | none =>
+        simp [braced, hdig] at h
+      | some n =>
+        simp [braced, hdig] at h
+        obtain ⟨_, rfl⟩ := h
+        exact Nat.lt_succ_self _
+    · have h' : braced us (d :: ds) = some (c, rest) := by simpa [braced, hd] using h
+      exact Nat.lt_succ_of_lt (braced_shorter us (d :: ds) h')
+
+/-- The value of a text with escapes (§12.9.4.2). In a template the octal ones are errors (§12.9.6). `fuel` is at least the length of what is left. -/
+def unescaped (inTemplate : Bool) (us : List Nat) : Option Units :=
+  go inTemplate us.length us #[]
 where
-  go (us : List Nat) (out : Array Nat) : Option Units :=
-    match us with
-    | [] => some out.toList
-    | 0x5C :: 0x0D :: 0x0A :: rest => go rest out
-    | 0x5C :: 0x75 :: 0x7B :: rest => do
-      let (c, rest) ← braced rest []
-      if c > 0x10FFFF then none else go rest (out ++ (unitsOfPoint c).toArray)
-    | 0x5C :: 0x75 :: a :: b :: c :: d :: rest => do go rest (out.push (← digitsIn 16 [a, b, c, d]))
-    | 0x5C :: 0x75 :: _ => none
-    | 0x5C :: 0x78 :: a :: b :: rest => do go rest (out.push (← digitsIn 16 [a, b]))
-    | 0x5C :: 0x78 :: _ => none
-    | 0x5C :: c :: rest =>
-      if isLineEnd c then go rest out
-      else if isOctal c then
-        let next := rest.head?.getD 0
-        if c == 0x30 && !(0x30 ≤ next && next ≤ 0x39) then go rest (out.push 0)
-        else if inTemplate then none
-        else match rest with
-          | a :: b :: rest' =>
-            if isOctal a then
-              if c ≤ 0x33 && isOctal b then go rest' (out.push ((c - 0x30) * 64 + (a - 0x30) * 8 + (b - 0x30)))
-              else go (b :: rest') (out.push ((c - 0x30) * 8 + (a - 0x30)))
-            else go rest (out.push (c - 0x30))
-          | [a] => if isOctal a then go [] (out.push ((c - 0x30) * 8 + (a - 0x30))) else go rest (out.push (c - 0x30))
-          | [] => go [] (out.push (c - 0x30))
-      else if inTemplate && (c == 0x38 || c == 0x39) then none
-      else go rest (out.push (match c with | 0x62 => 8 | 0x74 => 9 | 0x6E => 10 | 0x76 => 11 | 0x66 => 12 | 0x72 => 13 | c => c))
-    | [0x5C] => none
-    | c :: rest => go rest (out.push c)
+  go (inTemplate : Bool) : Nat → List Nat → Array Nat → Option Units
+    | _, [], out => some out.toList
+    | 0, _ :: _, _ => none
+    | fuel + 1, c :: rest, out =>
+      if c != 0x5C then go inTemplate fuel rest (out.push c)
+      else match rest with
+      | [] => none
+      | 0x0D :: 0x0A :: rest => go inTemplate fuel rest out
+      | 0x75 :: rest₀ =>
+        match rest₀ with
+        | [] => none
+        | a :: rest₁ =>
+          if a == 0x7B then
+            match braced rest₁ [] with
+            | none => none
+            | some (n, rest) => if n > 0x10FFFF then none else go inTemplate fuel rest (out ++ (unitsOfPoint n).toArray)
+          else match rest₁ with
+            | b :: c :: d :: rest => (digitsIn 16 [a, b, c, d]).bind fun n => go inTemplate fuel rest (out.push n)
+            | _ => none
+      | 0x78 :: a :: b :: rest => (digitsIn 16 [a, b]).bind fun n => go inTemplate fuel rest (out.push n)
+      | 0x78 :: _ => none
+      | c :: rest =>
+        if isLineEnd c then go inTemplate fuel rest out
+        else if isOctal c then
+          let next := rest.head?.getD 0
+          if c == 0x30 && !(0x30 ≤ next && next ≤ 0x39) then go inTemplate fuel rest (out.push 0)
+          else if inTemplate then none
+          else match rest with
+            | a :: b :: rest' =>
+              if isOctal a then
+                if c ≤ 0x33 && isOctal b then go inTemplate fuel rest' (out.push ((c - 0x30) * 64 + (a - 0x30) * 8 + (b - 0x30)))
+                else go inTemplate fuel (b :: rest') (out.push ((c - 0x30) * 8 + (a - 0x30)))
+              else go inTemplate fuel rest (out.push (c - 0x30))
+            | [a] => if isOctal a then go inTemplate fuel [] (out.push ((c - 0x30) * 8 + (a - 0x30))) else go inTemplate fuel rest (out.push (c - 0x30))
+            | [] => go inTemplate fuel [] (out.push (c - 0x30))
+        else if inTemplate && (c == 0x38 || c == 0x39) then none
+        else go inTemplate fuel rest (out.push (match c with | 0x62 => 8 | 0x74 => 9 | 0x6E => 10 | 0x76 => 11 | 0x66 => 12 | 0x72 => 13 | c => c))
 
 /-- The raw text of a part of a template: line ends are all alike in it (§12.9.6.1). -/
 def rawText : List Nat → Units

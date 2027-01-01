@@ -31,6 +31,21 @@ def compared (vs : List (Val sorts)) : List (Val sorts) := vs.filter fun v => !i
 def arranged (vs : List (Val sorts)) (order : List Nat) : List (Val sorts) :=
   order.map (fun i => (compared vs).getD i .undefined) ++ List.replicate (vs.length - (compared vs).length) .undefined
 
+/-- Whether an algorithm takes so many values, one for each parameter. What a closure holds are values for its first parameters, and these can be missing (`.optional`). -/
+def takes (q : Proc) (n : Nat) : Bool := Nat.beq q.params.length n && q.params.all fun m => !decide (m = .rest)
+
+/-- Then a call binds the values as they are. Whoever shows `SortsAsAsked` of an engine needs it. -/
+theorem takes_binds {M : Model} {σ : M.Store} : ∀ {ps : List Notation.ParamMode} {vs : List (Value M)}, ps.length = vs.length → (ps.all fun m => !decide (m = .rest)) = true →
+    bindArgs false ps vs σ = .ok vs σ
+  | [], [], _, _ => rfl
+  | m :: ps, v :: vs, hl, hm => by
+    obtain ⟨h₁, h₂⟩ := Bool.and_eq_true_iff.1 hm
+    have ih := takes_binds (M := M) (σ := σ) (ps := ps) (vs := vs) (Nat.succ.inj hl) h₂
+    cases m <;> first
+      | (simp only [bindArgs, ih]; rfl)
+      | simp at h₁
+  | [], _ :: _, hl, _ | _ :: _, [], hl, _ => by cases hl
+
 /-- A call of the closure `c` with two of the elements `xs` ends with the Number `compare i j` for the places `i` and `j`, whoever calls it, from every store that has all that `σ` has. It
 leaves only more behind. -/
 structure Compares (P : Machine.Program) (H : HostOps (withAnswers p answers)) (cx : List Ref) (ag : Ref) (σ : Store) (c : Val sorts) (xs : List (Val sorts)) (compare : Nat → Nat → NumberView)
@@ -39,7 +54,8 @@ structure Compares (P : Machine.Program) (H : HostOps (withAnswers p answers)) (
   plain : isBehaviour P a = false
   steps : P.def? a = some (.proc q)
   known : q.shortcut = none
-  params : q.params = List.replicate (caps.length + 2) .required
+  /-- It takes what it holds and the two elements as they are. -/
+  params : takes q (caps.length + 2) = true
   ends : ∀ i j, i < xs.length → j < xs.length → ∀ σ' : Store, Grows σ σ' → ∀ (d : Nat) (a' : AlgId) (pc : Nat) (L : Locals (withAnswers p answers)) (dst : Nat) (below : List (Frame sorts)),
     quiet (M := withAnswers p answers) P (.alg a' pc L dst :: below) = true → ∃ (k : Nat) (x : sorts.Number) (τ : Store), (withAnswers p answers).numView x = compare i j ∧ Grows σ' τ ∧
       GoesTo (M := withAnswers p answers) P H cx ag k
@@ -241,7 +257,7 @@ theorem initialLocals_val {M : Model} {F : Filling M.toSorts} (vs : List (Value 
 theorem compares (stands : Stands P Q) [AnswersFilled answers] [AnswersGrow answers] {H : HostOps (withAnswers p answers)} (hss : ∀ s ∈ ss, s.Right Q) (hF : Filling.Knows (M := withAnswers p answers) F K)
     (hK : Knowledge.Closed (M := withAnswers p answers) K) (nb : F.both = false) {σ τ : Store} (hR : Filled F σ τ) {cx : List Ref} {ag : Ref} (hw : withinStore K σ.size σ = true)
     (hcx : cx.all (fun r => Nat.blt r σ.size) = true) (hag : Nat.blt ag σ.size = true) {a : AlgId} {caps : List (Val sorts)} {q : Proc} (plain : isBehaviour P a = false)
-    (steps : P.def? a = some (.proc q)) (known : q.shortcut = none) (params : q.params = List.replicate (caps.length + 2) .required) {xs : List (Val sorts)}
+    (steps : P.def? a = some (.proc q)) (known : q.shortcut = none) (params : takes q (caps.length + 2) = true) {xs : List (Val sorts)}
     (hv : K.withins σ.size (caps ++ xs) = true) {budget : Nat} {number : Nat → Nat → sorts.Number}
     (runs : ∀ i j, i < xs.length → j < xs.length → endsQuietly (p := p) (answers := answers) K ss P budget
       [comparison (p := p) (answers := answers) q caps (xs.getD i .undefined) (xs.getD j .undefined)] cx ag σ = some (.normal (.num (number i j)))) :
@@ -278,7 +294,7 @@ theorem sortsTo_right (stands : Stands P Q) [AnswersFilled answers] [AnswersGrow
     (hF : Filling.Knows (M := withAnswers p answers) F K) (hK : Knowledge.Closed (M := withAnswers p answers) K) (nb : F.both = false) {σ τ : Store} (hR : Filled F σ τ) {cx : List Ref} {ag : Ref}
     (hw : withinStore K σ.size σ = true) (hcx : cx.all (fun r => Nat.blt r σ.size) = true) (hag : Nat.blt ag σ.size = true) {r : Ref} (hr : (r : Nat) < σ.size) {a : AlgId}
     {caps : List (Val sorts)} {q : Proc} (plain : isBehaviour P a = false) (steps : P.def? a = some (.proc q)) (known : q.shortcut = none)
-    (params : q.params = List.replicate (caps.length + 2) .required) {most budget : Nat} {new : List (Val sorts)}
+    (params : takes q (caps.length + 2) = true) {most budget : Nat} {new : List (Val sorts)}
     (h : sortsTo (p := p) (answers := answers) K ss P most budget cx ag σ (σ.elems r).toList q caps = some new)
     {d : Nat} {a' : AlgId} {pc : Nat} {L : Locals (withAnswers p answers)} {dst : Nat} {below : List (Frame sorts)} (hq : quiet (M := withAnswers p answers) Q (.alg a' pc L dst :: below) = true) :
     ∃ q', Q.def? n%"SortItems" = some (.proc q') ∧ q'.shortcut = none ∧ q'.params = [.required, .required] ∧ ∃ (k : Nat) (τ' : Store),
@@ -357,7 +373,7 @@ comes from there to the sorted List. -/
 theorem sortsTo_plain (stands : Stands P Q) [AnswersFilled answers] [AnswersGrow answers] {H : HostOps (withAnswers p answers)} (sorts_ : SortsAsAsked p answers Q) {σ : Store} {cx : List Ref} {ag : Ref}
     (hw : withinStore .nothing σ.size σ = true) (hcx : cx.all (fun r => Nat.blt r σ.size) = true) (hag : Nat.blt ag σ.size = true) {r : Ref} (hr : (r : Nat) < σ.size) {a : AlgId}
     {caps : List (Val sorts)} {q : Proc} (plain : isBehaviour P a = false) (steps : P.def? a = some (.proc q)) (known : q.shortcut = none)
-    (params : q.params = List.replicate (caps.length + 2) .required) {most budget : Nat} {new : List (Val sorts)}
+    (params : takes q (caps.length + 2) = true) {most budget : Nat} {new : List (Val sorts)}
     (h : sortsTo (p := p) (answers := answers) .nothing [] P most budget cx ag σ (σ.elems r).toList q caps = some new)
     {d : Nat} {a' : AlgId} {pc : Nat} {L : Locals (withAnswers p answers)} {dst : Nat} {below : List (Frame sorts)} (hq : quiet (M := withAnswers p answers) Q (.alg a' pc L dst :: below) = true) :
     ∃ q', Q.def? n%"SortItems" = some (.proc q') ∧ q'.shortcut = none ∧ q'.params = [.required, .required] ∧ ∃ (k : Nat) (τ : Store), GrowsWith r new σ τ ∧

@@ -86,7 +86,7 @@ theorem prim_over (stands : Stands P (P.having defs index)) (p : Notation.Prim) 
       · next hv => rw [quiet .node rfl _ hv]; exact .refl _
       · exact .fails rfl rfl
     · exact .refl _
-  case garbage => exact (quiet .garbage rfl).elim
+  case garbage => obtain rfl : gs = fs := quiet .garbage rfl; exact .of_eq rfl
   case newBuiltinFunction =>
     refine .of_eq (?_ : Machine.Prim.newBuiltinFunction _ vs σ = Machine.Prim.newBuiltinFunction _ vs σ)
     unfold Machine.Prim.newBuiltinFunction
@@ -316,7 +316,7 @@ inductive ActsOver (x y : Acted M) : Prop where
 theorem action_over (stands : Stands P (P.having defs index)) (a : Notation.Action) (quiet : ∀ q, instrAsks q (.act a []) = true → Sees P fs (P.having defs index) gs q) (vs : List (Value M)) (σ : M.Store) :
     ActsOver (Act.run a ⟨P, fs, cx, ag⟩ vs σ cx) (Act.run a ⟨P.having defs index, gs, cx, ag⟩ vs σ cx) := by
   cases a
-  case takeGarbage => exact (quiet .garbage rfl).elim
+  case takeGarbage => obtain rfl : gs = fs := quiet .garbage rfl; exact .of_eq rfl
   case createIntrinsics =>
     refine .of_eq (?_ : Act.createIntrinsics _ vs σ cx = Act.createIntrinsics _ vs σ cx)
     unfold Act.createIntrinsics
@@ -636,7 +636,12 @@ theorem exec_over (stands : Stands P Q) (σ : M.Store) (i : Instr) (quiet : ∀ 
   | act a es =>
     have ⟨ha, he⟩ : (∀ q, instrAsks q (.act a []) = true → Sees P fs (P.having defs index) (onto to below fs) q) ∧ ∀ q, allAsk q es = true → Sees P fs (P.having defs index) (onto to below fs) q := by
       cases a with
-      | takeGarbage => exact (quiet .garbage rfl).elim
+      | takeGarbage =>
+        refine ⟨fun q h => ?_, fun q h => quiet q (by show (q == .garbage || _) = true; rw [h, Bool.or_true])⟩
+        have h : (q == .garbage || false) = true := h
+        rw [Bool.or_false] at h
+        obtain rfl := eq_of_beq h
+        exact quiet .garbage rfl
       | _ => exact ⟨fun _ h => (by cases h), quiet⟩
     refine .with alg pc L dst fs cx ag h k p (f := actOn alg pc L dst fs cx ag h k p a ⟨P, fs, cx, ag⟩)
       (g := actOn alg pc L (toward to fs dst) (onto to below fs) cx ag h k p a ⟨P.having defs index, onto to below fs, cx, ag⟩)
@@ -748,9 +753,8 @@ theorem limitError_over (stands : Stands P Q) {H : HostOps M} {which : Name} {c 
         · cases h; exact ⟨rfl, hd 0⟩
         · cases h
 
-/-- spec 020 FR5: what a step gives depends on the activations of this piece of the run alone, and not on those below it, when they make no difference to what it asks. Where the piece alone goes
-on, asks for a choice or is done, it does so alike with these below it. -/
-theorem step_onto (stands : Stands P Q) {H : HostOps M} {c : Config M H} (to : Nat) (quiet : ∀ q, nextAsks P c q = true → quietAbout Q below q = true) :
+theorem step_seen (stands : Stands P Q) {H : HostOps M} {c : Config M H} (to : Nat)
+    (quiet : ∀ q, nextAsks P c q = true → Sees P (c.frames.drop 1) Q (onto to below (c.frames.drop 1)) q) :
     StepOver below to false (returnsTo c.frames 0) (step P H c) (step Q H (c.onto to below)) := by
   obtain ⟨fs, cx, ag, σ, h, k⟩ := c
   rcases fs with _ | ⟨f, fs⟩
@@ -758,7 +762,7 @@ theorem step_onto (stands : Stands P Q) {H : HostOps M} {c : Config M H} (to : N
   cases f with
   | resumed => exact .stop nofun
   | alg alg pc L dst =>
-    have quiet : ∀ q, (match fetch P alg pc with | some l => instrAsks q l.instr | none => false) = true → Sees P fs Q (onto to below fs) q := fun q h => sees_onto stands to fs (quiet q h)
+    have quiet : ∀ q, (match fetch P alg pc with | some l => instrAsks q l.instr | none => false) = true → Sees P fs Q (onto to below fs) q := quiet
     show StepOver below to false (returnsTo fs dst) (runLine P H alg pc L dst fs cx ag σ h k (fetch P alg pc)) (runLine Q H alg pc L (toward to fs dst) (onto to below fs) cx ag σ h k (fetch Q alg pc))
     cases hl : fetch P alg pc with
     | none => exact .stop nofun
@@ -796,9 +800,35 @@ theorem step_onto (stands : Stands P Q) {H : HostOps M} {c : Config M H} (to : N
             exact returnValue_over ..
         | _ => exact .stop nofun
 
+/-- spec 020 FR5: what a step gives depends on the activations of this piece of the run alone, and not on those below it, when they make no difference to what it asks. Where the piece alone goes
+on, asks for a choice or is done, it does so alike with these below it. -/
+theorem step_onto (stands : Stands P Q) {H : HostOps M} {c : Config M H} (to : Nat) (quiet : ∀ q, nextAsks P c q = true → quietAbout Q below q = true) :
+    StepOver below to false (returnsTo c.frames 0) (step P H c) (step Q H (c.onto to below)) :=
+  step_seen stands to fun q h => sees_onto stands to _ (quiet q h)
+
 theorem step_over {H : HostOps M} {c : Config M H} (quiet : ∀ q, nextAsks P c q = true → quietAbout P below q = true) :
     StepOver below (returnsTo c.frames 0) false (returnsTo c.frames 0) (step P H c) (step P H (c.over below)) := by
   rw [← c.onto_over]; exact step_onto (.refl P) _ quiet
+
+theorem onto_nothing {H : HostOps M} (c : Config M H) : c.onto (returnsTo c.frames 0) [] = c := by
+  rw [c.onto_over]; unfold Config.over; rw [List.append_nil]
+
+/-- The activations behind the first one are the same when they have none below them, and the last one returns where it does. -/
+theorem onto_rest : ∀ fs : List (Frame M.toSorts), onto (returnsTo fs 0) [] (fs.drop 1) = fs.drop 1
+  | [] => rfl
+  | [_] => rfl
+  | f :: g :: fs => by
+    have same : returnsTo (f :: g :: fs) 0 = returnsTo (g :: fs) 0 := by cases f <;> cases g <;> rfl
+    rw [same]
+    exact (onto_over [] (g :: fs)).trans (List.append_nil _)
+
+/-- spec 020 FR5: a step that goes on is the same one in every program that the other one stands for, also when it looks for garbage. -/
+theorem Stands.next (stands : Stands P Q) {H : HostOps M} {c c' : Config M H} (h : step P H c = .next c') : step Q H c = .next c' := by
+  have over := step_seen (below := []) stands (c := c) (returnsTo c.frames 0) fun q _ => by rw [onto_rest]; exact stands.sees _ q
+  rw [h, onto_nothing] at over
+  generalize hy : step Q H c = y at over
+  cases over with
+  | next same => rw [← same, onto_nothing]
 
 /-! ## Runs -/
 
