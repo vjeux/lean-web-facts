@@ -73,7 +73,7 @@ def Knowledge.until {M : Model} {H : HostOps M} {Seen : Type} (K : Knowledge M.t
 theorem Filling.Knows.of_stores {F G : Filling M.toSorts} {K : Knowledge M.toSorts} (hF : F.Knows K) (hK : K.Closed) (h : G.unknown = F.unknown) (hm : G.marks = F.marks)
     {unsaid : Ref → Option (M.Str → Bool)} {shared stays : Option (Ref → Bool)} (hs : ∀ r s, G.unsaid r s = true → ({ K with unsaid, shared, stays } : Knowledge M.toSorts).saysOf r s = false)
     (ha : ∀ r, G.shared r = true → ({ K with unsaid, shared, stays } : Knowledge M.toSorts).shares r = true)
-    (hk : ∀ r, G.stays r = true → ({ K with unsaid, shared, stays } : Knowledge M.toSorts).fixes r = true)
+    (hk : ∀ r, G.stays r = true → ({ K with unsaid, shared, stays } : Knowledge M.toSorts).fixes r = true) (hp : ∀ r, G.secret r = true → K.hides r = true)
     (hb : G.both = true → ({ K with unsaid, shared, stays } : Knowledge M.toSorts) = .nothing) : G.Knows { K with unsaid, shared, stays } where
   known r hr := by rw [h]; exact hF.known r hr
   has r s hr := by rw [h]; exact hF.has r s hr
@@ -93,12 +93,13 @@ theorem Filling.Knows.of_stores {F G : Filling M.toSorts} {K : Knowledge M.toSor
   unsaid := hs
   shared := ha
   stays := hk
+  secret := hp
   both := hb
 
 /-- The same knowledge is right when the cells are elsewhere. -/
 theorem Filling.Knows.moved {F G : Filling M.toSorts} {K : Knowledge M.toSorts} (hF : F.Knows K) (hK : K.Closed) (h : F.Moved G) : G.Knows K :=
   hF.of_stores (unsaid := K.unsaid) (shared := K.shared) (stays := K.stays) hK h.unknown h.marks (fun r s hs => hF.unsaid r s (h.unsaid ▸ hs)) (fun r hs => hF.shared r (h.shared ▸ hs))
-    (fun r hs => hF.stays r (h.stays ▸ hs)) fun hb => hF.both (h.both ▸ hb)
+    (fun r hs => hF.stays r (h.stays ▸ hs)) (fun r hs => hF.secret r (h.secret ▸ hs)) fun hb => hF.both (h.both ▸ hb)
 
 end
 

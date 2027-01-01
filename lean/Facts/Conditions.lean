@@ -150,20 +150,21 @@ def Knowledge.knowsAsked (K : Knowledge M.toSorts) (σ : M.Store) (r : Ref) : Bo
 theorem knowsAsked_sound (hF : F.Knows K) {r : Ref} (hk : K.knowsAsked σ r = true) : F.hides (M.field σ r Prim.askedBy) = false :=
   hF.hides (by simpa only [Knowledge.knowsAsked, Bool.not_eq_true'] using hk)
 
-theorem allFieldsOf_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r : Ref} (hk : K.knowsAsked σ r = true) :
+theorem allFieldsOf_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r : Ref} (hk : K.knowsAsked σ r = true) (hn : F.secret r = false) :
     Prim.allFieldsOf τ (F.addr r) = (Prim.allFieldsOf σ r).map F.fields := by
   have seen := knowsAsked_sound hF hk
   unfold Prim.allFieldsOf
-  rw [h.field r _ hR, h.fields r hR]
+  rw [h.plain r _ hR, h.fields r hR hn]
   revert seen
   generalize M.field σ r Prim.askedBy = v
   intro seen
   by_kind v seen
 
-theorem hasField_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r : Ref} (hk : K.knowsAsked σ r = true) (f : Name) : Prim.hasField τ (F.addr r) f = Prim.hasField σ r f := by
+theorem hasField_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r : Ref} (hk : K.knowsAsked σ r = true) (f : Name) (hn : F.hidden r f = false) :
+    Prim.hasField τ (F.addr r) f = Prim.hasField σ r f := by
   have seen := knowsAsked_sound hF hk
   unfold Prim.hasField
-  rw [h.field r f hR, h.field r Prim.askedBy hR]
+  rw [h.field r f hR hn, h.plain r Prim.askedBy hR]
   refine (there_eq (match F.val (M.field σ r Prim.askedBy) with | .enum record => .error (.unsupported record) | _ => .ok false : Except Fault Bool) (fun _ => .ok true) _).trans ?_
   cases M.field σ r f <;> first
     | rfl
@@ -174,7 +175,7 @@ theorem hasField_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r : Ref} 
   by_kind w seen
 
 theorem isFullyPopulated_eq (h : Fills M F R) (hR : R σ τ) (d : Ref) : isFullyPopulated τ (F.addr d) = isFullyPopulated σ d := by
-  simp only [isFullyPopulated, h.field d _ hR, isThere_eq]
+  simp only [notSecret, isFullyPopulated, h.said d _ hR, isThere_eq]
 
 theorem allConfigurable_eq (h : Fills M F R) (hR : R σ τ) (o : Ref) (hs : ∀ s, F.unsaid o s = false) : ∀ ks : List (Key M.toSorts), allConfigurable τ (F.addr o) (ks.map F.key) = allConfigurable σ o ks
   | [] => rfl
@@ -222,7 +223,7 @@ theorem hasAskedField_same (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {re
 /-- Whether it is known if a Record has the field that a value names. -/
 def Knowledge.knowsNamed (K : Knowledge M.toSorts) (σ : M.Store) (r : Ref) (n : Value M) : Bool :=
   match Prim.fieldName n with
-  | some f => match M.field σ r f, M.field σ r Prim.askedBy with
+  | some f => K.tellsOf r f && match M.field σ r f, M.field σ r Prim.askedBy with
     | .absent, .enum record => K.knowsAnswer σ record f
     | .absent, w => !K.isHidden w
     | _, _ => true
@@ -237,7 +238,10 @@ theorem hasFieldNamed_same (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r 
   cases Prim.fieldName n with
   | none => exact fun _ => .of_eq rfl
   | some f =>
-    simp only [h.field r _ hR]
+    intro hk
+    obtain ⟨hn, hk⟩ := Bool.and_eq_true_iff.1 hk
+    simp only [h.field r f hR (hF.tellsOf hn), h.plain r Prim.askedBy hR]
+    revert hk
     generalize M.field σ r f = v, M.field σ r Prim.askedBy = w
     have there {v : Value M} (hv : v ≠ .absent) (τ : M.Store) : (match v, F.val w with | .absent, .enum record => Prim.hasAskedField record f τ | v, _ => .ok (!v.isAbsent)) = .ok true := by
       cases v <;> first | rfl | exact absurd rfl hv
@@ -258,7 +262,7 @@ theorem algorithmOf_some (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {f : 
     Prim.algorithmOf τ (F.addr f) = some a := by
   have seen := hF.hides hk
   unfold Prim.algorithmOf at ha ⊢
-  rw [h.field f _ hR, h.field f _ hR]
+  rw [h.plain f _ hR, h.plain f _ hR]
   have called : (match M.field σ f n%"Call" with | .alg a => some a | _ => none) = some a → (match F.val (M.field σ f n%"Call") with | .alg a => some a | _ => none) = some a := by
     cases M.field σ f n%"Call" <;> first | exact id | exact nofun
   revert ha seen
@@ -291,7 +295,7 @@ theorem names_or : ∀ vs : List (Value M), Prim.names (vs.map F.val) = Prim.nam
 
 theorem hasUseStrict_same (h : Fills M F R) (hR : R σ τ) (t : Ref) (n : ParseNode) : SameAnswer F (hasUseStrict σ t n) (hasUseStrict τ (F.addr t) n) := by
   unfold hasUseStrict
-  rw [h.field t _ hR]
+  rw [h.plain t _ hR]
   cases M.field σ t n%"Text" <;> first
     | exact .of_eq rfl
     | exact .fails
@@ -372,7 +376,7 @@ theorem flagsOf_sound (h : Fills M F R) (hR : R σ τ) {r : Ref} {p : Bool × Bo
     cases a <;> try rfl
     cases b <;> try rfl
     cases c <;> rfl
-  simp only [of, h.field r _ hR] at hp ⊢
+  simp only [notSecret, of, h.said r _ hR] at hp ⊢
   split at hp
   · next hu hv hi => rw [bool?_some hu, bool?_some hv, bool?_some hi]; exact hp
   · cases hp
@@ -520,7 +524,7 @@ theorem isBeingJoined_eq (hF : F.Knows K) {P : Machine.Program} (o : Ref) {fs : 
 /-- Whether it is known of each literal in the first column of a table, up to the one that is the same as a value, whether it is that. -/
 def Knowledge.knowsRows (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) (byValue : Bool) (v : Value M) : List (Lit × Lit) → Bool
   | [] => true
-  | (k, _) :: rows => match Prim.literal E σ k with
+  | (k, _) :: rows => K.saysLiteral k && match Prim.literal E σ k with
     | .ok w => match K.sameIn byValue v w with
       | some true => true
       | some false => K.knowsRows E σ byValue v rows
@@ -542,12 +546,16 @@ def Knowledge.clearBehind (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) :
   | .hasOnlyUtc, [] => match M.implementation n%"hasOnlyUtc" [] σ with
     | some (.ok (v, _)) => K.hasKind v
     | _ => true
-  | .hasNoFields, [.record d] => K.knowsAsked σ d
+  | .hasNoFields, [.record d] => !K.hides d && K.knowsAsked σ d
+  | .hasSlotNamed, [.obj o, .enum f] => K.tellsOf o f
+  | .hasSlotsOf, [.obj o, .enum k] => match E.prog.slots.find? k with
+    | some fs => fs.all (K.tellsOf o)
+    | none => true
   | .hasFieldNamed, [.record r, n] => K.knowsNamed σ r n
   | .isDirectEval, [] => K.knowsDirect E.prog E.callers
   | .isBeingJoined, [.obj o] => K.knowsJoined E.prog o E.callers
   | .isForCatchClause, [.record e] => E.callers.all fun f => !K.isHidden (aliasOf E.prog n%"catchEnv" f) && K.tellsRecord e (aliasOf E.prog n%"catchEnv" f)
-  | .isIntrinsicName, [.str _] => K.knowsIntrinsics E σ
+  | .isIntrinsicName, [.str s] => K.tellsEach (Prim.nameOfUnits 0 (M.strUnits s)) && K.knowsIntrinsics E σ
   | .keepsPrefix, [.obj f] => !K.isHidden (M.field σ f n%"Behaviour")
   | .isUninitialized, vs | .isMutable, vs | .isStrictBinding, vs | .isDeletable, vs | .isIndirect, vs | .hasBinding, vs => K.saysBinding vs
   | .isDataProperty, vs | .isAccessorProperty, vs => K.saysProperties vs
@@ -602,12 +610,14 @@ theorem isInRows_same (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {byValue
   | [], _ => .of_eq rfl
   | (k, _) :: rows, hk => by
     unfold Knowledge.knowsRows at hk
+    obtain ⟨hs, hk⟩ := Bool.and_eq_true_iff.1 hk
+    have same : K.literal E σ k = Prim.literal E σ k := by unfold Knowledge.literal; rw [hs]
     unfold Prim.isInRows
     cases hl : Prim.literal E σ k with
-    | error => exact .fails fun fails => by rw [literal_fails h hR hl fails]; failed
+    | error => rw [← same] at hl; exact .fails fun fails => by rw [literal_fails h hF hR hl fails]; failed
     | ok w =>
       rw [hl] at hk
-      rw [literal_ok h hR hl]
+      rw [literal_ok h hF hR (same.trans hl)]
       simp only
       cases hs : K.sameIn byValue v w with
       | none => simp only [hs] at hk; cases hk
@@ -768,19 +778,23 @@ theorem isBodyOf : AsksAlike F E σ τ .isBodyOf vs := by
   by_arguments
   exact aroundIs_same h hR _ _ _
 
-theorem hasSlotNamed : AsksAlike F E σ τ .hasSlotNamed vs := by
-  by_arguments
-  next r f => exact .of_eq (congrArg Except.ok (show isThere (M.field τ (F.addr r) f) = isThere (M.field σ r f) by rw [h.field r f hR, isThere_eq]))
-
-theorem hasSlotsOf : AsksAlike F E σ τ .hasSlotsOf vs := by
-  by_arguments
-  next r k =>
-  show SameAnswer F _ (match E.prog.slots.find? k with | some fs => .ok (fs.all fun f => isThere (M.field τ (F.addr r) f)) | none => .error (.unsupported k))
-  simp only [h.field r _ hR, isThere_eq]
-  exact .of_eq rfl
-
 variable (hF : F.Knows K)
 include hF
+
+theorem hasSlotNamed (hs : K.clearBehind E σ .hasSlotNamed vs = true) : AsksAlike F E σ τ .hasSlotNamed vs := by
+  by_arguments
+  next r f => exact .of_eq (congrArg Except.ok (show isThere (M.field τ (F.addr r) f) = isThere (M.field σ r f) by rw [h.field r f hR (hF.tellsOf hs), isThere_eq]))
+
+theorem hasSlotsOf (hs : K.clearBehind E σ .hasSlotsOf vs = true) : AsksAlike F E σ τ .hasSlotsOf vs := by
+  by_arguments
+  next r k =>
+  have hs : (match E.prog.slots.find? k with | some fs => fs.all (K.tellsOf r) | none => true) = true := hs
+  show SameAnswer F (match E.prog.slots.find? k with | some fs => .ok (fs.all fun f => isThere (M.field σ r f)) | none => .error (.unsupported k))
+    (match E.prog.slots.find? k with | some fs => .ok (fs.all fun f => isThere (M.field τ (F.addr r) f)) | none => .error (.unsupported k))
+  revert hs
+  cases E.prog.slots.find? k with
+  | none => exact fun _ => .of_eq rfl
+  | some fs => exact fun hs => .of_eq (congrArg Except.ok (all_eq fun f hf => by rw [h.field r f hR (hF.tellsOf (List.all_eq_true.1 hs f hf)), isThere_eq]))
 
 theorem hasBinding (hs : K.clearBehind E σ .hasBinding vs = true) : AsksAlike F E σ τ .hasBinding vs := by
   by_arguments
@@ -818,7 +832,8 @@ theorem hasNoFields (hs : K.clearBehind E σ .hasNoFields vs = true) : AsksAlike
   next d =>
   refine .of_eq ?_
   show (Prim.allFieldsOf τ (F.addr d)).map (·.isEmpty) = (Prim.allFieldsOf σ d).map (·.isEmpty)
-  rw [allFieldsOf_eq h hF hR hs]
+  obtain ⟨hn, hs⟩ := Bool.and_eq_true_iff.1 hs
+  rw [allFieldsOf_eq h hF hR hs (hF.hidesNot (by simpa only [Bool.not_eq_true'] using hn))]
   cases Prim.allFieldsOf σ d with
   | error e => rfl
   | ok fs => exact congrArg Except.ok List.isEmpty_map
@@ -913,7 +928,8 @@ theorem isIntrinsicName (hs : K.clearBehind E σ .isIntrinsicName vs = true) : A
   next s =>
   refine .of_eq (congrArg Except.ok ?_)
   show (Prim.intrinsic (F.env E) (Prim.nameOfUnits 0 (M.strUnits s)) τ).isSome = _
-  rw [intrinsic_eq h hF hR hs, Option.isSome_map]
+  obtain ⟨hn, hs⟩ := Bool.and_eq_true_iff.1 hs
+  rw [intrinsic_eq h hF hR hs _ (hF.tellsEach hn), Option.isSome_map]
 
 end Preds
 
@@ -1003,7 +1019,8 @@ theorem knowsAnswer_nothing (record f : Name) : (Knowledge.nothing : Knowledge M
 theorem knowsNamed_nothing (r : Ref) (n : Value M) : (Knowledge.nothing : Knowledge M.toSorts).knowsNamed σ r n = true := by
   unfold Knowledge.knowsNamed
   split
-  · split <;> first | exact knowsAnswer_nothing σ _ _ | (rw [isHidden_none]; rfl) | rfl
+  · rw [Knowledge.tellsOf_nothing, Bool.true_and]
+    split <;> first | exact knowsAnswer_nothing σ _ _ | (rw [isHidden_none]; rfl) | rfl
   · rfl
 
 theorem clearElems_nothing (v : Value M) : (Knowledge.nothing : Knowledge M.toSorts).clearElems σ v = true := by
@@ -1014,6 +1031,7 @@ theorem knowsRows_nothing (byValue : Bool) (v : Value M) : ∀ rows : List (Lit 
   | [] => rfl
   | (l, _) :: rows => by
     unfold Knowledge.knowsRows
+    rw [show (Knowledge.nothing : Knowledge M.toSorts).saysLiteral l = true by cases l <;> rfl, Bool.true_and]
     cases Prim.literal E σ l with
     | error => rfl
     | ok w =>
@@ -1038,7 +1056,9 @@ theorem clearBehind_nothing (p : Pred) (vs : List (Value M)) : (Knowledge.nothin
   · rw [clearElems_nothing, clearElems_nothing]; rfl
   · split <;> first | exact clear_none _ | rfl
   · split <;> first | exact hasKind_none _ | rfl
-  · exact knowsAsked_nothing σ _
+  · rw [Knowledge.hides_nothing, knowsAsked_nothing]; rfl
+  · rfl
+  · split <;> first | rfl | exact List.all_eq_true.2 fun _ _ => rfl
   · exact knowsNamed_nothing σ _ _
   · unfold Knowledge.knowsDirect
     split
@@ -1046,7 +1066,7 @@ theorem clearBehind_nothing (p : Pred) (vs : List (Value M)) : (Knowledge.nothin
     · rfl
   · exact List.all_eq_true.2 fun _ _ => by rw [knowsSays_nothing, knowsSays_nothing, tellsObject_nothing, tellsObject_nothing]; rfl
   · exact List.all_eq_true.2 fun _ _ => by rw [isHidden_none, tellsRecord_nothing]; rfl
-  · exact knowsIntrinsics_nothing E σ
+  · rw [Knowledge.tellsEach_nothing, Bool.true_and]; exact knowsIntrinsics_nothing E σ
   · rw [isHidden_none]; rfl
   all_goals first
     | rfl
@@ -1102,8 +1122,8 @@ theorem Knowledge.asks_same (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (p
   | isNestedWithin => exact Preds.isNestedWithin vs h hR
   | isContainedWithin => exact Preds.isContainedWithin vs h hR
   | isBodyOf => exact Preds.isBodyOf vs h hR
-  | hasSlotNamed => exact Preds.hasSlotNamed vs h hR
-  | hasSlotsOf => exact Preds.hasSlotsOf vs h hR
+  | hasSlotNamed => exact Preds.hasSlotNamed vs h hR hF hs
+  | hasSlotsOf => exact Preds.hasSlotsOf vs h hR hF hs
   | hasNoOwnProperties => exact Preds.hasNoOwnProperties vs h hR hF hs
   | allConfigurable => exact Preds.allConfigurable vs h hR hF hs
   | hasDuplicates => exact Preds.hasDuplicates vs h hR hF hs

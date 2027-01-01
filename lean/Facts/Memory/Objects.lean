@@ -375,7 +375,7 @@ end
 /-- The store that has the cells elsewhere has in each what was in it. -/
 theorem cell_moves {M : Model} {F : Filling M.toSorts} {R : M.Store → M.Store → Prop} {σ τ : M.Store} (h : Fills M F R) (hF : F.Pure) (hR : R σ τ) (r : Ref) :
     cellAt τ (F.addr r) = (cellAt σ r).map (Cell.on F.addr) := by
-  simp only [cellAt, h.kind r hR, h.fields r hR, h.elems r hR, h.props r hR (hF.unsaid r), h.bindings r hR (hF.unsaid r), h.suspended r hR, Option.map_map]
+  simp only [cellAt, h.kind r hR, h.fields r hR (hF.secret r), h.elems r hR, h.props r hR (hF.unsaid r), h.bindings r hR (hF.unsaid r), h.suspended r hR, Option.map_map]
   refine congrArg (Option.map · _) (funext fun k => ?_)
   have pairs {A X : Type} [Holds X] {f : X → X} (hf : ∀ x, Holds.on F.addr x = f x) (ps : List (A × X)) : ps.map (fun p => (p.1, Holds.on F.addr p.2)) = ps.map fun p => (p.1, f p.2) :=
     List.map_congr_left fun p _ => by rw [hf]

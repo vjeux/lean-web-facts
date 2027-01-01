@@ -42,7 +42,8 @@ theorem OfMark.isIn_mono {n m r : Nat} (hn : n ≤ m) {o : OfMark} (h : o.isIn n
 
 /-- What is known of the unknowns: the shape of each, and which of them is the value that an operation gives for some others. `marks` says it of the marks: of one that
 nobody speaks of, nothing is known. `unsaid` has the names of the properties and bindings of which the store says nothing, for the cell at each address that has any: a step that looks for
-one of these is refused. `shared` are the cells that can be at one address with others: a step that changes one is refused, and so is one that compares two of them. `stays` are those that stay as they are. The last three only help
+one of these is refused. `shared` are the cells that can be at one address with others: a step that changes one is refused, and so is one that compares two of them. `stays` are those that stay as they are. `secret` are
+those of which nothing is said of some fields (`isSecret`): a step that looks at one of these is refused. The last three only help
 to find things again, so nobody has to trust them: `origin` says which operation an unknown is the value of, for which arguments,
 `is` which Number or String it is, where the answer to a question said so, and `near` which integers it was compared with last: one that is not greater, and one that is greater. -/
 structure Knowledge (S : Sorts) where
@@ -52,6 +53,7 @@ structure Knowledge (S : Sorts) where
   unsaid : Ref → Option (S.Str → Bool) := fun _ => none
   shared : Option (Ref → Bool) := none
   stays : Option (Ref → Bool) := none
+  secret : Option (Ref → Bool) := none
   origin : Ref → Option (Op × List (Val S)) := fun _ => none
   is : Ref → Option (Val S) := fun _ => none
   near : Val S → Option Int × Option Int := fun _ => (none, none)
@@ -82,6 +84,23 @@ def Knowledge.fixes {S : Sorts} (K : Knowledge S) (r : Ref) : Bool :=
   K.shares r || match K.stays with
     | some cells => cells r
     | none => false
+
+/-- Whether nothing is said of the secret fields of the cell at an address. -/
+def Knowledge.hides {S : Sorts} (K : Knowledge S) (r : Ref) : Bool :=
+  match K.secret with
+  | some cells => cells r
+  | none => false
+
+/-- Whether the store says what a field of the cell at an address is. -/
+def Knowledge.tellsOf {S : Sorts} (K : Knowledge S) (r : Ref) (f : Name) : Bool := !(K.hides r && isSecret f)
+
+/-- Whether it says that of this field for every cell. -/
+def Knowledge.tellsEach {S : Sorts} (K : Knowledge S) (f : Name) : Bool := K.secret.isNone || !isSecret f
+
+/-- Whether it says what a field is of the cell that a value leads to at once. -/
+def Knowledge.tellsAt {S : Sorts} (K : Knowledge S) (f : Name) (v : Val S) : Bool := K.tellsEach f || match v with
+  | .record r | .obj r | .sym r => K.tellsOf r f
+  | _ => true
 
 /-- Whether steps may change every cell. -/
 def Knowledge.fixesNone {S : Sorts} (K : Knowledge S) : Bool := K.shared.isNone && K.stays.isNone
@@ -219,15 +238,57 @@ structure Filling.Knows (F : Filling M.toSorts) (K : Knowledge M.toSorts) : Prop
   unsaid : ∀ r s, F.unsaid r s = true → K.saysOf r s = false := by exact nofun
   shared : ∀ r, F.shared r = true → K.shares r = true := by exact nofun
   stays : ∀ r, F.stays r = true → K.fixes r = true := by exact nofun
+  secret : ∀ r, F.secret r = true → K.hides r = true := by exact nofun
   both : F.both = true → K = .nothing := by exact nofun
 
 variable {F : Filling M.toSorts} {K : Knowledge M.toSorts}
 
 theorem Filling.Pure.knows (hF : F.Pure) : F.Knows Knowledge.nothing := ⟨fun r _ => hF.unknown r, fun _ _ h => (by cases h), fun _ _ _ _ h => (by cases h), hF.marks,
-  fun r s h => (by rw [hF.unsaid] at h; cases h), fun r h => (by rw [hF.shared] at h; cases h), fun r h => (by rw [hF.stays] at h; cases h), fun _ => rfl⟩
+  fun r s h => (by rw [hF.unsaid] at h; cases h), fun r h => (by rw [hF.shared] at h; cases h), fun r h => (by rw [hF.stays] at h; cases h),
+  fun r h => (by rw [hF.secret] at h; cases h), fun _ => rfl⟩
 
 /-- Where both runs have to fail alike, nothing is unknown. -/
-theorem Filling.both_knows (h : F.both = true) : F.Knows Knowledge.nothing := Filling.Pure.knows ⟨(F.pure h).1, (F.pure h).2.1, (F.pure h).2.2.1, (F.pure h).2.2.2.1, (F.pure h).2.2.2.2⟩
+theorem Filling.both_knows (h : F.both = true) : F.Knows Knowledge.nothing :=
+  Filling.Pure.knows ⟨(F.pure h).1, (F.pure h).2.1, (F.pure h).2.2.1, (F.pure h).2.2.2.1, (F.pure h).2.2.2.2.1, (F.pure h).2.2.2.2.2⟩
+
+/-- A field of which something is said. -/
+theorem Filling.Knows.tellsOf (hF : F.Knows K) {r : Ref} {f : Name} (h : K.tellsOf r f = true) : F.hidden r f = false := by
+  cases hs : F.hidden r f with
+  | false => rfl
+  | true =>
+    obtain ⟨hr, hf⟩ := Bool.and_eq_true_iff.1 hs
+    unfold Knowledge.tellsOf at h
+    rw [hF.secret r hr, hf] at h; cases h
+
+theorem Filling.Knows.tellsEach (hF : F.Knows K) {f : Name} (h : K.tellsEach f = true) (r : Ref) : F.hidden r f = false := by
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · refine F.hidden_none ?_ f
+    cases hs : F.secret r with
+    | false => rfl
+    | true => have := hF.secret r hs; unfold Knowledge.hides at this; rw [Option.isNone_iff_eq_none.1 h] at this; cases this
+  · exact F.hidden_plain (by simpa only [Bool.not_eq_true'] using h) r
+
+@[simp] theorem Knowledge.tellsEach_nothing {S : Sorts} (f : Name) : (Knowledge.nothing : Knowledge S).tellsEach f = true := rfl
+
+@[simp] theorem Knowledge.tellsAt_nothing {S : Sorts} (f : Name) (v : Val S) : (Knowledge.nothing : Knowledge S).tellsAt f v = true := rfl
+
+theorem Filling.Knows.tellsAt (hF : F.Knows K) {f : Name} {v : Value M} (h : K.tellsAt f v = true) {r : Ref} (hv : v = .record r ∨ v = .obj r ∨ v = .sym r) : F.hidden r f = false := by
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · exact hF.tellsEach h r
+  · rcases hv with rfl | rfl | rfl <;> exact hF.tellsOf h
+
+/-- Nothing is hidden where that is known of the cell. -/
+theorem Filling.Knows.hidesNot (hF : F.Knows K) {r : Ref} (h : K.hides r = false) : F.secret r = false := by
+  cases hs : F.secret r with
+  | false => rfl
+  | true => rw [hF.secret r hs] at h; cases h
+
+@[simp] theorem Knowledge.tellsOf_plain {S : Sorts} (K : Knowledge S) {f : Name} (h : isSecret f = false) (r : Ref) : K.tellsOf r f = true := by
+  unfold Knowledge.tellsOf; rw [h, Bool.and_false]; rfl
+
+@[simp] theorem Knowledge.hides_nothing {S : Sorts} (r : Ref) : (Knowledge.nothing : Knowledge S).hides r = false := rfl
+
+@[simp] theorem Knowledge.tellsOf_nothing {S : Sorts} (r : Ref) (f : Name) : (Knowledge.nothing : Knowledge S).tellsOf r f = true := rfl
 
 /-! ## Cells that are alone -/
 

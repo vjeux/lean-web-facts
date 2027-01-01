@@ -167,6 +167,13 @@ def Knowledge.onlyAlone (K : Knowledge M.toSorts) (which : List (Value M) → Op
     | none => .ok vs σ
   | .fail why σ => .fail why σ
 
+/-- The same values, when the store says whether the first one has a field, if it is an object: no step adds a field to one. -/
+def Knowledge.onlyTold (K : Knowledge M.toSorts) (f : Name) : Res M (List (Value M)) → Res M (List (Value M))
+  | .ok (.obj r :: vs) σ => match K.tellsOf r f with
+    | true => .ok (.obj r :: vs) σ
+    | false => .fail unknownFault σ
+  | r => r
+
 /-- `act` -/
 def Knowledge.actOn (a : Action) (E : Env M) : Res M (List (Value M)) → StepResult M H
   | .ok vs σ => acted alg pc L dst fs cx ag h k p (K.act a E vs σ cx)
@@ -194,7 +201,7 @@ def Knowledge.callWith (E : Env M) (H : HostOps M) (h : H.State) (d : Nat) (f : 
 /-- Run one instruction. -/
 def Knowledge.exec (H : HostOps M) (h : H.State) (E : Env M) (σ : M.Store) : Instr → StepResult M H
   | .eval d e => putIn alg pc L dst fs cx ag h k p d (K.eval E L e σ)
-  | .setField r f e => putInField alg pc L dst fs cx ag h k p f (K.onlyAlone List.head? (K.evalAll E L [r, e] σ))
+  | .setField r f e => putInField alg pc L dst fs cx ag h k p f (K.onlyTold f (K.onlyAlone List.head? (K.evalAll E L [r, e] σ)))
   | .setElem l i e => putInList alg pc L dst fs cx ag h k p (K.onlyAlone List.head? (K.evalAll E L [l, i, e] σ))
   | .act a args => K.actOn alg pc L dst fs cx ag h k p a E (K.evalArgs E L args σ)
   | .call d f args => K.callWith alg pc L dst fs cx ag k p E H h d f σ (K.evalArgs E L args σ)
@@ -341,8 +348,28 @@ theorem onlyAlone_alike (hF : F.Knows K) {which : List (Value M) → Option (Val
         split at hc <;> cases hc
     · next hw => exact ⟨.ok hR, fun _ _ h v hv => by cases h; rw [hw] at hv; cases hv⟩
 
+theorem onlyTold_alike (hF : F.Knows K) (f : Name) {x y : Res M (List (Value M))} (hx : Alike F R (List.map F.val) x y) :
+    Alike F R (List.map F.val) (K.onlyTold f x) y ∧ (∀ vs σ, K.onlyTold f x = .ok vs σ → x = .ok vs σ ∧ ∀ r, vs.head? = some (.obj r) → F.hidden r f = false) := by
+  cases hx with
+  | fail hy => exact ⟨.fail hy, fun _ _ h => by cases h⟩
+  | @ok vs σ τ hR =>
+    unfold Knowledge.onlyTold
+    split
+    · next r vs _ e =>
+      cases e
+      split
+      · next ht => exact ⟨.ok hR, fun _ _ h => (by cases h; exact ⟨rfl, fun s hs => (by cases hs; exact hF.tellsOf ht)⟩)⟩
+      · next ht => exact ⟨.fail fun both => (by rw [hF.both both] at ht; cases ht), fun _ _ h => (by cases h)⟩
+    · next no =>
+      refine ⟨.ok hR, fun ws ρ h => ?_⟩
+      cases h
+      refine ⟨rfl, fun s hs => ?_⟩
+      cases vs with
+      | nil => cases hs
+      | cons v vs => cases hs; exact absurd rfl (no s vs σ)
+
 theorem putInField_goes (hs : Fills M F R) (hF : F.Knows K) (hh : HR k k' h h') (f : Name) {x y : Res M (List (Value M))} (hx : Alike F R (List.map F.val) x y)
-    (ha : ∀ vs σ, x = .ok vs σ → ∀ v, vs.head? = some v → K.changes v = true) :
+    (ha : ∀ vs σ, x = .ok vs σ → ∀ v, vs.head? = some v → K.changes v = true) (ht : ∀ vs σ, x = .ok vs σ → ∀ r, vs.head? = some (.obj r) → F.hidden r f = false) :
     Goes to F R HR k k' (putInField alg pc L dst fs cx ag h k p f x) (putInField alg pc (F.locals L) dst (fs.map F.frame) (cx.map F.addr) (F.addr ag) h' k' p f y) := by
   cases hx with
   | fail hy => exact failed_goes alg pc L dst fs cx ag k k' p hh _ (fun _ _ => rfl) hy
@@ -353,7 +380,7 @@ theorem putInField_goes (hs : Fills M F R) (hF : F.Knows K) (hh : HR k k' h h') 
     · cases v with
       | record r => exact goOn_goes alg pc L dst fs cx ag k k' (hs.setField r f w hR (hF.may (ha _ _ rfl _ rfl))) hh
       | obj r =>
-        simp only [List.map_cons, List.map_nil, Filling.val, putInField, hs.field r f hR, isThere_eq]
+        simp only [List.map_cons, List.map_nil, Filling.val, putInField, hs.field r f hR (ht _ _ rfl r rfl), isThere_eq]
         cases isThere (M.field σ r f) with
         | true => exact goOn_goes alg pc L dst fs cx ag k k' (hs.setField r f w hR (hF.may (ha _ _ rfl _ rfl))) hh
         | false => stops_here hR hh
@@ -882,7 +909,8 @@ theorem exec_goes (hs : Fills M F R) (hF : F.Knows K) (plain : F.both = true →
   | mustBeNormal d e => exact normalOnly_goes alg pc L dst fs cx ag (k + 1) (k' + 1) p hh d (eval_alike hs hF e hR)
   | setField r f e =>
     obtain ⟨hx, ha⟩ := onlyAlone_alike (which := List.head?) hF (evalAll_alike (E := E) (L := L) hs hF [r, e] hR)
-    exact putInField_goes alg pc L dst fs cx ag (k + 1) (k' + 1) p hs hF hh f hx ha
+    obtain ⟨hx, ht⟩ := onlyTold_alike hF f hx
+    exact putInField_goes alg pc L dst fs cx ag (k + 1) (k' + 1) p hs hF hh f hx (fun vs σ e => ha vs σ (ht vs σ e).1) fun vs σ e => (ht vs σ e).2
   | setElem l i e =>
     obtain ⟨hx, ha⟩ := onlyAlone_alike (which := List.head?) hF (evalAll_alike (E := E) (L := L) hs hF [l, i, e] hR)
     exact putInList_goes alg pc L dst fs cx ag (k + 1) (k' + 1) p hs hF hh hx ha

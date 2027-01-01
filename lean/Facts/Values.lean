@@ -141,7 +141,7 @@ def FollowsOperator (p : Env M → List (Value M) → M.Store → Res M (Value M
 
 theorem textOf_eq (h : Fills M F R) (hR : R σ τ) {t : Ref} (ht : F.hides (M.field σ t n%"Text") = false) (n : ParseNode) : Prim.textOf τ (F.addr t) n = Prim.textOf σ t n := by
   unfold Prim.textOf
-  rw [h.field t _ hR]
+  rw [h.plain t _ hR]
   exact text_val _ _ _ ht
 
 /-- A text that is read is no unknown. -/
@@ -149,7 +149,7 @@ theorem textOf_or (h : Fills M F R) (hR : R σ τ) (t : Ref) (n : ParseNode) :
     Prim.textOf τ (F.addr t) n = Prim.textOf σ t n ∨ F.both = false ∧ Prim.textOf σ t n = none := by
   refine F.same_or ?_ fun both => textOf_eq h hR (F.both_hides both _) n
   unfold Prim.textOf
-  rw [h.field t _ hR]
+  rw [h.plain t _ hR]
   cases M.field σ t n%"Text" <;> first
     | exact .inl rfl
     | exact .inr rfl
@@ -235,14 +235,14 @@ theorem around_or (h : Fills M F R) (hR : R σ τ) (t : Ref) (n : ParseNode) :
   refine F.same_or ?_ fun both => ?_
   case refine_2 =>
     unfold Prim.around
-    rw [h.field t _ hR]
+    rw [h.plain t _ hR]
     generalize M.field σ t n%"Root" = v
     cases v <;> first
       | rfl
       | rw [F.both_sym both]
       | rw [F.both_real both]
   unfold Prim.around
-  rw [h.field t _ hR]
+  rw [h.plain t _ hR]
   cases M.field σ t n%"Root" <;> first
     | exact .inl rfl
     | exact .inr rfl

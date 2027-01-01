@@ -72,7 +72,7 @@ end Table
 
 /-- Whether a cell is the one at `r` with its unknowns filled in. No key may be a Symbol that can be at one address with others (`Filling.shared`), and that isn't looked at here. -/
 def cellFits (F : Filling sorts) (r : Ref) (c d : Cell) : Bool :=
-  decide (d.kind = c.kind) && decide (d.fields = F.fields c.fields) && decide (d.elems.toList = c.elems.toList.map F.val) &&
+  decide (d.kind = c.kind) && decide (others (F.hidden r) d.fields = F.fields (others (F.hidden r) c.fields)) && decide (d.elems.toList = c.elems.toList.map F.val) &&
     decide (others (isNamed (F.unsaid r)) d.props.toList = (others (isNamed (F.unsaid r)) c.props.toList).map fun p => (F.key p.1, F.property p.2)) &&
     decide (others (F.unsaid r) d.bindings.toList = (others (F.unsaid r) c.bindings.toList).map fun p => (p.1, F.binding p.2)) && decide (d.suspended = c.suspended.map F.frame)
 

@@ -135,7 +135,7 @@ theorem typeNamed_makes (h : Fills M F R) (hF : F.Knows K) (name : Web.Idl.Text)
       rw [Option.some.inj he] at made; exact made
     have other := (typeByConstruct_makes h name r (hF.hides h₂)).made hR
     unfold typeNamed
-    rw [h.field r _ hR, h.field r _ hR]
+    rw [h.plain r _ hR, h.plain r _ hR]
     revert other h₁
     generalize M.field σ r n%"type" = v
     intro h₁ other
@@ -323,7 +323,7 @@ theorem allOf_there (S : Source) {agent r : Ref} (hr : M.field σ agent Web.Bind
 
 theorem listDeclared_eq (h : Fills M F R) (hR : R σ τ) {r all : Ref} (hl : listDeclared σ r = some all) : listDeclared τ (F.addr r) = some (F.addr all) := by
   unfold listDeclared at hl ⊢
-  rw [h.field r _ hR]
+  rw [h.plain r _ hR]
   split at hl
   · next all' hv => cases hl; rw [hv]; rfl
   · cases hl
@@ -343,7 +343,7 @@ include h hR hd
 
 theorem declaredAt : ∃ r, M.field σ agent Web.Bindings.slotOfDeclarations = .record r ∧ M.field τ (F.addr agent) Web.Bindings.slotOfDeclarations = .record (F.addr r) := by
   obtain ⟨r, hr⟩ := areDeclared_there hd
-  exact ⟨r, hr, (h.field agent _ hR).trans (by rw [hr]; rfl)⟩
+  exact ⟨r, hr, (h.plain agent _ hR).trans (by rw [hr]; rfl)⟩
 
 theorem theIDLDeclarations_alike : StoreAlike F R (Web.Bindings.made (Web.Bindings.declarations S agent) σ) (Web.Bindings.made (Web.Bindings.declarations S (F.addr agent)) τ) := by
   obtain ⟨r, hr, hr'⟩ := declaredAt h hR hd
@@ -487,7 +487,7 @@ theorem valuesOf_go (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) : ∀ (as 
       rw [List.map_cons]
       show (Web.Bindings.valuesOf.go (.record (F.addr one) :: more.map F.val) (values.map F.val) τ).1 = _ ∧
         R _ (Web.Bindings.valuesOf.go (.record (F.addr one) :: more.map F.val) (values.map F.val) τ).2
-      rw [valuesOf_go_record, valuesOf_go_record, h.field one _ hR, h.field one _ hR, argumentName_eq hF hn]
+      rw [valuesOf_go_record, valuesOf_go_record, h.plain one _ hR, h.plain one _ hR, argumentName_eq hF hn]
       exact oneArgument_makes h hF hR _ hv (fun values shown => valuesOf_go h hF hR more shown hk.2) shown
     | sym r =>
       obtain ⟨⟨w, hw⟩, e⟩ := F.val_sym_lang r
@@ -504,7 +504,7 @@ theorem valuesOf_makes (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (operat
       R (Web.Bindings.valuesOf σ operation values).2 (Web.Bindings.valuesOf τ (F.addr operation) (values.map F.val)).2 := by
   unfold Knowledge.knowsArguments at hk
   unfold Web.Bindings.valuesOf
-  rw [h.field operation _ hR]
+  rw [h.plain operation _ hR]
   cases hv : M.field σ operation n%"arguments" with
   | list arguments =>
     rw [hv] at hk
@@ -560,7 +560,7 @@ def isStatic (σ : M.Store) (operation : Ref) : Bool := match M.field σ operati
 theorem isStatic_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {operation : Ref} (hk : K.hasKind (M.field σ operation n%"static") = true) :
     isStatic τ (F.addr operation) = isStatic σ operation := by
   unfold isStatic
-  rw [h.field operation _ hR]
+  rw [h.plain operation _ hR]
   revert hk
   generalize M.field σ operation n%"static" = v
   intro hk
@@ -609,7 +609,7 @@ theorem runTheMethodSteps_alike (nb : F.both = false) (h : Fills M F R) (hF : F.
   simp only [Knowledge.knowsMethod, Bool.and_eq_true] at hk
   obtain ⟨⟨hk, hv⟩, hs⟩ := hk
   have shown : AreShown F values := fun v hm => hF.hides (Bool.not_eq_true _ ▸ List.any_eq_false.1 (Bool.not_eq_true' _ |>.mp hv) v hm)
-  rw [runTheMethodSteps_eq, runTheMethodSteps_eq, h.field operation _ hR]
+  rw [runTheMethodSteps_eq, runTheMethodSteps_eq, h.plain operation _ hR]
   cases M.field σ operation n%"method steps" with
   | alg id =>
     simp only [Filling.val]

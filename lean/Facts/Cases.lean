@@ -72,7 +72,7 @@ theorem Filling.Knows.assume (hF : F.Knows K) (nb : F.both = false) (hK : K.Clos
     split at h
     · next e => cases h; exact .inl ⟨e.1, e.2, rfl⟩
     · exact .inr h
-  refine ⟨⟨hF.known, hF.has, fun o vs v w hm hw => ?_, hF.marks, hF.unsaid, hF.shared, hF.stays, fun both => by rw [nb] at both; cases both⟩, fun o vs v hm => ?_⟩
+  refine ⟨⟨hF.known, hF.has, fun o vs v w hm hw => ?_, hF.marks, hF.unsaid, hF.shared, hF.stays, hF.secret, fun both => by rw [nb] at both; cases both⟩, fun o vs v hm => ?_⟩
   · rcases cases_ hm with ⟨rfl, rfl, rfl⟩ | hm
     · rw [hv] at hw; cases hw; rfl
     · exact hF.made o vs v w hm hw
@@ -216,6 +216,16 @@ theorem Cases.goTo_unsaid : ∀ (c : Cases M.toSorts α) (F : Filling M.toSorts)
     split
     · exact Cases.goTo_unsaid yes F _
     · exact Cases.goTo_unsaid no F _
+
+/-- The same cells keep fields to themselves. -/
+theorem Cases.goTo_secret : ∀ (c : Cases M.toSorts α) (F : Filling M.toSorts) (K : Knowledge M.toSorts), (c.goTo F K).filling.secret = F.secret
+  | .leaf _, _, _ => rfl
+  | .term t rest, F, K => Cases.goTo_secret rest (F.also t) (K.also t)
+  | .ask op args yes no, F, K => by
+    unfold Cases.goTo
+    split
+    · exact Cases.goTo_secret yes F _
+    · exact Cases.goTo_secret no F _
 
 /-- The same cells may change. -/
 theorem Cases.goTo_fixed : ∀ (c : Cases M.toSorts α) (F : Filling M.toSorts) (K : Knowledge M.toSorts), (c.goTo F K).filling.fixed = F.fixed

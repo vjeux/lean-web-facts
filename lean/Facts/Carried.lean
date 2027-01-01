@@ -49,7 +49,9 @@ theorem tellsElements_nothing : tellsElements .nothing E args σ = true := by
 theorem tellsKeys_nothing : tellsKeys .nothing E args σ = true := by
   unfold tellsKeys
   split
-  · split <;> first | exact knowsRows_nothing _ _ _ _ _ | rfl
+  · split
+    · rw [knowsRows_nothing, Bool.true_and]; exact List.all_eq_true.2 fun row _ => by cases row.2 <;> rfl
+    · rfl
   · rfl
 
 theorem hasClearKeys_nothing : hasClearKeys .nothing E args σ = true := by
@@ -91,6 +93,20 @@ theorem hasFields_nothing : hasFields .nothing E args σ = true := by
   · rw [Knowledge.knowsAsked, isHidden_none]; rfl
   · rfl
 
+theorem tellsComponent_nothing : tellsComponent .nothing E args σ = true := by unfold tellsComponent; split <;> rfl
+
+theorem tellsNamed_nothing : tellsNamed .nothing E args σ = true := by unfold tellsNamed; split <;> first | rfl | (split <;> rfl)
+
+theorem tellsAllFields_nothing : tellsAllFields .nothing E args σ = true := by unfold tellsAllFields; split <;> rfl
+
+theorem tellsOrder_nothing : tellsOrder .nothing E args σ = true := by unfold tellsOrder; split <;> rfl
+
+theorem tellsIntrinsic_nothing : tellsIntrinsic .nothing E args σ = true := by unfold tellsIntrinsic; split <;> rfl
+
+theorem tellsPropertyName_nothing : tellsPropertyName .nothing E args σ = true := by unfold tellsPropertyName; split <;> first | rfl | (split <;> rfl)
+
+theorem tellsGlobal_nothing : tellsGlobal .nothing E args σ = true := by unfold tellsGlobal; split <;> first | rfl | (split <;> rfl)
+
 end
 
 /-- The theorem that a check says yes where nothing is unknown. A new check needs its own here. -/
@@ -112,7 +128,14 @@ macro "says_yes" : tactic => `(tactic| first
   | exact knowsDiscarded_nothing
   | exact knowsScripts_nothing
   | exact knowsCells_nothing
-  | exact hasFields_nothing)
+  | exact hasFields_nothing
+  | exact tellsComponent_nothing
+  | exact tellsNamed_nothing
+  | exact tellsAllFields_nothing
+  | exact tellsOrder_nothing
+  | exact tellsIntrinsic_nothing
+  | exact tellsPropertyName_nothing
+  | exact tellsGlobal_nothing)
 
 /-- What stands for a primitive in a run with unknowns, and the proof that it can. -/
 structure Carried (M : Model) (p : Env M → List (Value M) → M.Store → Res M (Value M)) where
@@ -176,6 +199,13 @@ theorem carried_nothing (p : Notation.Prim) (hp : p ≠ .garbage) (args : List (
     | exact itself_nothing (knowsScripts_nothing _ _ _)
     | exact itself_nothing (knowsCells_nothing _ _ _)
     | exact itself_nothing (hasFields_nothing _ _ _)
+    | exact itself_nothing (tellsComponent_nothing _ _ _)
+    | exact itself_nothing (tellsNamed_nothing _ _ _)
+    | exact itself_nothing (tellsAllFields_nothing _ _ _)
+    | exact itself_nothing (tellsOrder_nothing _ _ _)
+    | exact itself_nothing (tellsIntrinsic_nothing _ _ _)
+    | exact itself_nothing (tellsPropertyName_nothing _ _ _)
+    | exact itself_nothing (tellsGlobal_nothing _ _ _)
     | rfl
 
 end Facts

@@ -37,9 +37,9 @@ section
 variable (h : Fills M F R) (hR : R σ τ)
 include h hR
 
-theorem listIn_sound {o : Ref} {f : Name} {vs : List (Value M)} (hv : listIn σ o f = some vs) : listIn τ (F.addr o) f = some (vs.map F.val) := by
+theorem listIn_sound {o : Ref} {f : Name} {vs : List (Value M)} (hv : listIn σ o f = some vs) (hf : isSecret f = false := by rfl) : listIn τ (F.addr o) f = some (vs.map F.val) := by
   unfold listIn at hv ⊢
-  rw [h.field o f hR]
+  rw [h.plain o f hR hf]
   split at hv
   · next r e => cases hv; rw [e]; exact congrArg some (h.elems r hR)
   · next e => cases hv; rw [e]; rfl
@@ -47,7 +47,7 @@ theorem listIn_sound {o : Ref} {f : Name} {vs : List (Value M)} (hv : listIn σ 
 
 theorem nameOf_sound {o : Ref} {ps : List (Piece M.toSorts)} (hp : nameOf σ o = some ps) : nameOf τ (F.addr o) = some (ps.map (filled F)) := by
   unfold nameOf at hp ⊢
-  rw [h.field o _ hR, h.field o _ hR]
+  rw [h.plain o _ hR, h.plain o _ hR]
   split at hp
   · next e => cases hp; rw [e]; rfl
   · next e => cases hp; rw [e]; rfl
@@ -58,7 +58,7 @@ theorem attributeOf_sound {v : Value M} {ps : List (Piece M.toSorts)} (hp : attr
   split at hp
   · next a =>
     obtain ⟨name, hn, rfl⟩ := Option.map_eq_some_iff.1 hp
-    simp only [Filling.val, attributeOf, nameOf_sound h hR hn, h.field a _ hR, Option.map_some, List.map_cons, List.map_append, List.map_nil, filled, List.cons_append]
+    simp only [notSecret, Filling.val, attributeOf, nameOf_sound h hR hn, h.said a _ hR, Option.map_some, List.map_cons, List.map_append, List.map_nil, filled, List.cons_append]
   · cases hp
 
 theorem attributesOf_sound : ∀ {vs : List (Value M)} {ps : List (Piece M.toSorts)}, attributesOf σ vs = some ps → attributesOf τ (vs.map F.val) = some (ps.map (filled F))
@@ -73,7 +73,7 @@ theorem attributesOf_sound : ∀ {vs : List (Value M)} {ps : List (Piece M.toSor
 
 theorem namespaceOf_sound {o : Ref} {ps : List (Piece M.toSorts)} (hp : namespaceOf σ o = some ps) : namespaceOf τ (F.addr o) = some (ps.map (filled F)) := by
   unfold namespaceOf at hp ⊢
-  rw [h.field o _ hR]
+  rw [h.plain o _ hR]
   split at hp
   · next e => cases hp; rw [e]; rfl
   · next s e =>
@@ -86,7 +86,7 @@ theorem namespaceOf_sound {o : Ref} {ps : List (Piece M.toSorts)} (hp : namespac
 
 theorem shadowOf_sound {o : Ref} {ls : List (Left M.toSorts)} (hp : shadowOf σ o = some ls) : shadowOf τ (F.addr o) = some (ls.map (filledLeft F)) := by
   unfold shadowOf at hp ⊢
-  rw [h.field o _ hR]
+  rw [h.plain o _ hR]
   split at hp
   · next e => cases hp; rw [e]; rfl
   · next s e =>
@@ -101,8 +101,8 @@ theorem nodeOf_sound {v : Value M} {ps : List (Piece M.toSorts)} {ls : List (Lef
   split at hp
   case h_2 => cases hp
   next o =>
-  have is (f : Name) : (!(M.field τ (F.addr o) f).isAbsent) = !(M.field σ o f).isAbsent := by rw [h.field o f hR, F.isAbsent_val]
-  simp only [Filling.val, nodeOf, is]
+  have is (f : Name) (hf : isSecret f = false) : (!(M.field τ (F.addr o) f).isAbsent) = !(M.field σ o f).isAbsent := by rw [h.plain o f hR hf, F.isAbsent_val]
+  simp only [notSecret, Filling.val, nodeOf, is]
   simp only at hp
   split at hp
   · split at hp
@@ -112,8 +112,8 @@ theorem nodeOf_sound {v : Value M} {ps : List (Piece M.toSorts)} {ls : List (Lef
       simp only [nameOf_sound h hR h₁, namespaceOf_sound h hR h₂, listIn_sound h hR hv, Option.bind_some, attributesOf_sound h hR h₃, shadowOf_sound h hR h₄, listIn_sound h hR h₅,
         map_node, List.map_cons, List.map_append, List.map_nil, filledLeft, filled, List.cons_append]
     · cases hp
-  · split at hp <;> cases hp <;> simp only [h.field o _ hR, List.map_cons, List.map_nil, filled]
-  · cases hp; simp only [h.field o _ hR, List.map_cons, List.map_nil, filled]
+  · split at hp <;> cases hp <;> simp only [notSecret, h.said o _ hR, List.map_cons, List.map_nil, filled]
+  · cases hp; simp only [notSecret, h.said o _ hR, List.map_cons, List.map_nil, filled]
   · cases hp
 
 theorem write_sound : ∀ {fuel : Nat} {ls : List (Left M.toSorts)} {ps : List (Piece M.toSorts)}, write σ fuel ls = some ps →

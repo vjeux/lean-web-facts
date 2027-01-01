@@ -24,7 +24,7 @@ theorem keptContexts_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) : ∀ 
   rw [List.filter_map]
   refine congrArg (List.map F.addr) (List.filter_congr fun c hc => ?_)
   have hk := List.all_eq_true.1 hk c hc
-  simp only [Function.comp, h.field c _ hR]
+  simp only [notSecret, Function.comp, h.said c _ hR]
   revert hk
   generalize M.field σ c n%"discarded" = v
   intro hk
@@ -45,7 +45,7 @@ theorem scriptContext_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) : ∀
   | c :: cs, hk => by
     have ih := scriptContext_eq h hF hR (cs := cs)
     unfold Knowledge.knowsScript at hk
-    simp only [List.map_cons, Prim.scriptContext, h.field c _ hR]
+    simp only [notSecret, List.map_cons, Prim.scriptContext, h.said c _ hR]
     revert hk
     generalize M.field σ c n%"ScriptOrModule" = v
     intro hk
@@ -141,7 +141,7 @@ theorem emptyCell_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) : ∀ {cs
     cases c with
     | record r =>
       have hc := hF.hides (show K.isHidden (M.field σ r n%"WeakRefTarget") = false by simpa only [Bool.not_eq_true'] using hc)
-      simp only [List.map_cons, Filling.val, Prim.emptyCell, h.field r _ hR]
+      simp only [notSecret, List.map_cons, Filling.val, Prim.emptyCell, h.said r _ hR]
       revert hc
       generalize M.field σ r n%"WeakRefTarget" = v
       intro hc
@@ -168,6 +168,23 @@ theorem emptyCell_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) : ∀ {cs
     | real x =>
       rcases hF.real_cases (x := x) (by simpa only [Bool.not_eq_true'] using hc) with e | ⟨_, e⟩ <;> rw [List.map_cons, e] <;> exact ih
     | _ => exact ih
+
+/-- Whether the store says what this component of an execution context is. -/
+def tellsComponent : Check M := fun K _ args _ => match args with
+  | [.record c, .enum f] => K.tellsOf c f
+  | _ => true
+
+/-- Whether it says that of the field that a value names. -/
+def tellsNamed : Check M := fun K _ args _ => match args with
+  | [v, n] => match Prim.fieldNameOf v n with
+    | some (r, f) => K.tellsOf r f
+    | none => true
+  | _ => true
+
+/-- Whether it says that of every field of a Record. -/
+def tellsAllFields : Check M := fun K _ args _ => match args with
+  | [.record r] => !K.hides r
+  | _ => true
 
 /-- Whether the store says something of the binding. -/
 def saysBinding : Check M := fun K _ args _ => match args with
@@ -226,7 +243,7 @@ theorem activeFunction : Follows (M := M) Prim.activeFunction := by
   cases cx with
   | nil => cases args <;> exact .fail
   | cons c cs => cases args with
-    | nil => exact fieldOf_alike h hR c _
+    | nil => exact fieldOf_alike h hR c _ (F.hidden_plain rfl c)
     | cons v vs => exact .fail
 
 theorem seenAsCaller : Follows (M := M) Prim.seenAsCaller := by
@@ -236,7 +253,7 @@ theorem seenAsCaller : Follows (M := M) Prim.seenAsCaller := by
   · simp only [List.map_cons, List.map_nil, Filling.val]
     split <;> exact .ok hR
   · next f =>
-    simp only [List.map_cons, List.map_nil, Filling.val, h.field f _ hR]
+    simp only [notSecret, List.map_cons, List.map_nil, Filling.val, h.said f _ hR]
     generalize M.field σ f n%"Behaviour" = v
     cases v with
     | alg a => simp only [Filling.val]; split <;> first | exact .ok hR | exact .ok (a := Val.obj f) hR
@@ -244,19 +261,70 @@ theorem seenAsCaller : Follows (M := M) Prim.seenAsCaller := by
     | _ => exact .fail
   · exact .fail
 
+/-- A component of an execution context. -/
+theorem component : CarriesIf (M := M) tellsComponent Prim.component := by
+  intro F K R h hF E σ τ hR args hc hs
+  unfold Prim.component
+  split
+  · next c f => exact fieldOf_alike h hR c f (hF.tellsOf hs)
+  · rename_i no
+    have known := hF.of_clears hc
+    rcases args with _ | ⟨v, _ | ⟨w, _ | ⟨x, xs⟩⟩⟩
+    · exact .fail
+    · exact .fail
+    · rw [List.map_cons, List.map_cons, List.map_nil]
+      cases v with
+      | record r =>
+        cases w with
+        | enum f => exact absurd rfl (no r f)
+        | sym s => rw [F.val_known known.tail.head]; exact .fail
+        | real y => rw [F.val_known_real known.tail.head]; exact .fail
+        | _ => exact .fail
+      | sym s => rw [F.val_known known.head]; exact .fail
+      | real y => rw [F.val_known_real known.head]; exact .fail
+      | _ => exact .fail
+    · exact .fail
+
+/-- A copy of a List or a Record, with all that the Record has in it. -/
+theorem copy : CarriesIf (M := M) tellsAllFields Prim.copy := by
+  intro F K R h hF E σ τ hR args hc hs
+  have hk := hF.of_clears hc
+  rcases args with _ | ⟨v, _ | ⟨w, ws⟩⟩
+  · exact .fail
+  · cases v with
+    | list r => exact extended_alike h hR r []
+    | record r =>
+      show Alike F R F.val
+        (match M.kind σ r with | some k => (match M.alloc σ k (M.fields σ r) with | (r', σ) => .ok (.record r') σ) | none => Prim.badArgs σ)
+        (match M.kind τ (F.addr r) with
+          | some k => (match M.alloc τ k (M.fields τ (F.addr r)) with | (r', τ) => .ok (.record r') τ)
+          | none => Prim.badArgs τ)
+      rw [h.kind r hR, h.fields r hR (hF.hidesNot (by simpa only [tellsAllFields, Bool.not_eq_true'] using hs))]
+      cases M.kind σ r with
+      | none => exact .fail
+      | some k => exact alloc_alike h hR k _ .record fun _ => rfl
+    | sym r => rw [List.map_cons, F.val_known hk.head]; exact .fail
+    | _ => exact .fail
+  · cases v with
+    | sym r => rw [List.map_cons, F.val_known hk.head]; exact .fail
+    | _ => exact .fail
+
 /-- "the field named" by a value, which the Record has, or the implementation has in its place. -/
-theorem fieldNamed : Carries (M := M) Prim.fieldNamed := by
-  intro F K R h hF E σ τ hR args hc
+theorem fieldNamed : CarriesIf (M := M) tellsNamed Prim.fieldNamed := by
+  intro F K R h hF E σ τ hR args hc hs
   unfold Prim.fieldNamed
   split
   · next v n =>
     have hc := K.clears_cons hc
     simp only [List.map_cons, List.map_nil, fieldNameOf_eq hF hc.1 (K.clears_cons hc.2).1]
+    have hs : (match Prim.fieldNameOf v n with | some (r, f) => K.tellsOf r f | none => true) = true := hs
+    revert hs
     cases Prim.fieldNameOf v n with
-    | none => exact .fail
+    | none => exact fun _ => .fail
     | some p =>
+      intro hs
       obtain ⟨r, f⟩ := p
-      simp only [Option.map_some, h.field r _ hR]
+      simp only [Option.map_some, h.field r f hR (hF.tellsOf hs), h.plain r Prim.askedBy hR]
       generalize M.field σ r f = u, M.field σ r Prim.askedBy = w
       cases u with
       | absent => cases w <;> first

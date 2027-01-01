@@ -29,6 +29,13 @@ def Knowledge.only (K : Knowledge M.toSorts) : Res M (Value M) → Res M (Value 
     | some _ => .fail unknownFault σ
   | r => r
 
+/-- A field of what an evaluation gives, when the store says what it is. -/
+def Knowledge.getField (K : Knowledge M.toSorts) (E : Env M) (f : Name) : Res M (Value M) → Res M (Value M)
+  | .ok v σ => match K.tellsAt f v with
+    | true => Machine.getField E f (.ok v σ)
+    | false => .fail unknownFault σ
+  | r => Machine.getField E f r
+
 /-- The result, or the Number, the String or the integer that it is known to be. -/
 def Knowledge.actually (K : Knowledge M.toSorts) : Res M (Value M) → Res M (Value M)
   | .ok v σ => .ok (K.exactly v) σ
@@ -140,10 +147,10 @@ mutual
 /-- The value of an expression, and the store after it. -/
 def Knowledge.eval (K : Knowledge M.toSorts) (E : Env M) (L : Locals M) : Exp → M.Store → Res M (Value M)
   | .var i, σ => readLocal (K.exactly (local? L i)) σ
-  | .lit l, σ => readLiteral (Prim.literal E σ l) σ
+  | .lit l, σ => readLiteral (K.literal E σ l) σ
   | .list es, σ => makeList (K.evalAll E L es σ)
   | .record s fs es, σ => makeRecord s fs (K.evalAll E L es σ)
-  | .field e f, σ => K.actually (getField E f (K.only (K.eval E L e σ)))
+  | .field e f, σ => K.actually (K.getField E f (K.only (K.eval E L e σ)))
   | .index e i, σ => K.actually (getElement (K.eval E L i) (K.eval E L e σ))
   | .prim p es, σ => K.actually (K.runPrim p E (K.evalArgs E L es σ))
   | .closure a is, σ => .ok (.closure a (capture L is)) σ
@@ -239,14 +246,20 @@ def Knowledge.compareOrderByValue (K : Knowledge M.toSorts) (op : Compare) (vs :
 /-- Whether a Record or an object has a field, when it is known if the implementation has it. -/
 def Knowledge.hasFieldOf (K : Knowledge M.toSorts) (f : Name) (v : Value M) (σ : M.Store) : Except Fault Bool :=
   match v with
-  | .record r | .obj r => match K.knowsAsked σ r with
+  | .record r | .obj r => match K.tellsOf r f && K.knowsAsked σ r with
     | true => Machine.hasFieldOf f v σ
     | false => .error unknownFault
   | v => Machine.hasFieldOf f v σ
 
 /-- Whether something is an object that has an internal method, when it is known if it is an object. -/
 def Knowledge.hasMethod (K : Knowledge M.toSorts) (E : Env M) (m : Name) (v : Value M) (σ : M.Store) : Except Fault Bool :=
-  orRefuse (when (K.hasKind v) (hasInternalMethod E σ m v))
+  orRefuse (when (K.hasKind v && K.tellsEach m) (hasInternalMethod E σ m v))
+
+/-- Whether an object has an internal slot, when the store says so. -/
+def Knowledge.hasSlotOf (K : Knowledge M.toSorts) (f : Name) (v : Value M) (σ : M.Store) : Except Fault Bool :=
+  match K.tellsAt f v with
+  | true => Machine.hasSlotOf f v σ
+  | false => .error unknownFault
 
 /-- Whether a Parse Node matches one of some alternatives, when nothing else is hidden there. -/
 def Knowledge.isOneOfAlts (K : Knowledge M.toSorts) (alts : List AltPattern) (v : Value M) (σ : M.Store) : Except Fault Bool :=
@@ -275,7 +288,7 @@ def Knowledge.test (K : Knowledge M.toSorts) (E : Env M) (L : Locals M) : Test �
   | .implies c d, σ => ifFalse (fun σ => .ok true σ) (ifTrue (K.test E L d) (K.test E L c σ))
   | .isPresent e, σ => aboutAll onePresent (K.evalArgs E L [e] σ)
   | .hasField e f, σ => about (K.hasFieldOf f) (K.eval E L e σ)
-  | .hasSlot e f, σ => about (hasSlotOf f) (K.eval E L e σ)
+  | .hasSlot e f, σ => about (K.hasSlotOf f) (K.eval E L e σ)
   | .hasInternalMethod e m, σ => about (K.hasMethod E m) (K.eval E L e σ)
   | .contains xs x, σ => aboutAll K.listHas (K.evalAll E L [xs, x] σ)
   | .isInstanceOf e alts, σ => about (K.isOneOfAlts alts) (K.eval E L e σ)
@@ -309,10 +322,10 @@ theorem readLocal_alike (hR : R σ τ) (v : Value M) : Alike F R F.val (readLoca
   · subst h; exact .fail
   · rw [readLocal_there h, readLocal_there fun e => h ((F.val_absent_iff v).1 e)]; exact .ok hR
 
-theorem readLiteral_alike (h : Fills M F R) (hR : R σ τ) (l : Lit) : Alike F R F.val (readLiteral (Prim.literal E σ l) σ) (readLiteral (Prim.literal (F.env E) τ l) τ) := by
-  cases hl : Prim.literal E σ l with
-  | ok v => rw [literal_ok h hR hl]; exact .ok hR
-  | error e => exact .fail fun fails => by rw [literal_fails h hR hl fails]; failed
+theorem readLiteral_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (l : Lit) : Alike F R F.val (readLiteral (K.literal E σ l) σ) (readLiteral (Prim.literal (F.env E) τ l) τ) := by
+  cases hl : K.literal E σ l with
+  | ok v => rw [literal_ok h hF hR hl]; exact .ok hR
+  | error e => exact .fail fun fails => by rw [literal_fails h hF hR hl fails]; failed
 
 theorem prependTo_alike {v : Value M} {x y : Res M (List (Value M))} (h : Alike F R (List.map F.val) x y) :
     Alike F R (List.map F.val) (prependTo v x) (prependTo (F.val v) y) := by
@@ -353,17 +366,23 @@ theorem completionField_alike (hR : R σ τ) (f t : Name) (v w : Value M) :
     | exact .fail
 
 theorem getField_alike (h : Fills M F R) (hF : F.Knows K) (f : Name) {x y : Res M (Value M)} (hx : Alike F R F.val x y) (hn : ∀ v σ, x = .ok v σ → K.of v = none) :
-    Alike F R F.val (getField E f x) (getField (F.env E) f y) := by
+    Alike F R F.val (K.getField E f x) (getField (F.env E) f y) := by
   cases hx with
   | fail => exact .fail
-  | @ok v σ τ hR => cases v with
-    | record r => exact fieldOf_alike h hR r f
+  | @ok v σ τ hR =>
+    unfold Knowledge.getField
+    simp only
+    cases ht : K.tellsAt f v with
+    | false => exact .fail fun both => by rw [hF.both both, Knowledge.tellsAt_nothing] at ht; cases ht
+    | true =>
+    cases v with
+    | record r => exact fieldOf_alike h hR r f (hF.tellsAt ht (.inl rfl))
     | obj r =>
       show Alike F R F.val (match internalMethodOf E σ r f with | .absent => .fail (.stuck f) σ | v => .ok v σ)
         (match internalMethodOf (F.env E) τ (F.addr r) f with | .absent => .fail (.stuck f) τ | v => .ok v τ)
-      rw [internalMethodOf_eq h hR]
+      rw [internalMethodOf_eq h hR r f (hF.tellsAt ht (.inr (.inl rfl)))]
       exact there_or_fail hR _ _
-    | sym r => rw [hF.sym (hn _ _ rfl)]; exact fieldOf_alike h hR r f
+    | sym r => rw [hF.sym (hn _ _ rfl)]; exact fieldOf_alike h hR r f (hF.tellsAt ht (.inr (.inr rfl)))
     | completion t v w => exact completionField_alike hR f t v w
     | _ => exact .fail
 
@@ -752,7 +771,7 @@ mutual
 /-- spec 025 FR2: what an expression gives with unknowns is what it gives with any values in their place. -/
 theorem eval_alike (h : Fills M F R) (hF : F.Knows K) : ∀ (e : Exp) {σ τ : M.Store}, R σ τ → Alike F R F.val (K.eval E L e σ) (Machine.eval (F.env E) (F.locals L) e τ)
   | .var i, _, _, hR => by simp only [Knowledge.eval, Machine.eval, F.local?_locals]; rw [← exactly_eq hF (local? L i)]; exact readLocal_alike hR _
-  | .lit l, _, _, hR => by simp only [Knowledge.eval, Machine.eval]; exact readLiteral_alike h hR l
+  | .lit l, _, _, hR => by simp only [Knowledge.eval, Machine.eval]; exact readLiteral_alike h hF hR l
   | .closure a is, σ, _, hR => by
     simp only [Knowledge.eval, Machine.eval, capture_eq, ← F.vals_eq]
     exact Alike.ok (a := (.closure a (capture L is) : Value M)) hR
@@ -999,7 +1018,7 @@ theorem hasFieldOf_says (h : Fills M F R) (hF : F.Knows K) (f : Name) : Says F R
     unfold Knowledge.hasFieldOf
     simp only
     split
-    · next hk => exact .of_eq (hasField_eq h hF hR hk f)
+    · next hk => exact .of_eq (hasField_eq h hF hR (Bool.and_eq_true_iff.1 hk).2 f (hF.tellsOf (Bool.and_eq_true_iff.1 hk).1))
     · next hk => exact .fails fun both => by rw [hF.both both, knowsAsked_nothing] at hk; cases hk
   | completion t v w => exact .of_eq rfl
   | _ => exact .fails
@@ -1008,15 +1027,19 @@ theorem hasMethod_says (h : Fills M F R) (hF : F.Knows K) (m : Name) : Says F R 
   intro v σ τ hR
   refine orRefuse_same (fun b hb => ?_) fun both => by rw [hF.both both, hasKind_none]; rfl
   obtain ⟨hk, rfl⟩ := when_some hb
-  exact hasInternalMethod_eq h hF hR m hk
+  exact hasInternalMethod_eq h hF hR m (Bool.and_eq_true_iff.1 hk).1 (hF.tellsEach (Bool.and_eq_true_iff.1 hk).2)
 
-theorem hasSlotOf_says (h : Fills M F R) (f : Name) : Says F R F.val (hasSlotOf f) (hasSlotOf f) := by
+theorem hasSlotOf_says (h : Fills M F R) (hF : F.Knows K) (f : Name) : Says F R F.val (K.hasSlotOf f) (hasSlotOf f) := by
   intro v σ τ hR
+  unfold Knowledge.hasSlotOf
+  cases ht : K.tellsAt f v with
+  | false => exact .fails fun both => by rw [hF.both both, Knowledge.tellsAt_nothing] at ht; cases ht
+  | true =>
   cases v with
   | obj r =>
     refine .of_eq ?_
     show Except.ok (isThere (M.field τ (F.addr r) f)) = Except.ok (isThere (M.field σ r f))
-    rw [h.field r f hR, isThere_eq]
+    rw [h.field r f hR (hF.tellsAt ht (.inr (.inl rfl))), isThere_eq]
   | _ => exact .fails
 
 theorem isOneOfAlts_says (hF : F.Knows K) (alts : List AltPattern) : Says F R F.val (K.isOneOfAlts alts) (isOneOfAlts alts) := by
@@ -1224,7 +1247,7 @@ theorem test_alike (h : Fills M F R) (hF : F.Knows K) : ∀ (c : Test) {σ τ : 
     exact ifFalse_alike (ifTrue_alike (test_alike h hF c hR) fun hR => test_alike h hF d hR) fun hR => Alike.ok (a := true) hR
   | .isPresent e, _, _, hR => by simp only [Knowledge.test, Machine.test]; exact aboutAll_alike (evalArgs_alike h hF [e] hR) onePresent_says
   | .hasField e f, _, _, hR => by simp only [Knowledge.test, Machine.test]; exact about_alike (eval_alike h hF e hR) (hasFieldOf_says h hF f)
-  | .hasSlot e f, _, _, hR => by simp only [Knowledge.test, Machine.test]; exact about_alike (eval_alike h hF e hR) (hasSlotOf_says h f)
+  | .hasSlot e f, _, _, hR => by simp only [Knowledge.test, Machine.test]; exact about_alike (eval_alike h hF e hR) (hasSlotOf_says h hF f)
   | .hasInternalMethod e m, _, _, hR => by
     simp only [Knowledge.test, Machine.test]
     exact about_alike (eval_alike h hF e hR) (hasMethod_says h hF m)

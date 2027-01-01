@@ -171,9 +171,10 @@ def Knowledge.seesFrame (K : Knowledge M.toSorts) : Frame M.toSorts → Bool
   | .alg _ _ L _ => K.seesAll L.toList
   | .resumed .. => true
 
-/-- Whether all addresses that something at an address keeps alive are known, and whether it is another agent's. They aren't where the store doesn't say which properties there are. -/
+/-- Whether all addresses that something at an address keeps alive are known, and whether it is another agent's. They aren't where the store doesn't say which properties there are, or what is in
+some fields. -/
 def Knowledge.seesKept (K : Knowledge M.toSorts) (home : Name) (σ : M.Store) (r : Ref) : Bool :=
-  K.sees (M.field σ r n%"AgentSignifier") && (Garbage.isForeign home σ r || K.saysAll r && (M.fields σ r).all K.seesField && K.seesElems σ r (M.length σ r) &&
+  K.sees (M.field σ r n%"AgentSignifier") && !K.hides r && (Garbage.isForeign home σ r || K.saysAll r && (M.fields σ r).all K.seesField && K.seesElems σ r (M.length σ r) &&
     (M.props σ r).all (fun p => K.seesProperty p.2) && (M.bindings σ r).all (fun p => K.seesBinding p.2) && (M.suspended σ r).all K.seesFrame)
 
 theorem addFields_val (hF : F.Knows K) : ∀ {fs : List (Name × Value M)}, fs.all K.seesField = true → ∀ acc : List Ref,
@@ -249,7 +250,7 @@ theorem isForeign_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (home : N
     Garbage.isForeign home τ (F.addr r) = Garbage.isForeign home σ r := by
   have seen := sees_hides hF hs
   unfold Garbage.isForeign
-  rw [h.field r _ hR]
+  rw [h.plain r _ hR]
   revert seen
   generalize M.field σ r n%"AgentSignifier" = v
   intro seen
@@ -258,6 +259,7 @@ theorem isForeign_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (home : N
 theorem kept_val (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (home : Name) {r : Ref} (hs : K.seesKept home σ r = true) (acc : List Ref) :
     Garbage.kept home τ (F.addr r) (acc.map F.addr) = (K.kept home σ r acc).map F.addr := by
   obtain ⟨ha, hs⟩ := Bool.and_eq_true_iff.1 hs
+  obtain ⟨ha, hn⟩ := Bool.and_eq_true_iff.1 ha
   unfold Garbage.kept Knowledge.kept
   rw [isForeign_eq h hF hR home ha]
   cases hf : Garbage.isForeign home σ r with
@@ -267,7 +269,11 @@ theorem kept_val (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (home : Name)
     simp only [Bool.and_eq_true] at hs
     obtain ⟨⟨⟨⟨⟨h₀, h₁⟩, h₂⟩, h₃⟩, h₄⟩, h₅⟩ := hs
     simp only [h.suspended r hR, addFrames_val hF h₅, h.bindings r hR (hF.saysAll h₀), addBindings_val hF h₄, h.props r hR (hF.saysAll h₀), addProps_val hF h₃, h.length r hR, addElems_val h hF hR r h₂,
-      h.fields r hR, addFields_val hF h₁]
+      h.fields r hR (hF.hidesNot (by simpa only [Bool.not_eq_true'] using hn)), addFields_val hF h₁]
+
+/-- What keeps something alive hides no field. -/
+theorem seesKept_said (hF : F.Knows K) {home : Name} {r : Ref} (hs : K.seesKept home σ r = true) : F.secret r = false :=
+  hF.hidesNot (by simpa only [Bool.not_eq_true'] using (Bool.and_eq_true_iff.1 (Bool.and_eq_true_iff.1 hs).1).2)
 
 /-! ## Sets of addresses -/
 
@@ -375,7 +381,7 @@ theorem entriesOf_val (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {map : R
     Garbage.entriesOf τ (F.addr map) = (K.entriesOf σ map).map F.addr := by
   unfold Knowledge.seesEntries at hs
   unfold Garbage.entriesOf Knowledge.entriesOf
-  rw [h.field map _ hR]
+  rw [h.plain map _ hR]
   revert hs
   cases M.field σ map n%"WeakMapData" with
   | list es => intro hs; simp only [Filling.val, h.elems es hR, refsOfList_val hF (Bool.and_eq_true_iff.1 hs).1]
@@ -404,7 +410,7 @@ theorem pairsOf_val (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {map : Ref
   unfold Garbage.pairsOf Knowledge.pairsOf
   rw [entriesOf_val h hF hR hs, List.flatMap_map, List.map_flatMap]
   refine flatMap_eq fun p hp => ?_
-  rw [h.field p _ hR, h.field p _ hR, refs_val hF (seesEntries_entry hs hp).1, List.map_map, List.map_map]
+  rw [h.plain p _ hR, h.plain p _ hR, refs_val hF (seesEntries_entry hs hp).1, List.map_map, List.map_map]
   rfl
 
 theorem pairsOf_seen {map : Ref} (hs : K.seesEntries σ map = true) : ∀ p ∈ K.pairsOf σ map, K.sees p.2 = true := by
@@ -413,9 +419,9 @@ theorem pairsOf_seen {map : Ref} (hs : K.seesEntries σ map = true) : ∀ p ∈ 
   obtain ⟨k, _, rfl⟩ := List.mem_map.1 hp
   exact (seesEntries_entry hs hq).2
 
-theorem isHolder_eq (h : Fills M F R) (hR : R σ τ) (r : Ref) : Garbage.isHolder τ (F.addr r) = Garbage.isHolder σ r := by
+theorem isHolder_eq (h : Fills M F R) (hR : R σ τ) (r : Ref) (hn : F.secret r = false) : Garbage.isHolder τ (F.addr r) = Garbage.isHolder σ r := by
   unfold Garbage.isHolder
-  rw [h.fields r hR, Filling.fields, List.any_map]
+  rw [h.fields r hR hn, Filling.fields, List.any_map]
   rfl
 
 theorem addPairs_filled (hF : F.Knows K) (alone : ∀ r, F.shared r = false) : ∀ {ps : List (Ref × Value M)}, (∀ p ∈ ps, K.sees p.2 = true) → ∀ (todo : List Ref) {m m' : Garbage.Marks M}, MarksFilled F m m' →
@@ -458,7 +464,7 @@ theorem search_filled (h : Fills M F R) (hF : F.Knows K) (alone : ∀ r, F.share
       · cases hs
       next seen =>
       obtain ⟨hk, hw⟩ := Bool.and_eq_true_iff.1 seen
-      rw [hm.waiting, addRefsOfList_val hF hw, kept_val h hF hR home hk, isHolder_eq h hR]
+      rw [hm.waiting, addRefsOfList_val hF hw, kept_val h hF hR home hk, isHolder_eq h hR r (seesKept_said hF hk)]
       generalize K.kept home σ r (K.addRefsOfList (m.waiting r) todo) = next at hs ⊢
       cases hi : Garbage.isHolder σ r with
       | false =>
@@ -515,7 +521,7 @@ theorem seesKept_nothing (home : Name) (r : Ref) : (Knowledge.nothing : Knowledg
   have bindings : ((M.bindings σ r).all fun p => (Knowledge.nothing : Knowledge M.toSorts).seesBinding p.2) = true :=
     List.all_eq_true.2 fun p _ => by cases p.2 <;> simp only [Knowledge.seesBinding, sees_nothing]
   have frames : (M.suspended σ r).all (Knowledge.nothing : Knowledge M.toSorts).seesFrame = true := List.all_eq_true.2 fun f _ => seesFrame_nothing f
-  simp only [Knowledge.seesKept, sees_nothing, show (Knowledge.nothing : Knowledge M.toSorts).saysAll r = true from rfl, fields, seesElems_nothing, props, bindings, frames, Bool.and_self, Bool.or_true]
+  simp only [Knowledge.seesKept, sees_nothing, Knowledge.hides_nothing, Bool.not_false, show (Knowledge.nothing : Knowledge M.toSorts).saysAll r = true from rfl, fields, seesElems_nothing, props, bindings, frames, Bool.and_self, Bool.or_true]
 
 theorem seesEntries_nothing (r : Ref) : (Knowledge.nothing : Knowledge M.toSorts).seesEntries σ r = true := by
   unfold Knowledge.seesEntries
@@ -550,7 +556,7 @@ theorem search_none (h : Fills M F R) (hF : F.Knows K) (alone : ∀ r, F.shared 
         rw [hF.both fails, seesKept_nothing, seesAll_nothing] at unseen; cases unseen
       next seen =>
       obtain ⟨hk, hw⟩ := Bool.and_eq_true_iff.1 seen
-      rw [hm.waiting, addRefsOfList_val hF hw, kept_val h hF hR home hk, isHolder_eq h hR]
+      rw [hm.waiting, addRefsOfList_val hF hw, kept_val h hF hR home hk, isHolder_eq h hR r (seesKept_said hF hk)]
       generalize K.kept home σ r (K.addRefsOfList (m.waiting r) todo) = next at hs ⊢
       cases hi : Garbage.isHolder σ r with
       | false =>
@@ -650,8 +656,8 @@ theorem held_val (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r : Ref} (hs
   unfold Garbage.held Knowledge.held
   have key : ((K.entriesOf σ r).map F.addr).map (fun p => M.field τ p n%"Key") = ((K.entriesOf σ r).map fun p => M.field σ p n%"Key").map F.val := by
     rw [List.map_map, List.map_map]
-    exact congrArg (List.map · _) (funext fun p => h.field p _ hR)
-  rw [h.field r _ hR, h.field r _ hR, elemsOf_val h hF hR h₂, entriesOf_val h hF hR h₄, key, ← List.map_cons, ← List.map_append, List.filter_map]
+    exact congrArg (List.map · _) (funext fun p => h.plain p _ hR)
+  rw [h.plain r _ hR, h.plain r _ hR, elemsOf_val h hF hR h₂, entriesOf_val h hF hR h₄, key, ← List.map_cons, ← List.map_append, List.filter_map]
   refine congrArg (List.map F.val) (List.filter_congr fun v hv => ?_)
   exact isTarget_eq hF (seen v hv)
 
@@ -743,13 +749,13 @@ theorem Prims.garbage : StandsFor (M := M) Knowledge.listGarbage Prim.garbage :=
     · next found hg =>
       have hg' := garbage_filled h hF (hF.allAlone h₀) hR home _ hg
       rw [List.map_append, ← refsOfList_val hF h₂, ← roots_val hF h₁, ← h.elems held hR] at hg'
-      have hs' : M.field τ (F.env E).agent n%"Signifier" = .enum home := (h.field _ _ hR).trans (by rw [hs]; rfl)
+      have hs' : M.field τ (F.env E).agent n%"Signifier" = .enum home := (h.plain _ _ hR).trans (by rw [hs]; rfl)
       simp only [List.map_cons, List.map_nil, Filling.val, Machine.Prim.garbage, hs']
       rw [show Garbage.garbage home τ (Garbage.roots (F.env E).callers (F.env E).context (F.env E).agent ++ Val.refsOfList (M.elems τ (F.addr held))) = _ from hg']
       exact newList_alike h hR found
     · next hn =>
       refine .fail fun fails => ?_
-      have hs' : M.field τ (F.env E).agent n%"Signifier" = .enum home := (h.field _ _ hR).trans (by rw [hs]; rfl)
+      have hs' : M.field τ (F.env E).agent n%"Signifier" = .enum home := (h.plain _ _ hR).trans (by rw [hs]; rfl)
       simp only [List.map_cons, List.map_nil, Filling.val, Machine.Prim.garbage, hs']
       obtain ⟨rfl, none_⟩ := garbage_none h hF (hF.allAlone h₀) hR home _ hn fails
       rw [List.map_append, ← refsOfList_val hF h₂, ← roots_val hF h₁, ← h.elems held hR] at none_

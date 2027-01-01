@@ -58,6 +58,7 @@ structure Agree (F G : Filling S) : Prop where
   sym : ∀ r : Nat, (K.shape r).isSome = true ∨ r < n → F.val (.sym r) = G.val (.sym r)
   marks : ∀ r : Nat, (K.marks r).isIn n r = true → F.marks r = G.marks r := by intros; rfl
   unsaid : ∀ r s, F.unsaid r s = true → G.unsaid r s = true := by exact fun _ _ h => h
+  secret : ∀ r, F.secret r = true → G.secret r = true := by exact fun _ h => h
 
 variable {K n} {F G : Filling S}
 
@@ -158,12 +159,13 @@ structure Filling.Moved (F G : Filling S) : Prop where
   unsaid : G.unsaid = F.unsaid
   shared : G.shared = F.shared
   stays : G.stays = F.stays
+  secret : G.secret = F.secret
   both : G.both = F.both
 
-theorem Filling.Moved.refl (F : Filling S) : F.Moved F := ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+theorem Filling.Moved.refl (F : Filling S) : F.Moved F := ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem Filling.Moved.trans {F G H : Filling S} (h : F.Moved G) (h' : G.Moved H) : F.Moved H :=
-  ⟨h'.unknown.trans h.unknown, h'.marks.trans h.marks, h'.unsaid.trans h.unsaid, h'.shared.trans h.shared, h'.stays.trans h.stays, h'.both.trans h.both⟩
+  ⟨h'.unknown.trans h.unknown, h'.marks.trans h.marks, h'.unsaid.trans h.unsaid, h'.shared.trans h.shared, h'.stays.trans h.stays, h'.secret.trans h.secret, h'.both.trans h.both⟩
 
 theorem Filling.Moved.fixed {F G : Filling S} (h : F.Moved G) (r : Ref) : G.fixed r = F.fixed r := by unfold Filling.fixed; rw [h.shared, h.stays]
 
@@ -176,6 +178,7 @@ def Filling.later (F : Filling S) (n m : Nat) (h : ∀ r : Nat, r < n → (F.add
   unknown := F.unknown
   marks := F.marks
   unsaid := F.unsaid
+  secret := F.secret
   both := F.both
   pure := F.pure
 
@@ -209,7 +212,11 @@ theorem CellFilled.agree (hA : Agree K n F G) {r : Ref} {c d : Cell} (keys : ∀
   simp only [withinCell, Bool.and_eq_true] at hc
   obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅⟩ := hc
   refine ⟨h.kind, ?_, ?_, ?_, ?_, ?_, keys⟩
-  · rw [h.fields, hA.fields h₁]
+  · have less : ∀ f, F.hidden r f = true → G.hidden r f = true := fun f hf => by
+      obtain ⟨hr, hf⟩ := Bool.and_eq_true_iff.1 hf
+      exact Bool.and_eq_true_iff.2 ⟨hA.secret r hr, hf⟩
+    rw [← others_of_less less, h.fields, others_fields, others_of_less less]
+    exact hA.fields (List.all_eq_true.2 fun p hp => List.all_eq_true.1 h₁ p (List.mem_filter.1 hp).1)
   · rw [h.elems, hA.map h₂]
   · have said (p : Key sorts × Property sorts) (hp : p ∈ c.props.toList) := Bool.and_eq_true_iff.1 (List.all_eq_true.1 h₃ p hp)
     exact h.props.of_less (hA.unsaid r) (fun p hp => hA.key (said p hp).1) (fun p hp => hA.property (said p hp).2) keys
@@ -246,14 +253,14 @@ theorem Filled.later (h : Filled F σ τ) (hg : Grows τ τ') (hw : withinStore 
   have below (r : Nat) (hr : r < σ.size) : (F.later σ.size τ'.size lt).addr r = F.addr r := laterAddr_below F.addr hr
   have above (k : Nat) : (F.later σ.size τ'.size lt).addr (σ.size + k) = τ'.size + k := laterAddr_above F.addr σ.size τ'.size k
   have hA : Agree K σ.size F (F.later σ.size τ'.size lt) := by
-    refine ⟨fun r hr => (below r hr).symm, fun r hr => ?_, fun _ _ => rfl, fun _ _ h => h⟩
+    refine ⟨fun r hr => (below r hr).symm, fun r hr => ?_, fun _ _ => rfl, fun _ _ h => h, fun _ h => h⟩
     cases hu : F.unknown r with
     | some w => rw [F.val_sym_unknown hu, (F.later σ.size τ'.size lt).val_sym_unknown (r := r) hu]
     | none =>
       rcases hr with hr | hr
       · exact absurd hu (hs r hr)
       · rw [F.val_sym hu, (F.later σ.size τ'.size lt).val_sym (r := r) hu, below r hr]
-  refine ⟨F.later σ.size τ'.size lt, ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, hA, above, h.alone, fun (r : Nat) => ?_⟩
+  refine ⟨F.later σ.size τ'.size lt, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hA, above, h.alone, fun (r : Nat) => ?_⟩
   by_cases hr : r < σ.size
   · rw [below r hr, hg.same _ (h.addr_lt hr)]
     have hc := h.cells r

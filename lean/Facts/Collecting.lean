@@ -80,7 +80,7 @@ include ht
 theorem emptyTarget_keeps (h : Fills M F R) (alone : ∀ r, F.fixed r = false) (hR : R σ τ) {r : Ref} (hs : K.sees (M.field σ r n%"WeakRefTarget") = true) :
     R (Garbage.emptyTarget isTaken r σ) (Garbage.emptyTarget isTaken' (F.addr r) τ) := by
   unfold Garbage.emptyTarget
-  rw [h.field r _ hR, ht _ hs]
+  rw [h.plain r _ hR, ht _ hs]
   cases isTaken (M.field σ r n%"WeakRefTarget") with
   | true => exact emptyField_keeps h alone hR r _
   | false => exact hR
@@ -95,7 +95,7 @@ theorem emptyMembers_map : ∀ {vs : List (Value M)}, K.seesAll vs = true → Ga
 theorem emptySet_keeps (h : Fills M F R) (hF : F.Knows K) (alone : ∀ r, F.fixed r = false) (hR : R σ τ) {r : Ref} (hs : K.seesSet σ r = true) : R (Garbage.emptySet isTaken r σ) (Garbage.emptySet isTaken' (F.addr r) τ) := by
   unfold Knowledge.seesSet at hs
   unfold Garbage.emptySet
-  rw [h.field r _ hR]
+  rw [h.plain r _ hR]
   revert hs
   cases M.field σ r n%"WeakSetData" with
   | list l =>
@@ -122,7 +122,7 @@ theorem emptyEntries_keeps (h : Fills M F R) (alone : ∀ r, F.fixed r = false) 
     next hv =>
     simp only [List.map_cons, Garbage.emptyEntries]
     refine emptyEntries_keeps h alone ?_ hs
-    rw [h.field p _ hR, ht _ hv]
+    rw [h.plain p _ hR, ht _ hv]
     cases isTaken (M.field σ p n%"Key") with
     | true => exact emptyField_keeps h alone (emptyField_keeps h alone hR p _) p _
     | false => exact hR
@@ -146,10 +146,10 @@ theorem hasTaken_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r : Ref} 
   simp only [Knowledge.seesCells, Bool.and_eq_true] at hs
   obtain ⟨⟨h₁, h₂⟩, h₃⟩ := hs
   unfold Garbage.hasTaken Knowledge.hasTaken
-  rw [h.field r _ hR, elemsOf_val h hF hR h₁, refsOfList_val hF h₂, List.any_map]
+  rw [h.plain r _ hR, elemsOf_val h hF hR h₁, refsOfList_val hF h₂, List.any_map]
   refine any_eq fun c hc => ?_
   show isTaken' (M.field τ (F.addr c) n%"WeakRefTarget") = _
-  rw [h.field c _ hR, ht _ (List.all_eq_true.1 h₃ c hc)]
+  rw [h.plain c _ hR, ht _ (List.all_eq_true.1 h₃ c hc)]
 
 end
 
@@ -318,7 +318,7 @@ theorem takeGarbage_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (vs 
     · next fgs σ' hg =>
       obtain ⟨τ', hg', hR'⟩ := collect_filled h hF alone hR home _ _ hg
       rw [List.map_append, ← refsOfList_val hF h₂, ← roots_val hF h₁, ← h.elems held hR, ← h.elems chosen hR] at hg'
-      have hs' : M.field τ (F.env E).agent n%"Signifier" = .enum home := (h.field _ _ hR).trans (by rw [hs]; rfl)
+      have hs' : M.field τ (F.env E).agent n%"Signifier" = .enum home := (h.plain _ _ hR).trans (by rw [hs]; rfl)
       simp only [List.map_cons, List.map_nil, Filling.val, Act.takeGarbage, hs']
       rw [show Garbage.collect home τ (Garbage.roots (F.env E).callers (cx.map F.addr) (F.env E).agent ++ Val.refsOfList (M.elems τ (F.addr held))) (M.elems τ (F.addr chosen)) = _ from hg']
       have := h.setElems registries (M.elems σ' registries ++ fgs.map .obj) hR' (alone registries)
@@ -329,7 +329,7 @@ theorem takeGarbage_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (vs 
       refine .fail fun fails => ?_
       obtain ⟨rfl, none_⟩ := collect_none h hF alone hR home _ _ hn fails
       rw [List.map_append, ← refsOfList_val hF h₂, ← roots_val hF h₁, ← h.elems held hR, ← h.elems chosen hR] at none_
-      have hs' : M.field τ (F.env E).agent n%"Signifier" = .enum home := (h.field _ _ hR).trans (by rw [hs]; rfl)
+      have hs' : M.field τ (F.env E).agent n%"Signifier" = .enum home := (h.plain _ _ hR).trans (by rw [hs]; rfl)
       simp only [List.map_cons, List.map_nil, Filling.val, Act.takeGarbage, hs']
       rw [show Garbage.collect home τ (Garbage.roots (F.env E).callers (cx.map F.addr) (F.env E).agent ++ Val.refsOfList (M.elems τ (F.addr held))) (M.elems τ (F.addr chosen)) = _ from none_]
       failed

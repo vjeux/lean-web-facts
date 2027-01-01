@@ -46,6 +46,7 @@ def _root_.Facts.Filling.staying (F : Filling S) (n : Nat) (nb : F.both = false)
   unknown := F.unknown
   marks := F.marks
   unsaid := F.unsaid
+  secret := F.secret
   both := F.both
   pure h := Bool.noConfusion (h.symm.trans nb)
 
@@ -63,7 +64,7 @@ theorem knows_staying {M : Model} {F : Filling M.toSorts} {K : Knowledge M.toSor
       show (_ || (Nat.blt r n || K.fixes r)) = true
       rcases Bool.or_eq_true_iff.1 h with h | h
       · rw [h]; simp
-      · rw [hF.stays r h]; simp) fun h => Bool.noConfusion (h.symm.trans nb)
+      · rw [hF.stays r h]; simp) (fun r h => hF.secret r h) fun h => Bool.noConfusion (h.symm.trans nb)
 
 variable {p : Profile} {answers : Answers}
 
@@ -93,7 +94,7 @@ theorem later_call [AnswersFilled answers] [AnswersGrow answers] {P : Machine.Pr
     show (G.shared (σ.size + k) || (Nat.blt (σ.size + k) σ.size || G.stays (σ.size + k))) = false
     rw [h.1, h.2, show Nat.blt (σ.size + k) σ.size = false from Bool.eq_false_iff.2 fun h => by rw [Nat.blt_eq] at h; omega]; rfl
   have filled : Filled (G.staying σ.size nb') σ τ' := by
-    have same : Agree K σ.size G (G.staying σ.size nb') := ⟨fun _ _ => rfl, fun _ _ => Filling.val_congr rfl rfl rfl _, fun _ _ => rfl, fun _ _ h => h⟩
+    have same : Agree K σ.size G (G.staying σ.size nb') := ⟨fun _ _ => rfl, fun _ _ => Filling.val_congr rfl rfl rfl _, fun _ _ => rfl, fun _ _ h => h, fun _ h => h⟩
     exact hR'.agree same rfl (fun _ h => h) alone hw
   have later (r : Nat) (h : (G.staying σ.size nb').fixed r = false) : τ'.size ≤ (G.addr r : Nat) := by
     have h : (G.shared r || (Nat.blt r σ.size || G.stays r)) = false := h

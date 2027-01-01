@@ -47,31 +47,32 @@ theorem methodOf_val (E : Env M) (k m : Name) : F.val (Prim.methodOf E k m) = Pr
   · split <;> rfl
   · rfl
 
-theorem internalMethodOf_eq (h : Fills M F R) (hR : R σ τ) (r : Ref) (m : Name) :
+theorem internalMethodOf_eq (h : Fills M F R) (hR : R σ τ) (r : Ref) (m : Name) (hm : F.hidden r m = false) :
     internalMethodOf (F.env E) τ (F.addr r) m = F.val (internalMethodOf E σ r m) := by
   unfold internalMethodOf
-  rw [h.field r m hR]
+  rw [h.field r m hR hm]
   refine (there_eq (Prim.methodOf (F.env E) n%"ordinary object" m) (fun w => w) _).trans ?_
   cases M.field σ r m <;> first
     | rfl
     | exact (methodOf_val E _ m).symm
 
-theorem hasSlot_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (f : Name) {v : Value M} (hk : K.hasKind v = true) : hasSlot τ f (F.val v) = hasSlot σ f v := by
+theorem hasSlot_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (f : Name) {v : Value M} (hk : K.hasKind v = true) (hf : ∀ r, v = .obj r → F.hidden r f = false) :
+    hasSlot τ f (F.val v) = hasSlot σ f v := by
   cases v with
-  | obj r => simp only [Filling.val, hasSlot, h.field r f hR, isThere_eq]
+  | obj r => simp only [Filling.val, hasSlot, h.field r f hR (hf r rfl), isThere_eq]
   | sym r => rcases hF.cases hk with e | ⟨_, e⟩ | ⟨_, e⟩ <;> rw [e] <;> rfl
   | real x => by_real (hF.hides (not_hidden hk))
   | _ => rfl
 
-theorem hasInternalMethod_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (m : Name) {v : Value M} (hk : K.hasKind v = true) :
+theorem hasInternalMethod_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (m : Name) {v : Value M} (hk : K.hasKind v = true) (hm : ∀ r, F.hidden r m = false) :
     hasInternalMethod (F.env E) τ m (F.val v) = hasInternalMethod E σ m v := by
   cases v with
-  | obj r => simp only [Filling.val, hasInternalMethod, internalMethodOf_eq h hR, isThere_eq]
+  | obj r => simp only [Filling.val, hasInternalMethod, internalMethodOf_eq h hR r m (hm r), isThere_eq]
   | sym r => rcases hF.cases hk with e | ⟨_, e⟩ | ⟨_, e⟩ <;> rw [e] <;> rfl
   | real x => by_real (hF.hides (not_hidden hk))
   | _ => rfl
 
-theorem hasMethodOf_eq (h : Fills M F R) (hR : R σ τ) (k : Name) {m : Name} {r : Ref} (hm : F.hides (M.field σ r m) = false) :
+theorem hasMethodOf_eq (h : Fills M F R) (hR : R σ τ) (k : Name) {m : Name} {r : Ref} (hm : F.hides (M.field σ r m) = false) (hn : F.hidden r m = false) :
     hasMethodOf (F.env E) τ k m (F.addr r) = hasMethodOf E σ k m r := by
   have seen : F.hides (internalMethodOf E σ r m) = false := by
     unfold internalMethodOf
@@ -80,7 +81,7 @@ theorem hasMethodOf_eq (h : Fills M F R) (hR : R σ τ) (k : Name) {m : Name} {r
       | exact id
       | (intro _; simp only; unfold Prim.methodOf; split <;> first | rfl | (split <;> rfl))
   unfold hasMethodOf
-  rw [internalMethodOf_eq h hR]
+  rw [internalMethodOf_eq h hR r m hn]
   revert seen
   generalize internalMethodOf E σ r m = v
   intro seen
@@ -92,14 +93,41 @@ def isMethod (E : Env M) (m : Name) : Bool :=
     | some ms => ms.any fun p => Nat.beq p.1 m
     | none => false
 
+/-- Whether no internal method of ordinary objects has the name of a secret field. -/
+def methodsAreSaid (E : Env M) : Bool :=
+  match E.prog.objects.find? n%"ordinary object" with
+  | some ms => ms.all fun p => !isSecret p.1
+  | none => true
+
 /-- Whether no internal method of an object is hidden. -/
 def Knowledge.knowsMethods (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) (r : Ref) : Bool :=
-  (M.fields σ r).all fun p => !K.isHidden p.2 || !isMethod E p.1
+  (!K.hides r || methodsAreSaid E) && (M.fields σ r).all fun p => !K.isHidden p.2 || !isMethod E p.1
+
+/-- So something is said of each of them. -/
+theorem knowsMethods_said (hF : F.Knows K) {r : Ref} (hm : K.knowsMethods E σ r = true) {m : Name} (is : isMethod E m = true) : F.hidden r m = false := by
+  rcases Bool.or_eq_true_iff.1 (Bool.and_eq_true_iff.1 hm).1 with h | h
+  · exact F.hidden_none (hF.hidesNot (by simpa only [Bool.not_eq_true'] using h)) m
+  · refine F.hidden_plain ?_ r
+    unfold isMethod at is
+    unfold methodsAreSaid at h
+    rcases Bool.or_eq_true_iff.1 is with is | is
+    · rcases Bool.or_eq_true_iff.1 is with is | is
+      · obtain ⟨k, hk, e⟩ := List.any_eq_true.1 is
+        rw [← Nat.eq_of_beq_eq_true e]
+        exact (by decide : ∀ k ∈ functionMethods, isSecret k = false) k hk
+      · rw [← Nat.eq_of_beq_eq_true is]; rfl
+    · cases ho : E.prog.objects.find? n%"ordinary object" with
+      | none => rw [ho] at is; cases is
+      | some ms =>
+        rw [ho] at is h
+        obtain ⟨p, hp, e⟩ := List.any_eq_true.1 is
+        rw [← Nat.eq_of_beq_eq_true e]
+        simpa only [Bool.not_eq_true'] using List.all_eq_true.1 h p hp
 
 theorem knowsMethods_sound (hF : F.Knows K) {r : Ref} (hm : K.knowsMethods E σ r = true) {m : Name} (is : isMethod E m = true) : F.hides (M.field σ r m) = false := by
   rcases field_among σ r m with e | ⟨p, hp, hn, e⟩
   · rw [e]; rfl
-  · have := List.all_eq_true.1 hm p hp
+  · have := List.all_eq_true.1 (Bool.and_eq_true_iff.1 hm).2 p hp
     rw [← Nat.eq_of_beq_eq_true hn, is, Bool.not_true, Bool.or_false, Bool.not_eq_true'] at this
     rw [← e]; exact hF.hides this
 
@@ -111,10 +139,13 @@ theorem functionMethods_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r 
     (hf : ∀ {a b : Name → Name → Bool} {c d : Name → Bool} {m : Name}, (∀ k, a k m = b k m) → c m = d m → f a c m = f b d m) :
     functionMethods.all (f (fun k m => hasMethodOf (F.env E) τ k m (F.addr r)) fun m => isThere (internalMethodOf (F.env E) τ (F.addr r) m)) =
       functionMethods.all (f (fun k m => hasMethodOf E σ k m r) fun m => isThere (internalMethodOf E σ r m)) := by
-  refine all_eq fun m hin => hf (fun k => hasMethodOf_eq h hR k (knowsMethods_sound hF hm ?_)) (by rw [internalMethodOf_eq h hR, isThere_eq])
-  have : functionMethods.any (Nat.beq · m) = true := List.any_eq_true.2 ⟨m, hin, Nat.beq_refl m⟩
-  unfold isMethod
-  rw [this]; rfl
+  refine all_eq fun m hin => ?_
+  have is : isMethod E m = true := by
+    have : functionMethods.any (Nat.beq · m) = true := List.any_eq_true.2 ⟨m, hin, Nat.beq_refl m⟩
+    unfold isMethod
+    rw [this]; rfl
+  have hn := knowsMethods_said hF hm is
+  exact hf (fun k => hasMethodOf_eq h hR k (knowsMethods_sound hF hm is) hn) (by rw [internalMethodOf_eq h hR r m hn, isThere_eq])
 
 theorem isMethod_ordinary {ms : List (Name × AlgId)} (ho : E.prog.objects.find? n%"ordinary object" = some ms) {p : Name × AlgId} (hp : p ∈ ms) : isMethod E p.1 = true := by
   unfold isMethod
@@ -136,7 +167,7 @@ theorem isExotic_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (k : Name)
         refine congr (congrArg and (all_eq fun p hp => ?_))
           (functionMethods_eq h hF hR hm (f := fun a c m => !c m || a k m) fun ha hc => by simp only [ha, hc])
         have seen := knowsMethods_sound hF hm (isMethod_ordinary ho hp)
-        simp only [hasMethodOf_eq h hR _ seen]
+        simp only [hasMethodOf_eq h hR _ seen (knowsMethods_said hF hm (isMethod_ordinary ho hp))]
   | sym r => rcases hF.cases hk with e | ⟨_, e⟩ | ⟨_, e⟩ <;> rw [e] <;> rfl
   | real x => by_real (hF.hides (not_hidden hk))
   | _ => rfl
@@ -148,7 +179,7 @@ theorem isOrdinary_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {r : Ref
   | none => rfl
   | some ms =>
     show (ms.all _ && functionMethods.all _) = (ms.all _ && functionMethods.all _)
-    exact congr (congrArg and (all_eq fun p hp => hasMethodOf_eq h hR _ (knowsMethods_sound hF hm (isMethod_ordinary ho hp))))
+    exact congr (congrArg and (all_eq fun p hp => hasMethodOf_eq h hR _ (knowsMethods_sound hF hm (isMethod_ordinary ho hp)) (knowsMethods_said hF hm (isMethod_ordinary ho hp))))
       (functionMethods_eq h hF hR hm (f := fun a c m => !c m || a n%"ECMAScript function object" m || a n%"built-in function object" m) fun ha hc => by simp only [ha, hc])
 
 theorem isExtensible_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {v : Value M} (hk : K.hasKind v = true) (he : ∀ r, v = .obj r → K.hasKind (M.field σ r n%"Extensible") = true) :
@@ -156,7 +187,7 @@ theorem isExtensible_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {v : V
   cases v with
   | obj r =>
     have he := he r rfl
-    simp only [Filling.val, isExtensible, h.field r _ hR]
+    simp only [notSecret, Filling.val, isExtensible, h.said r _ hR]
     revert he
     generalize M.field σ r n%"Extensible" = w
     intro he
@@ -179,12 +210,13 @@ theorem isRecordOf_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (s : Nam
   | real x => by_real (hF.hides (not_hidden hk))
   | _ => rfl
 
-/-- Whether what a kind of objects depends on is known: the internal methods, or whether an object is extensible. -/
+/-- Whether what a kind of objects depends on is known: the internal methods, or whether an object is extensible, or whether it has code. -/
 def Knowledge.knowsFor (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) (k : Kind) (v : Value M) : Bool :=
   match v with
   | .obj r => match k with
     | .array | .stringExotic | .argumentsExotic | .typedArray | .moduleNamespace | .proxy | .boundFunction | .immutablePrototype | .ordinaryObject => K.knowsMethods E σ r
     | .extensibleObject => K.hasKind (M.field σ r n%"Extensible")
+    | .ecmaScriptFunction => K.tellsOf r n%"ECMAScriptCode"
     | .ordinaryExtensibleObject => K.knowsMethods E σ r && K.hasKind (M.field σ r n%"Extensible")
     | _ => true
   | _ => true
@@ -203,18 +235,20 @@ theorem isKind_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {v : Value M
   cases k <;> simp only [isKind] <;> first
     | exact language
     | exact isRecordOf_eq h hF hR _ kind
-    | exact hasInternalMethod_eq h hF hR _ kind
-    | exact hasSlot_eq h hF hR _ kind
+    | exact hasInternalMethod_eq h hF hR _ kind (F.hidden_plain rfl)
+    | exact hasSlot_eq h hF hR _ kind fun r _ => F.hidden_plain rfl r
+    | exact hasSlot_eq h hF hR _ kind fun r e => hF.tellsOf (by rw [e] at hk; exact hk)
     | exact isExotic_eq h hF hR _ kind (methods fun _ e => by rw [e]; rfl)
     | exact isExtensible_eq h hF hR kind (fun _ e => by rw [e] at hk; exact hk)
-    | (rw [isExotic_eq h hF hR _ kind (methods fun _ e => by rw [e]; rfl), hasInternalMethod_eq h hF hR _ kind]; done)
+    | (rw [isExotic_eq h hF hR _ kind (methods fun _ e => by rw [e]; rfl), hasInternalMethod_eq h hF hR _ kind (F.hidden_plain rfl)]; done)
     | (cases v <;> first
         | rfl
         | (rw [hs _ rfl] <;> rfl)
         | (rw [hx _ rfl] <;> rfl)
         | (rename_i t n; cases n <;> rfl)
         | exact isOrdinary_eq h hF hR hk
-        | exact hasMethodOf_eq h hR _ (knowsMethods_sound hF hk (by unfold isMethod; rw [show Nat.beq n%"SetPrototypeOf" n%"SetPrototypeOf" = true from rfl, Bool.or_true]; rfl))
+        | (have is : isMethod E n%"SetPrototypeOf" = true := by unfold isMethod; rw [show Nat.beq n%"SetPrototypeOf" n%"SetPrototypeOf" = true from rfl, Bool.or_true]; rfl
+           exact hasMethodOf_eq h hR _ (knowsMethods_sound hF hk is) (knowsMethods_said hF hk is))
         | (rename_i r
            obtain ⟨hm, he⟩ := Bool.and_eq_true_iff.1 (show (K.knowsMethods E σ r && K.hasKind (M.field σ r n%"Extensible")) = true from hk)
            show (isOrdinary (F.env E) τ (F.addr r) && isExtensible τ (F.val (.obj r))) = (isOrdinary E σ r && isExtensible σ (.obj r))
@@ -226,7 +260,7 @@ theorem realmOf_eq (h : Fills M F R) (hR : R σ τ) : Prim.realmOf (F.env E) τ 
   obtain ⟨P, callers, cx, ag⟩ := E
   cases cx with
   | nil => rfl
-  | cons c cs => exact h.field c _ hR
+  | cons c cs => exact h.plain c _ hR
 
 /-- Whether the intrinsic objects of the current realm are no hidden part of it. -/
 def Knowledge.knowsIntrinsics (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) : Bool :=
@@ -234,7 +268,7 @@ def Knowledge.knowsIntrinsics (K : Knowledge M.toSorts) (E : Env M) (σ : M.Stor
   | .record r => !K.isHidden (M.field σ r n%"Intrinsics")
   | v => !K.isHidden v
 
-theorem intrinsic_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (hk : K.knowsIntrinsics E σ = true) (x : Name) :
+theorem intrinsic_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (hk : K.knowsIntrinsics E σ = true) (x : Name) (hn : ∀ r, F.hidden r x = false) :
     Prim.intrinsic (F.env E) x τ = (Prim.intrinsic E x σ).map F.val := by
   unfold Knowledge.knowsIntrinsics at hk
   unfold Prim.intrinsic
@@ -245,13 +279,13 @@ theorem intrinsic_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (hk : K.k
   cases v with
   | record r =>
     have hk : (!K.isHidden (M.field σ r n%"Intrinsics")) = true := hk
-    simp only [Filling.val, h.field r _ hR]
+    simp only [notSecret, Filling.val, h.said r _ hR]
     revert hk
     generalize M.field σ r n%"Intrinsics" = w
     intro hk
     cases w with
     | record s =>
-      simp only [Filling.val, h.field s _ hR]
+      simp only [Filling.val, h.field s x hR (hn s)]
       refine (there_eq none some _).trans ?_
       cases M.field σ s x <;> rfl
     | sym s => by_unknown
@@ -262,29 +296,48 @@ theorem intrinsic_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (hk : K.k
   | _ => rfl
 
 /-- An intrinsic object that is found is where it was. -/
-theorem intrinsic_some (h : Fills M F R) (hR : R σ τ) {x : Name} {v : Value M} (hv : Prim.intrinsic E x σ = some v) : Prim.intrinsic (F.env E) x τ = some (F.val v) := by
+theorem intrinsic_some (h : Fills M F R) (hR : R σ τ) {x : Name} {v : Value M} (hn : ∀ r, F.hidden r x = false) (hv : Prim.intrinsic E x σ = some v) :
+    Prim.intrinsic (F.env E) x τ = some (F.val v) := by
   unfold Prim.intrinsic at hv ⊢
   rw [realmOf_eq h hR]
   revert hv
   cases Prim.realmOf E σ with
   | record r =>
-    simp only [Filling.val, h.field r _ hR]
+    simp only [notSecret, Filling.val, h.said r _ hR]
     cases M.field σ r n%"Intrinsics" with
     | record s =>
-      simp only [Filling.val, h.field s _ hR]
+      simp only [Filling.val, h.field s x hR (hn s)]
       refine fun hv => (there_eq none some _).trans ?_
       revert hv
       cases M.field σ s x <;> intro hv <;> first | (cases hv; done) | (cases hv; rfl)
     | _ => exact nofun
   | _ => exact nofun
 
+/-- Whether the store says what a literal is: no intrinsic object and no Symbol has the name of a secret field. -/
+def Knowledge.saysLiteral (K : Knowledge M.toSorts) : Lit → Bool
+  | .intrinsic x | .symbol x => K.tellsEach x
+  | _ => true
+
+/-- The value of a literal, when the store says what it is. -/
+def Knowledge.literal (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) (l : Lit) : Except Fault (Value M) :=
+  match K.saysLiteral l with
+  | true => Prim.literal E σ l
+  | false => .error unknownFault
+
+@[simp] theorem literal_nothing (E : Env M) (σ : M.Store) (l : Lit) : (Knowledge.nothing : Knowledge M.toSorts).literal E σ l = Prim.literal E σ l := by cases l <;> rfl
+
 /-- Whether it is known that there is no such literal, when there is none. -/
 def Knowledge.knowsLiteral (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) : Lit → Bool
-  | .intrinsic _ => K.knowsIntrinsics E σ
+  | .intrinsic x => K.tellsEach x && K.knowsIntrinsics E σ
+  | .symbol x => K.tellsEach x
   | _ => true
 
 /-- A literal that has a value has that one. -/
-theorem literal_ok (h : Fills M F R) (hR : R σ τ) {l : Lit} {v : Value M} (hv : Prim.literal E σ l = .ok v) : Prim.literal (F.env E) τ l = .ok (F.val v) := by
+theorem literal_ok (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {l : Lit} {v : Value M} (hv : K.literal E σ l = .ok v) : Prim.literal (F.env E) τ l = .ok (F.val v) := by
+  unfold Knowledge.literal at hv
+  split at hv
+  case h_2 => cases hv
+  next hs =>
   cases l with
   | number n => cases n with
     | infinity b => cases b <;> cases hv <;> rfl
@@ -293,19 +346,24 @@ theorem literal_ok (h : Fills M F R) (hR : R σ τ) {l : Lit} {v : Value M} (hv 
   | intrinsic x =>
     simp only [Prim.literal] at hv ⊢
     split at hv
-    · next hi => cases hv; rw [intrinsic_some h hR hi]
+    · next hi => cases hv; rw [intrinsic_some h hR (hF.tellsEach hs) hi]
     · cases hv
   | symbol x =>
-    have hf : M.field τ (F.env E).agent x = F.val (M.field σ E.agent x) := h.field _ x hR
+    have hf : M.field τ (F.env E).agent x = F.val (M.field σ E.agent x) := h.field _ x hR (hF.tellsEach hs _)
     simp only [Prim.literal, hf] at hv ⊢
     refine (there_eq (α := Except Fault (Value M)) (.error (.unsupported x)) .ok _).trans ?_
     revert hv
     cases M.field σ E.agent x <;> intro hv <;> first | (cases hv; done) | (cases hv; rfl)
   | _ => cases hv; rfl
 
+/-- Where it is known that there is no such literal, the store says so. -/
+theorem literal_known {l : Lit} (hk : K.knowsLiteral E σ l = true) : K.literal E σ l = Prim.literal E σ l := by
+  have hs : K.saysLiteral l = true := by cases l <;> first | rfl | exact (Bool.and_eq_true_iff.1 hk).1 | exact hk
+  unfold Knowledge.literal; rw [hs]
+
 theorem literal_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {l : Lit} (hk : K.knowsLiteral E σ l = true) : Prim.literal (F.env E) τ l = (Prim.literal E σ l).map F.val := by
   cases hv : Prim.literal E σ l with
-  | ok v => exact literal_ok h hR hv
+  | ok v => exact literal_ok h hF hR ((literal_known hk).trans hv)
   | error e =>
     cases l with
     | number n => cases n with
@@ -313,12 +371,13 @@ theorem literal_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {l : Lit} (
       | _ => cases hv
     | infinity b => cases b <;> cases hv
     | intrinsic x =>
-      simp only [Prim.literal, intrinsic_eq h hF hR hk] at hv ⊢
+      obtain ⟨hn, hk⟩ := Bool.and_eq_true_iff.1 hk
+      simp only [Prim.literal, intrinsic_eq h hF hR hk x (hF.tellsEach hn)] at hv ⊢
       cases hi : Prim.intrinsic E x σ with
       | none => rw [hi] at hv; cases hv; rfl
       | some => rw [hi] at hv; cases hv
     | symbol x =>
-      have hf : M.field τ (F.env E).agent x = F.val (M.field σ E.agent x) := h.field _ x hR
+      have hf : M.field τ (F.env E).agent x = F.val (M.field σ E.agent x) := h.field _ x hR (hF.tellsEach hk _)
       simp only [Prim.literal, hf] at hv ⊢
       refine (there_eq (α := Except Fault (Value M)) (.error (.unsupported x)) .ok _).trans ?_
       revert hv
@@ -332,15 +391,20 @@ theorem knowsIntrinsics_nothing (E : Env M) (σ : M.Store) : (Knowledge.nothing 
 theorem knowsLiteral_nothing (E : Env M) (σ : M.Store) (l : Lit) : (Knowledge.nothing : Knowledge M.toSorts).knowsLiteral E σ l = true := by
   cases l <;> first
     | rfl
-    | exact knowsIntrinsics_nothing E σ
+    | (show (true && _) = true; rw [Bool.true_and]; exact knowsIntrinsics_nothing E σ)
 
 /-- Where both runs have to fail alike, a literal has a value in both or in none. -/
 theorem literal_both (h : Fills M F R) (hR : R σ τ) (both : F.both = true) (l : Lit) : Prim.literal (F.env E) τ l = (Prim.literal E σ l).map F.val :=
   literal_eq h (F.both_knows both) hR (knowsLiteral_nothing E σ l)
 
 /-- No literal is too much for an implementation. So where the other run has to fail alike, nothing is unknown. -/
-theorem literal_fails (h : Fills M F R) (hR : R σ τ) {l : Lit} {why : Fault} (hl : Prim.literal E σ l = .error why) (fails : F.fails why = true) :
+theorem literal_fails (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {l : Lit} {why : Fault} (hl : K.literal E σ l = .error why) (fails : F.fails why = true) :
     Prim.literal (F.env E) τ l = .error why := by
+  have hl : Prim.literal E σ l = .error why := by
+    unfold Knowledge.literal at hl
+    split at hl
+    · exact hl
+    · next no => cases hl; rw [hF.both (Filling.both_of rfl fails)] at no; cases l <;> cases no
   have is : isLimit why = false := by
     cases l with
     | number n => cases n with
@@ -519,7 +583,7 @@ theorem when_some {known a b : Bool} (h : when known a = some b) : known = true 
 mutual
 /-- Whether a value is of a type (`isAIn`), when that is so whatever the unknowns are. By value, whether an unknown is an integer depends on which one it is. -/
 def Knowledge.isAIn (K : Knowledge M.toSorts) (byValue : Bool) (E : Env M) (σ : M.Store) : Ty → Value M → Option Bool
-  | .lit l, v => match Prim.literal E σ l with
+  | .lit l, v => match K.literal E σ l with
     | .ok w => K.sameIn byValue v w
     | .error _ => when (K.knowsLiteral E σ l) false
   | .recordWith fs ts, v => match v with
@@ -540,7 +604,7 @@ def Knowledge.isAIn (K : Knowledge M.toSorts) (byValue : Bool) (E : Env M) (σ :
     | v => when (!K.isHidden v) false
   | .either ts, v => K.isAnyOfIn byValue E σ ts v
   | .butNot t u, v => both (fun a b => a && !b) (K.isAIn byValue E σ t v) (K.isAIn byValue E σ u v)
-  | .interval t lo hi, v => match K.of v, Prim.literal E σ lo, Prim.literal E σ hi with
+  | .interval t lo hi, v => match K.of v, K.literal E σ lo, K.literal E σ hi with
     | none, .ok a, .ok b => match (K.of a).isNone && (K.of b).isNone with
       | true => both (· && ·) (K.isAIn byValue E σ t v) (some (isBetween byValue a v b))
       | false => none
@@ -563,7 +627,9 @@ def Knowledge.isAIn (K : Knowledge M.toSorts) (byValue : Bool) (E : Env M) (σ :
   | .record s, v => K.byShape (.record s) v (isRecordOf E σ s v)
   | .node nt, v => K.byShape (.node nt) v (Machine.isA E σ (.node nt) v)
   | .errorObject t, v => K.byShape (.errorObject t) v (hasSlot σ n%"ErrorData" v)
-  | .withSlot f, v => K.byShape (.withSlot f) v (hasSlot σ f v)
+  | .withSlot f, v => match K.tellsAt f v with
+    | true => K.byShape (.withSlot f) v (hasSlot σ f v)
+    | false => none
 /-- The same for one of some types. -/
 def Knowledge.isAnyOfIn (K : Knowledge M.toSorts) (byValue : Bool) (E : Env M) (σ : M.Store) : List Ty → Value M → Option Bool
   | [], _ => some false
@@ -572,10 +638,11 @@ def Knowledge.isAnyOfIn (K : Knowledge M.toSorts) (byValue : Bool) (E : Env M) (
     | r => r
 /-- The same for the fields of a Record. -/
 def Knowledge.fieldsAreIn (K : Knowledge M.toSorts) (byValue : Bool) (E : Env M) (σ : M.Store) (r : Ref) : List Name → List Ty → Option Bool
-  | f :: fs, t :: ts => match (M.field σ r f).isAbsent, K.isAIn byValue E σ t (M.field σ r f) with
-    | true, _ => some false
-    | false, some true => K.fieldsAreIn byValue E σ r fs ts
-    | false, r => r
+  | f :: fs, t :: ts => match K.tellsOf r f, (M.field σ r f).isAbsent, K.isAIn byValue E σ t (M.field σ r f) with
+    | false, _, _ => none
+    | true, true, _ => some false
+    | true, false, some true => K.fieldsAreIn byValue E σ r fs ts
+    | true, false, r => r
   | [], [] => some true
   | _, _ => some false
 /-- What the shape of an unknown says of a type, and of another value what is so. -/
@@ -639,15 +706,20 @@ theorem Knowledge.isAIn_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) 
   | .record s, v, _, hb => by
     simp only [Knowledge.isAIn] at hb
     exact byShape_sound hF hb (fun _ => rfl) fun hv => isRecordOf_eq h hF hR s (hasKind_of hv)
-  | .errorObject _, v, _, hb | .withSlot _, v, _, hb => by
+  | .errorObject _, v, _, hb => by
     simp only [Knowledge.isAIn] at hb
-    exact byShape_sound hF hb (fun _ => rfl) fun hv => hasSlot_eq h hF hR _ (hasKind_of hv)
+    exact byShape_sound hF hb (fun _ => rfl) fun hv => hasSlot_eq h hF hR _ (hasKind_of hv) fun r _ => F.hidden_plain rfl r
+  | .withSlot _, v, _, hb => by
+    simp only [Knowledge.isAIn] at hb
+    split at hb
+    case h_2 => cases hb
+    next hs => exact byShape_sound hF hb (fun _ => rfl) fun hv => hasSlot_eq h hF hR _ (hasKind_of hv) fun r e => hF.tellsAt hs (.inr (.inl e))
   | .lit l, v, b, hb => by
     simp only [Knowledge.isAIn] at hb
     simp only [Machine.isAIn]
     split at hb
-    · next w hw => rw [literal_ok h hR hw]; exact Knowledge.sameIn_sound hF hb
-    · next hw => obtain ⟨hk, rfl⟩ := when_some hb; rw [literal_eq h hF hR hk, hw]; rfl
+    · next w hw => rw [literal_ok h hF hR hw]; exact Knowledge.sameIn_sound hF hb
+    · next hw => obtain ⟨hk, rfl⟩ := when_some hb; rw [literal_known hk] at hw; rw [literal_eq h hF hR hk, hw]; rfl
   | .recordWith fs ts, v, b, hb => by
     simp only [Knowledge.isAIn] at hb
     split at hb
@@ -721,7 +793,7 @@ theorem Knowledge.isAIn_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) 
     simp only [Machine.isAIn]
     split at hb
     · next a c hv ha hc =>
-      rw [literal_ok h hR ha, literal_ok h hR hc]
+      rw [literal_ok h hF hR ha, literal_ok h hF hR hc]
       split at hb
       · next hn =>
         rw [Bool.and_eq_true, Option.isNone_iff_eq_none, Option.isNone_iff_eq_none] at hn
@@ -740,7 +812,7 @@ theorem Knowledge.isAIn_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) 
       | error => rfl
       | ok a => cases hc : Prim.literal E σ hi with
         | error => rfl
-        | ok c => exact absurd hc (hne a c ha)
+        | ok c => exact absurd ((literal_known hk₂).trans hc) (hne a c ((literal_known hk₁).trans ha))
     · cases hb
 theorem Knowledge.isAnyOfIn_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {byValue : Bool} : ∀ {ts : List Ty} {v : Value M} {b : Bool},
     K.isAnyOfIn byValue E σ ts v = some b → Machine.isAnyOfIn byValue (F.env E) τ ts (F.val v) = b
@@ -769,11 +841,12 @@ theorem Knowledge.fieldsAreIn_sound (h : Fills M F R) (hF : F.Knows K) (hR : R �
         | (simp only [Val.isAbsent, Bool.not_false, Bool.true_and]
            split <;> simp only [*, Bool.true_and, Bool.false_and])
     simp only [Knowledge.fieldsAreIn] at hb
-    rw [cons, h.field r f hR, F.isAbsent_val]
     split at hb
-    · next ha => cases hb; rw [ha]; rfl
-    · next ha ht => rw [ha, Knowledge.isAIn_sound h hF hR ht, Knowledge.fieldsAreIn_sound h hF hR r hb]; rfl
-    · next ha hn =>
+    · cases hb
+    · next hf ha => cases hb; rw [cons, h.field r f hR (hF.tellsOf hf), F.isAbsent_val, ha]; rfl
+    · next hf ha ht => rw [cons, h.field r f hR (hF.tellsOf hf), F.isAbsent_val, ha, Knowledge.isAIn_sound h hF hR ht, Knowledge.fieldsAreIn_sound h hF hR r hb]; rfl
+    · next hf ha hn =>
+      rw [cons, h.field r f hR (hF.tellsOf hf), F.isAbsent_val]
       cases b with
       | true => exact absurd hb hn
       | false => rw [ha, Knowledge.isAIn_sound h hF hR hb]; rfl
@@ -796,12 +869,13 @@ theorem amongIn_nothing (byValue : Bool) (v : Value M) : ∀ ws : List (Value M)
     | true => rfl
     | false => exact amongIn_nothing byValue v ws
 
-theorem knowsMethods_nothing (r : Ref) : (Knowledge.nothing : Knowledge M.toSorts).knowsMethods E σ r = true := List.all_eq_true.2 fun p _ => by rw [isHidden_none]; rfl
+theorem knowsMethods_nothing (r : Ref) : (Knowledge.nothing : Knowledge M.toSorts).knowsMethods E σ r = true :=
+  Bool.and_eq_true_iff.2 ⟨rfl, List.all_eq_true.2 fun p _ => by rw [isHidden_none]; rfl⟩
 
 theorem knowsFor_nothing (k : Kind) (v : Value M) : (Knowledge.nothing : Knowledge M.toSorts).knowsFor E σ k v = true := by
   unfold Knowledge.knowsFor
   split
-  · split <;> simp only [knowsMethods_nothing, hasKind_none, Bool.and_self]
+  · split <;> first | rfl | simp only [knowsMethods_nothing, hasKind_none, Bool.and_self]
   · rfl
 
 theorem everyOne_isSome {f : Value M → Option Bool} (hf : ∀ v, (f v).isSome = true) : ∀ vs : List (Value M), (everyOne f vs).isSome = true
@@ -825,7 +899,7 @@ mutual
 theorem isAIn_nothing (byValue : Bool) : ∀ (t : Ty) (v : Value M), ((Knowledge.nothing : Knowledge M.toSorts).isAIn byValue E σ t v).isSome = true
   | .any, _ => by simp only [Knowledge.isAIn]; rfl
   | .undefined, _ | .null, _ | .boolean, _ | .string, _ | .symbol, _ | .number, _ | .bigint, _ | .object, _ | .node _, _ | .record _, _ | .errorObject _, _
-  | .withSlot _, _ => by simp only [Knowledge.isAIn, byShape_nothing]; rfl
+  | .withSlot _, _ => by simp only [Knowledge.isAIn, Knowledge.tellsAt_nothing, byShape_nothing]; rfl
   | .kind k, v => by
     simp only [Knowledge.isAIn, of_nothing, knowsFor_nothing]
     cases byValue && isOfQuantity k <;> rfl
@@ -880,6 +954,7 @@ theorem fieldsAreIn_nothing (byValue : Bool) (r : Ref) : ∀ (fs : List Name) (t
   | f :: fs, t :: ts => by
     simp only [Knowledge.fieldsAreIn]
     split
+    · next no => cases no
     · rfl
     · exact fieldsAreIn_nothing byValue r fs ts
     · exact isAIn_nothing byValue t _

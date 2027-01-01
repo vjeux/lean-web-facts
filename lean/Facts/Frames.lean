@@ -90,7 +90,7 @@ theorem depth?_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {cx : List R
   | nil => rfl
   | cons c cs =>
     simp only [Knowledge.clearDepth] at hd
-    simp only [List.map_cons, Act.depth?, h.field c _ hR]
+    simp only [notSecret, List.map_cons, Act.depth?, h.said c _ hR]
     revert hd
     generalize M.field σ c n%"depth" = v
     intro hd
@@ -183,27 +183,38 @@ theorem newError_fails (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {c : Na
     (he : Machine.Prim.newError E [.enum c] σ = .fail why ρ) : ∃ why' ρ', Machine.Prim.newError (F.env E) [.enum c] τ = .fail why' ρ' := by
   unfold Machine.Prim.newError at he ⊢
   simp only at he ⊢
-  rw [intrinsic_eq h hF hR hk]
+  rw [intrinsic_eq h hF hR hk _ (F.hidden_plain (prototype_said c))]
   cases hi : Prim.intrinsic E (c * 2 ^ 80 + n%".prototype") σ with
   | none => exact ⟨_, _, rfl⟩
   | some => rw [hi] at he; cases he
 
 /-! ## What a call runs -/
 
+/-- Whether the store says which algorithm an internal method is, and everything of a text. -/
+def Knowledge.tellsCallee (K : Knowledge M.toSorts) (f : Callee) (vs : List (Value M)) : Bool :=
+  match f, vs with
+  | .internalMethod m, .obj r :: _ => K.tellsOf r m
+  | .sdo _, .node t _ :: _ => !K.hides t
+  | _, _ => true
+
+theorem tellsCallee_nothing (f : Callee) (vs : List (Value M)) : (Knowledge.nothing : Knowledge M.toSorts).tellsCallee f vs = true := by unfold Knowledge.tellsCallee; split <;> rfl
+
 /-- The algorithm and its arguments, the unknowns filled in. -/
 def Filling.target (F : Filling M.toSorts) (t : Target M) : Target M := ⟨t.alg, t.args.map F.val, t.lenient⟩
 
-/-- What a call runs (`Machine.resolve`), when it isn't hidden that other steps are in the place of those of the rule for a Parse Node. -/
+/-- What a call runs (`Machine.resolve`), when it isn't hidden that other steps are in the place of those of the rule for a Parse Node, and the store says which algorithm an internal method is. -/
 def Knowledge.resolve (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) (f : Callee) (vs : List (Value M)) : Except Fault (Target M) :=
-  match Machine.resolve E σ f vs with
-  | .ok t => match f, t.args with
-    | .sdo op, .node tree n :: _ => match Nat.beq op n%"Evaluation" && K.isHidden (M.field σ tree (evaluationOf n)) with
-      | true => .error unknownFault
-      | false => .ok t
-    | _, _ => .ok t
-  | .error why => .error why
+  match K.tellsCallee f vs with
+  | true => match Machine.resolve E σ f vs with
+    | .ok t => match f, t.args with
+      | .sdo op, .node tree n :: _ => match Nat.beq op n%"Evaluation" && K.isHidden (M.field σ tree (evaluationOf n)) with
+        | true => .error unknownFault
+        | false => .ok t
+      | _, _ => .ok t
+    | .error why => .error why
+  | false => .error unknownFault
 
-theorem ruleTarget_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {op : Name} {t : Ref} {args : List (Value M)} {r : Rule} {n : ParseNode}
+theorem ruleTarget_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {op : Name} {t : Ref} {args : List (Value M)} {r : Rule} {n : ParseNode} (hn : F.secret t = false)
     (hs : ∀ tree n' more, (ruleTarget σ op t args r n).args = .node tree n' :: more → (Nat.beq op n%"Evaluation" && K.isHidden (M.field σ tree (evaluationOf n'))) = false) :
     ruleTarget τ op (F.addr t) (args.map F.val) r n = F.target (ruleTarget σ op t args r n) := by
   have hk : (⟨r.proc, .node (F.addr t) n :: kidArgs (F.addr t) n.kids r.kids ++ args.map F.val, false⟩ : Target M) =
@@ -213,7 +224,7 @@ theorem ruleTarget_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {op : Na
   split
   · next ho =>
     simp only [ho] at hs
-    rw [h.field t _ hR]
+    rw [h.field t _ hR (F.hidden_none hn _)]
     cases hv : M.field σ t (evaluationOf n) with
     | closure a vs => simp only [Filling.val, F.vals_eq, Filling.target]
     | sym s => obtain ⟨⟨w, hw⟩, e⟩ := F.val_sym_lang s; rw [e]; cases w <;> first | (cases hw; done) | exact hk
@@ -243,6 +254,10 @@ theorem behaviourArgs_eq (P : Machine.Program) (a : AlgId) (this newTarget : Val
 theorem resolve_fails (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {f : Callee} {vs : List (Value M)} {why : Fault} (ht : K.resolve E σ f vs = .error why) (fails : F.fails why = true) :
     Machine.resolve (F.env E) τ f (vs.map F.val) = .error why := by
   unfold Knowledge.resolve at ht
+  split at ht
+  case h_2 no => cases ht; rw [hF.both (Filling.both_of rfl fails), tellsCallee_nothing] at no; cases no
+  next said =>
+  clear said
   split at ht
   · split at ht
     · split at ht <;> cases ht
@@ -277,7 +292,7 @@ theorem resolve_fails (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {f : Cal
       · next hk => cases hr; rw [hk]
     · next m r args =>
       show (match internalMethodOf (F.env E) τ (F.addr r) m with | .alg a => _ | .closure a caps => _ | _ => _ : Except Fault (Target M)) = _
-      rw [internalMethodOf_eq h hR]
+      rw [internalMethodOf_eq h hR r m (F.both_hidden both r m)]
       split at hr <;> cases hr
       next ha hc =>
       cases hv : internalMethodOf E σ r m with
@@ -308,9 +323,16 @@ theorem resolve_fails (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {f : Cal
 /-- What a call runs, if it is known, is what it runs with any values in the place of the unknowns. -/
 theorem resolve_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {f : Callee} {vs : List (Value M)} {t : Target M} (ht : K.resolve E σ f vs = .ok t) :
     Machine.resolve (F.env E) τ f (vs.map F.val) = .ok (F.target t) := by
+  have said : K.tellsCallee f vs = true := by
+    unfold Knowledge.resolve at ht
+    split at ht
+    · assumption
+    · cases ht
   have known : Machine.resolve E σ f vs = .ok t ∧ ∀ op tree n more, f = .sdo op → t.args = .node tree n :: more →
       (Nat.beq op n%"Evaluation" && K.isHidden (M.field σ tree (evaluationOf n))) = false := by
     unfold Knowledge.resolve at ht
+    rw [said] at ht
+    simp only at ht
     split at ht
     case h_2 => cases ht
     next t' ht' =>
@@ -338,7 +360,7 @@ theorem resolve_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {f : Cal
     · cases ht
   · next m r args =>
     show (match internalMethodOf (F.env E) τ (F.addr r) m with | .alg a => _ | .closure a caps => _ | _ => _) = _
-    rw [internalMethodOf_eq h hR]
+    rw [internalMethodOf_eq h hR r m (hF.tellsOf said)]
     split at ht
     · next a ha => cases ht; rw [ha]; rfl
     · next a caps ha =>
@@ -363,12 +385,13 @@ theorem resolve_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {f : Cal
         show (match E.prog.sdos.find? op with | some table => _ | none => _) = _
         rw [hs]
         simp only [hr]
-        exact congrArg Except.ok (ruleTarget_eq h hF hR fun tree n more ha => seen op tree n more rfl ha)
+        have hn : F.secret _ = false := hF.hidesNot (by simpa only [Knowledge.tellsCallee, Bool.not_eq_true'] using said)
+        exact congrArg Except.ok (ruleTarget_eq h hF hR hn fun tree n more ha => seen op tree n more rfl ha)
       · cases ht
     · cases ht
   · next f this l newTarget =>
     show (match M.field τ (F.addr f) n%"Behaviour" with | .alg a => _ | .closure a caps => _ | _ => _) = _
-    rw [h.field f _ hR]
+    rw [h.plain f _ hR]
     split at ht
     · next a ha =>
       cases ht; rw [ha]

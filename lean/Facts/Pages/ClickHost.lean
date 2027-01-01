@@ -102,7 +102,7 @@ theorem dataProperty_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (key :
     unfold Knowledge.knowsWay at hk
     obtain ⟨says, hk⟩ := Bool.and_eq_true_iff.1 hk
     have hp : M.prop τ (F.addr o) (.str key) = (M.prop σ o (.str key)).map F.property := h.prop o (.str key) hR (hF.saysOf says)
-    simp only [dataProperty, hp, h.field o _ hR]
+    simp only [notSecret, dataProperty, hp, h.said o _ hR]
     revert hk
     generalize M.field σ o n%"Prototype" = v
     cases M.prop σ o (.str key) with

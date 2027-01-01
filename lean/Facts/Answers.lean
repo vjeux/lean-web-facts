@@ -49,7 +49,8 @@ theorem dateIn_eq (h : Filled F σ τ) {r : Ref} (hr : ∀ f, F.isUnknown (σ.fi
         | _ => rfl
       | _ => rfl
     | _ => rfl
-  rw [is, is, h.field, h.field, h.field, int?_eq (hr _), int?_eq (hr _), int?_eq (hr _)]
+  have plain (f : Name) (hf : isSecret f = false) : τ.field (F.addr r) f = F.val (σ.field r f) := h.field r f (F.hidden_plain hf r)
+  rw [is, is, plain _ rfl, plain _ rfl, plain _ rfl, int?_eq (hr _), int?_eq (hr _), int?_eq (hr _)]
 
 theorem isoDate_filled (h : Filled F σ τ) (day : Int) : AnswerFilled F (Filled F) (some (.ok (Calendars.isoDate σ day))) (some (.ok (Calendars.isoDate τ day))) := by
   unfold Calendars.isoDate

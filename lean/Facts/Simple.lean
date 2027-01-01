@@ -94,7 +94,6 @@ theorem unfoldedCodePoints : Follows (M := M) Prim.unfoldedCodePoints := by prim
 /-! ## Objects, Records and execution contexts -/
 
 theorem agentRecord : Follows (M := M) Prim.agentRecord := by prim [Prim.agentRecord]
-theorem component : Follows (M := M) Prim.component := by prim [Prim.component]
 theorem newCodeContext : Follows (M := M) Prim.newCodeContext := by prim [Prim.newCodeContext]
 theorem newContext : Follows (M := M) Prim.newContext := by prim [Prim.newContext]
 theorem newPrivateName : Follows (M := M) Prim.newPrivateName := by prim [Prim.newPrivateName]

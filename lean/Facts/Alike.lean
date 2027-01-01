@@ -62,6 +62,11 @@ theorem _root_.Except.failsWith_eq {ε α : Type} {why : ε} {x : Except ε α} 
   | error => exact congrArg _ h
   | ok => cases h
 
+/-- Finds out whether a field is secret, when its name is written out. -/
+simproc_decl notSecret (isSecret _) := fun e => do
+  let some f ← Lean.Meta.getNatValue? (← Lean.instantiateMVars e.appArg!) | return .continue
+  return .done { expr := Lean.toExpr (isSecret f), proof? := some (← Lean.Meta.mkEqRefl (Lean.toExpr (isSecret f))) }
+
 /-- Shows of the other run that it fails alike, where it has to. -/
 syntax "fails" : tactic
 
@@ -298,14 +303,20 @@ def readsAlike : TacticM Unit := withMainContext do
         let u ← instantiateMVars e.type
         if u.isApp && u.appFn!.isApp && u.appFn!.appFn! == R then
           let r ← Term.exprToSyntax e.toExpr
-          lemmas := lemmas ++ #[← `(Lean.Parser.Tactic.simpLemma| Fills.field $h _ _ $r), ← `(Lean.Parser.Tactic.simpLemma| Fills.kind $h _ $r),
+          lemmas := lemmas ++ #[← `(Lean.Parser.Tactic.simpLemma| Fills.said $h _ _ $r), ← `(Lean.Parser.Tactic.simpLemma| Fills.kind $h _ $r),
             ← `(Lean.Parser.Tactic.simpLemma| Fills.fields $h _ $r), ← `(Lean.Parser.Tactic.simpLemma| Fills.elems $h _ $r), ← `(Lean.Parser.Tactic.simpLemma| Fills.elem $h _ _ $r),
             ← `(Lean.Parser.Tactic.simpLemma| Fills.length $h _ $r), ← `(Lean.Parser.Tactic.simpLemma| Fills.prop $h _ _ $r), ← `(Lean.Parser.Tactic.simpLemma| Fills.propKeys $h _ $r),
             ← `(Lean.Parser.Tactic.simpLemma| Fills.binding $h _ _ $r), ← `(Lean.Parser.Tactic.simpLemma| Fills.suspended $h _ $r)]
+          for b in ← getLCtx do
+            if b.isImplementationDetail then continue
+            let w ← instantiateMVars b.type
+            if w.isAppOf ``Eq && (w.find? (·.isConstOf ``Facts.Filling.both)).isSome then
+              let b ← Term.exprToSyntax b.toExpr
+              lemmas := lemmas.push (← `(Lean.Parser.Tactic.simpLemma| Fills.field_both $h $b _ _ $r))
     else if t.isAppOf ``Eq && (t.find? (·.isConstOf ``Facts.Filling.both)).isSome then
       let h ← Term.exprToSyntax d.toExpr
       lemmas := lemmas ++ #[← `(Lean.Parser.Tactic.simpLemma| Filling.both_sym _ $h), ← `(Lean.Parser.Tactic.simpLemma| Filling.both_real _ $h)]
-  evalTactic (← `(tactic| try simp only [$lemmas,*, List.map_cons, List.map_nil, Option.map_some, Option.map_none]))
+  evalTactic (← `(tactic| try simp only [$lemmas,*, notSecret, List.map_cons, List.map_nil, Option.map_some, Option.map_none]))
   unless (← getGoals).isEmpty do
     evalTactic (← `(tactic| try simp only [Filling.val, Filling.vals_eq, Option.map_some, Option.map_none, Filling.env]))
 
@@ -441,7 +452,7 @@ macro_rules | `(tactic| fails) => `(tactic| exact fun _ => rfl)
 /-- Rewrites what the right side reads from the store to what the left side reads. -/
 macro "fill" h:ident hR:ident "[" ls:Lean.Parser.Tactic.simpLemma,* "]" : tactic =>
   `(tactic| simp only [List.map_cons, List.map_nil, Filling.val, Filling.vals_eq, Option.map_some, Option.map_none, Fills.kind $h _ $hR,
-    Fills.field $h _ _ $hR, Fills.fields $h _ $hR, Fills.elems $h _ $hR, Fills.elem $h _ _ $hR, Fills.length $h _ $hR, Fills.propKeys $h _ $hR,
+    Fills.said $h _ _ $hR, notSecret, Fills.fields $h _ $hR, Fills.elems $h _ $hR, Fills.elem $h _ _ $hR, Fills.length $h _ $hR, Fills.propKeys $h _ $hR,
     Fills.binding $h _ _ $hR, Fills.suspended $h _ $hR, Filling.env, $ls,*])
 
 section
@@ -480,8 +491,9 @@ theorem fieldOf_absent {r : Ref} {f : Name} (h : M.field σ r f = .absent) : Pri
   unfold Prim.fieldOf
   rw [h]
 
-theorem fieldOf_alike (h : Fills M F R) (hR : R σ τ) (r : Ref) (f : Name) : Alike F R F.val (Prim.fieldOf σ r f) (Prim.fieldOf τ (F.addr r) f) := by
-  have hf := h.field r f hR
+theorem fieldOf_alike (h : Fills M F R) (hR : R σ τ) (r : Ref) (f : Name) (hn : F.hidden r f = false) :
+    Alike F R F.val (Prim.fieldOf σ r f) (Prim.fieldOf τ (F.addr r) f) := by
+  have hf := h.field r f hR hn
   by_cases ha : M.field σ r f = .absent
   · rw [fieldOf_absent ha, fieldOf_absent (hf.trans (by rw [ha]; rfl))]; exact .fail
   · rw [fieldOf_there ha, fieldOf_there (by rw [hf]; exact fun e => ha ((F.val_absent_iff _).1 e)), hf]

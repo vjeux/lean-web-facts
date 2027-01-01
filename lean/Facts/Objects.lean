@@ -121,24 +121,47 @@ def hasClearName : Check M := fun K _ args σ => match args with
 
 /-! ## Tables -/
 
+/-- Whether it says which object has the name that a String spells. -/
+def tellsIntrinsic : Check M := fun K _ args _ => match args with
+  | [.record _, .str s] => K.tellsEach (Prim.nameOfUnits 0 (M.strUnits s))
+  | _ => true
+
+/-- Whether it says what the key of a property of the global object is. -/
+def tellsPropertyName : Check M := fun K E args _ => match args with
+  | [.math (.int (.ofNat i))] => match (E.prog.globals[i]?).map Prim.tableKey with
+    | some (.symbol x) => K.tellsEach x
+    | _ => true
+  | _ => true
+
+/-- Whether it says what its value is. -/
+def tellsGlobal : Check M := fun K E args _ => match args with
+  | .math (.int (.ofNat i)) :: _ => match (E.prog.globals[i]?).bind (·.under M.has) with
+    | some (.data _ (.lit (.intrinsic x)) ..) => K.tellsEach x
+    | _ => true
+  | _ => true
+
 /-- Whether it is known of each key in a table if it is the one that is looked for, up to that one. -/
 def tellsKeys : Check M := fun K E args σ => match args with
   | .enum table :: key :: more => match E.prog.tables.find? table with
-    | some rows => K.knowsRows E σ (!more.isEmpty) key rows
+    | some rows => K.knowsRows E σ (!more.isEmpty) key rows && rows.all fun row => K.saysLiteral row.2
     | none => true
   | _ => true
 
 theorem lookUp_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {byValue : Bool} {key : Value M} : ∀ {rows : List (Lit × Lit)}, K.knowsRows E σ byValue key rows = true →
-    Alike F R F.val (Prim.lookUp E (sameIn byValue key) σ rows) (Prim.lookUp (F.env E) (sameIn byValue (F.val key)) τ rows)
-  | [], _ => .fail
-  | (l, m) :: rows, hk => by
+    (rows.all fun row => K.saysLiteral row.2) = true → Alike F R F.val (Prim.lookUp E (sameIn byValue key) σ rows) (Prim.lookUp (F.env E) (sameIn byValue (F.val key)) τ rows)
+  | [], _, _ => .fail
+  | (l, m) :: rows, hk, hv => by
+    obtain ⟨saidm, hv⟩ := Bool.and_eq_true_iff.1 hv
+    have samem : K.literal E σ m = Prim.literal E σ m := by unfold Knowledge.literal; rw [show K.saysLiteral m = true from saidm]
     unfold Knowledge.knowsRows at hk
+    obtain ⟨said, hk⟩ := Bool.and_eq_true_iff.1 hk
+    have same : K.literal E σ l = Prim.literal E σ l := by unfold Knowledge.literal; rw [said]
     simp only [Prim.lookUp]
     cases hl : Prim.literal E σ l with
-    | error why => exact .fail fun fails => by rw [literal_fails h hR hl fails]; failed
+    | error why => rw [← same] at hl; exact .fail fun fails => by rw [literal_fails h hF hR hl fails]; failed
     | ok k =>
       rw [hl] at hk
-      rw [literal_ok h hR hl]
+      rw [literal_ok h hF hR (same.trans hl)]
       cases hs : K.sameIn byValue key k with
       | none => simp only [hs] at hk; cases hk
       | some b =>
@@ -146,9 +169,9 @@ theorem lookUp_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {byValue 
         cases b with
         | true =>
           cases hm : Prim.literal E σ m with
-          | error why => exact .fail fun fails => by rw [literal_fails h hR hm fails]; failed
-          | ok v => rw [literal_ok h hR hm]; exact .ok hR
-        | false => simp only [hs] at hk; exact lookUp_alike h hF hR hk
+          | error why => rw [← samem] at hm; exact .fail fun fails => by rw [literal_fails h hF hR hm fails]; failed
+          | ok v => rw [literal_ok h hF hR (samem.trans hm)]; exact .ok hR
+        | false => simp only [hs] at hk; exact lookUp_alike h hF hR hk hv
 
 /-! ## The global object -/
 
@@ -160,10 +183,10 @@ theorem numbersInTable_map : ∀ (ps : List PropertyDef) (i : Nat), (Prim.number
     · rw [List.map_cons, numbersInTable_map ps]; rfl
     · exact numbersInTable_map ps (i + 1)
 
-theorem keyOf_eq (h : Fills M F R) (hR : R σ τ) (k : PropKey) : Prim.keyOf (F.env E) τ k = F.val (Prim.keyOf E σ k) := by
+theorem keyOf_eq (h : Fills M F R) (hR : R σ τ) (k : PropKey) (hn : ∀ x, k = .symbol x → ∀ r, F.hidden r x = false) : Prim.keyOf (F.env E) τ k = F.val (Prim.keyOf E σ k) := by
   cases k with
   | string s => rfl
-  | symbol x => exact h.field _ x hR
+  | symbol x => exact h.field _ x hR (hn x rfl _)
 
 /-- What is there, as an option. -/
 theorem some_there (v : Value M) : (match F.val v with | .absent => none | v => some v) = (match v with | .absent => none | v => some v).map F.val := by
@@ -173,25 +196,26 @@ theorem some_there (v : Value M) : (match F.val v with | .absent => none | v => 
   | _ => rfl
 
 /-- What is found in a Record that is in a field of another one. -/
-theorem fieldOfField_some (h : Fills M F R) (hR : R σ τ) {r : Ref} {f g : Name} {v : Value M}
+theorem fieldOfField_some (h : Fills M F R) (hR : R σ τ) {r : Ref} {f g : Name} {v : Value M} (hf : isSecret f = false) (hg : ∀ r, F.hidden r g = false)
     (hv : (match M.field σ r f with | .record s => (match M.field σ s g with | .absent => none | v => some v) | _ => none : Option (Value M)) = some v) :
     (match M.field τ (F.addr r) f with | .record s => (match M.field τ s g with | .absent => none | v => some v) | _ => none) = some (F.val v) := by
-  rw [h.field r f hR]
+  rw [h.plain r f hR hf]
   revert hv
   cases M.field σ r f with
-  | record s => intro hv; simp only [Filling.val, h.field s g hR]; rw [some_there]; exact congrArg (Option.map F.val) hv
+  | record s => intro hv; simp only [Filling.val, h.field s g hR (hg s)]; rw [some_there]; exact congrArg (Option.map F.val) hv
   | _ => exact nofun
 
-theorem globalValue_some (h : Fills M F R) (hR : R σ τ) {realm : Ref} {v : PropValue} {w : Value M} (hw : Prim.globalValue realm σ v = some w) :
+theorem globalValue_some (h : Fills M F R) (hR : R σ τ) {realm : Ref} {v : PropValue} {w : Value M} (hn : ∀ x, v = .lit (.intrinsic x) → ∀ r, F.hidden r x = false)
+    (hw : Prim.globalValue realm σ v = some w) :
     Prim.globalValue (F.addr realm) τ v = some (F.val w) := by
   cases v with
   | lit l => cases l with
-    | intrinsic x => exact fieldOfField_some h hR (f := n%"Intrinsics") (g := x) hw
+    | intrinsic x => exact fieldOfField_some h hR (f := n%"Intrinsics") (g := x) rfl (hn x rfl) hw
     | number n => cases n with
       | infinity b => cases b <;> cases hw <;> rfl
       | _ => cases hw <;> rfl
     | _ => cases hw <;> rfl
-  | globalThis => exact fieldOfField_some h hR (f := n%"GlobalEnv") (g := n%"GlobalThisValue") hw
+  | globalThis => exact fieldOfField_some h hR (f := n%"GlobalEnv") (g := n%"GlobalThisValue") rfl (F.hidden_plain rfl) hw
   | _ => cases hw <;> rfl
 
 namespace Prims
@@ -204,7 +228,7 @@ theorem newError : Carries (M := M) Prim.newError := by
     simp only [List.map_cons, List.map_nil, Filling.val]
     cases hp : Prim.intrinsic E (ctor * 2 ^ 80 + n%".prototype") σ with
     | none => exact .fail
-    | some proto => rw [intrinsic_some h hR hp]; exact created_alike h hR [(n%"Prototype", proto), (n%"Extensible", .bool true), (n%"ErrorData", .undefined)]
+    | some proto => rw [intrinsic_some h hR (F.hidden_plain (prototype_said ctor)) hp]; exact created_alike h hR [(n%"Prototype", proto), (n%"Extensible", .bool true), (n%"ErrorData", .undefined)]
   · exact .fail
 
 /-- The value of a Number object can be unknown: it is only kept in the object. -/
@@ -217,7 +241,7 @@ theorem newWrapper : StandsFor (M := M) (fun _ => Prim.newWrapper) Prim.newWrapp
     simp only [List.map_cons, List.map_nil, Filling.val]
     cases hp : Prim.intrinsic E (ctor * 2 ^ 80 + n%".prototype") σ with
     | none => exact .fail
-    | some proto => rw [intrinsic_some h hR hp]; exact created_alike h hR [(n%"Prototype", proto), (n%"Extensible", .bool true), (slot, v)]
+    | some proto => rw [intrinsic_some h hR (F.hidden_plain (prototype_said ctor)) hp]; exact created_alike h hR [(n%"Prototype", proto), (n%"Extensible", .bool true), (slot, v)]
   · exact .fail
 
 theorem newBuiltinFunction : Follows (M := M) Prim.newBuiltinFunction := by
@@ -293,15 +317,15 @@ theorem ownSymbolKeys : CarriesIf (M := M) hasClearKeys Prim.ownSymbolKeys := by
     exact newList_alike h hR _
   · exact .fail
 
-theorem intrinsicNamed : Follows (M := M) Prim.intrinsicNamed := by
-  intro F R h E σ τ hR args hk
+theorem intrinsicNamed : CarriesIf (M := M) tellsIntrinsic Prim.intrinsicNamed := by
+  intro F K R h hF E σ τ hR args hc hn
   unfold Prim.intrinsicNamed
   split
   · next realm s =>
-    simp only [List.map_cons, List.map_nil, Filling.val, h.field realm _ hR]
+    simp only [notSecret, List.map_cons, List.map_nil, Filling.val, h.said realm _ hR]
     generalize M.field σ realm n%"Intrinsics" = v
     cases v with
-    | record is => simp only [Filling.val, h.field is _ hR]; exact there_or_fail hR _ _
+    | record is => simp only [Filling.val, h.field is _ hR (hF.tellsEach hn is)]; exact there_or_fail hR _ _
     | _ => exact .fail
   · exact .fail
 
@@ -322,27 +346,34 @@ theorem globalProperties : Follows (M := M) Prim.globalProperties := by
   · exact newList_alike' h hR (numbersInTable_map ..)
   · exact .fail
 
-theorem propertyName : Follows (M := M) Prim.propertyName := by
-  intro F R h E σ τ hR args hk
+theorem propertyName : CarriesIf (M := M) tellsPropertyName Prim.propertyName := by
+  intro F K R h hF E σ τ hR args hc hn
   unfold Prim.propertyName
   split
-  · simp only [List.map_cons, List.map_nil, Filling.val, keyOf_eq h hR, Filling.env_prog]
+  · next i =>
+    have hn : (match (E.prog.globals[i]?).map Prim.tableKey with | some (.symbol x) => K.tellsEach x | _ => true) = true := hn
+    simp only [List.map_cons, List.map_nil, Filling.val, Filling.env_prog]
     split
-    · exact .ok hR
+    · next p hp =>
+      rw [hp] at hn
+      rw [keyOf_eq h hR _ fun x hx => hF.tellsEach (by rw [Option.map_some, hx] at hn; exact hn)]
+      exact .ok hR
     · exact .fail
   · exact .fail
 
-theorem propertyDescriptor : Follows (M := M) Prim.propertyDescriptor := by
-  intro F R h E σ τ hR args hk
+theorem propertyDescriptor : CarriesIf (M := M) tellsGlobal Prim.propertyDescriptor := by
+  intro F K R h hF E σ τ hR args hc hn
   unfold Prim.propertyDescriptor
   split
   · next i realm =>
+    have hn : (match (E.prog.globals[i]?).bind (·.under M.has) with | some (.data _ (.lit (.intrinsic x)) ..) => K.tellsEach x | _ => true) = true := hn
     simp only [List.map_cons, List.map_nil, Filling.val, Filling.env_prog]
     split
-    · next k v w e c _ =>
+    · next k v w e c hd =>
+      rw [hd] at hn
       cases hg : Prim.globalValue realm σ v with
       | none => exact .fail
-      | some v => rw [globalValue_some h hR hg]; exact alloc_alike h hR _ [(n%"Value", v), (n%"Writable", .bool w), (n%"Enumerable", .bool e), (n%"Configurable", .bool c)] .record fun _ => rfl
+      | some v => rw [globalValue_some h hR (fun x hx => hF.tellsEach (by rw [hx] at hn; exact hn)) hg]; exact alloc_alike h hR _ [(n%"Value", v), (n%"Writable", .bool w), (n%"Enumerable", .bool e), (n%"Configurable", .bool c)] .record fun _ => rfl
     · exact .fail
   · exact .fail
 
@@ -352,7 +383,7 @@ theorem nativeFunctionSource : CarriesIf (M := M) hasClearName Prim.nativeFuncti
   split
   · next f =>
     obtain ⟨hs, hb⟩ := Bool.and_eq_true_iff.1 (show (K.clear (M.field σ f n%"InitialName") && !K.isHidden (M.field σ f n%"Behaviour")) = true from hs)
-    simp only [List.map_cons, List.map_nil, Filling.val, h.field f n%"InitialName" hR]
+    simp only [notSecret, List.map_cons, List.map_nil, Filling.val, h.said f n%"InitialName" hR]
     revert hs
     generalize M.field σ f n%"InitialName" = v
     intro hs
@@ -382,7 +413,9 @@ theorem tableValue : CarriesIf (M := M) tellsKeys Prim.tableValue := by
   · next table key more =>
     simp only [List.map_cons, Filling.val, List.isEmpty_map, Filling.env_prog]
     split
-    · next rows ht => simp only [tellsKeys, ht] at hs; exact lookUp_alike h hF hR hs
+    · next rows ht =>
+      simp only [tellsKeys, ht] at hs
+      exact lookUp_alike h hF hR (Bool.and_eq_true_iff.1 hs).1 (Bool.and_eq_true_iff.1 hs).2
     · exact .fail
   · exact .fail
 

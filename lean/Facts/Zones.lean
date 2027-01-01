@@ -22,11 +22,15 @@ theorem nameIn_eq {v : Val sorts} (hv : F.isUnknown v = false) : nameIn (F.val v
   | real x => rw [F.val_known_real hv]
   | _ => rfl
 
-theorem integersOf_eq (h : Filled F σ τ) {r : Ref} (hr : ∀ f, F.isUnknown (σ.field r f) = false) (names : List Name) : integersOf τ (F.addr r) names = integersOf σ r names := by
-  unfold integersOf
-  refine congrArg (fun f => List.mapM f names) (funext fun f => ?_)
-  rw [h.field]
-  exact int?_eq (hr f)
+theorem integersOf_eq (h : Filled F σ τ) {r : Ref} (hr : ∀ f, F.isUnknown (σ.field r f) = false) : ∀ (names : List Name), (names.all fun f => !isSecret f) = true →
+    integersOf τ (F.addr r) names = integersOf σ r names
+  | [], _ => rfl
+  | f :: names, hn => by
+    obtain ⟨hf, hn⟩ := Bool.and_eq_true_iff.1 hn
+    have ih := integersOf_eq h hr names hn
+    have cons (ρ : Store) (r : Ref) : integersOf ρ r (f :: names) = (int? (ρ.field r f)).bind fun n => (integersOf ρ r names).bind fun ns => some (n :: ns) := by
+      unfold integersOf; rw [List.mapM_cons]; rfl
+    rw [cons, cons, h.field r f (F.hidden_plain (by simpa only [Bool.not_eq_true'] using hf) r), int?_eq (hr f), ih]
 
 theorem integers_eq : ∀ {vs : List (Val sorts)}, Known F vs → (vs.map F.val).mapM int? = vs.mapM int?
   | [], _ => rfl
@@ -46,13 +50,14 @@ theorem clockIn_eq (h : Filled F σ τ) {args : List (Val sorts)} (hk : Known F 
   · obtain ⟨r, rfl⟩ := one
     obtain ⟨ka, ha⟩ := hr _ List.mem_cons_self r rfl n%"ISODate"
     obtain ⟨kb, hb⟩ := hr _ List.mem_cons_self r rfl n%"Time"
-    simp only [List.map_cons, List.map_nil, Filling.val, clockIn, h.field]
+    have plain (f : Name) (hf : isSecret f = false) : τ.field (F.addr r) f = F.val (σ.field r f) := h.field r f (F.hidden_plain hf r)
+    simp only [List.map_cons, List.map_nil, Filling.val, clockIn, plain _ (by rfl : isSecret n%"ISODate" = false), plain _ (by rfl : isSecret n%"Time" = false)]
     revert ka ha kb hb
     generalize σ.field r n%"ISODate" = a, σ.field r n%"Time" = b
     intro ka ha kb hb
     cases a with
     | record date => cases b with
-      | record time => simp only [Filling.val, integersOf_eq h (ha _ rfl), integersOf_eq h (hb _ rfl)]
+      | record time => simp only [Filling.val]; rw [integersOf_eq h (ha _ rfl), integersOf_eq h (hb _ rfl)] <;> rfl
       | sym r => by_unknown
       | real x => rw [F.val_known_real kb]; rfl
       | _ => rfl

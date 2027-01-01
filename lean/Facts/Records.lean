@@ -71,28 +71,6 @@ theorem listConcat : Follows (M := M) Prim.listConcat := by
     | sym r => rw [List.map_cons, F.val_known hk.head]; exact .fail
     | _ => exact .fail
 
-theorem copy : Follows (M := M) Prim.copy := by
-  intro F R h E σ τ hR args hk
-  rcases args with _ | ⟨v, _ | ⟨w, ws⟩⟩
-  · exact .fail
-  · cases v with
-    | list r => exact extended_alike h hR r []
-    | record r =>
-      show Alike F R F.val
-        (match M.kind σ r with | some k => (match M.alloc σ k (M.fields σ r) with | (r', σ) => .ok (.record r') σ) | none => Prim.badArgs σ)
-        (match M.kind τ (F.addr r) with
-          | some k => (match M.alloc τ k (M.fields τ (F.addr r)) with | (r', τ) => .ok (.record r') τ)
-          | none => Prim.badArgs τ)
-      rw [h.kind r hR, h.fields r hR]
-      cases M.kind σ r with
-      | none => exact .fail
-      | some k => exact alloc_alike h hR k _ .record fun _ => rfl
-    | sym r => rw [List.map_cons, F.val_known hk.head]; exact .fail
-    | _ => exact .fail
-  · cases v with
-    | sym r => rw [List.map_cons, F.val_known hk.head]; exact .fail
-    | _ => exact .fail
-
 theorem newObject : Follows (M := M) Prim.newObject := by
   intro F R h E σ τ hR args hk
   rcases args with _ | ⟨v, _ | ⟨w, ws⟩⟩
@@ -122,7 +100,7 @@ theorem currentRealm : Follows (M := M) Prim.currentRealm := by
   rcases args with _ | ⟨v, vs⟩
   · cases cx with
     | nil => exact .fail
-    | cons c cs => exact fieldOf_alike h hR c _
+    | cons c cs => exact fieldOf_alike h hR c _ (F.hidden_plain rfl c)
   · cases cx <;> exact .fail
 
 theorem add : FollowsOperator (M := M) Prim.add := by

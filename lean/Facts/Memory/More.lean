@@ -24,7 +24,7 @@ def furtherOn (n d : Nat) : Filling sorts where
     exact .inl (apart a b hab)
   unknown _ := none
 
-theorem furtherOn_pure (n d : Nat) : (furtherOn n d).Pure := ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+theorem furtherOn_pure (n d : Nat) : (furtherOn n d).Pure := ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 theorem furtherOn_addr {n d : Nat} {r : Ref} (hr : r < n) : (furtherOn n d).addr r = r := ite_eq_left (Nat.blt_eq.mpr hr)
 
@@ -38,7 +38,7 @@ theorem filled_same {p : Profile} {answers : Answers} {F : Filling sorts} (hF : 
   have pairs {A X : Type} [Holds X] {f : X → X} (hf : ∀ x, Holds.on F.addr x = f x) (ps : List (A × X)) : ps.map (fun p => (p.1, Holds.on F.addr p.2)) = ps.map fun p => (p.1, f p.2) :=
     List.map_congr_left fun p _ => by rw [hf]
   refine ⟨congrArg Memory.Cell.kind e, ?_, ?_, ?_, ?_, ?_, fun q _ => ?_⟩
-  · exact (congrArg Memory.Cell.fields e).trans (pairs (onVal_eq hF) _)
+  · rw [others_all (F.hidden_none (hF.secret r)), others_all (F.hidden_none (hF.secret r))]; exact (congrArg Memory.Cell.fields e).trans (pairs (onVal_eq hF) _)
   · exact (congrArg Memory.Cell.elems e).trans (congrArg (List.map · _) (onVal_fun hF))
   · refine .of_others (fun q _ => by cases q.1 <;> first | rfl | exact hF.shared _) ?_
     rw [all, all]

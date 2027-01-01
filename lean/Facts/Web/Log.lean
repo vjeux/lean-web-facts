@@ -60,7 +60,7 @@ theorem read_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (key : Utf16) 
     obtain ⟨says, hk⟩ := Bool.and_eq_true_iff.1 hk
     have hp : M.prop τ (F.addr o) (.str (M.strLit key)) = (M.prop σ o (.str (M.strLit key))).map F.property := h.prop o (.str (M.strLit key)) hR (hF.saysOf says)
     show readAt (Web.read τ key fuel) _ _ _ = readAt (Web.read σ key fuel) _ _ _
-    rw [hp, h.field o _ hR, h.field o _ hR]
+    rw [hp, h.plain o _ hR, h.plain o _ hR]
     by_cases ha : M.field σ o n%"ProxyTarget" = .absent
     · rw [ha]
       cases hv : M.prop σ o (.str (M.strLit key)) with
@@ -132,7 +132,7 @@ theorem describeThrown_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {o :
   simp only [Knowledge.knowsThrown, Bool.and_eq_true] at hk
   obtain ⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩ := hk
   unfold Web.describeThrown
-  rw [read_eq h hF hR _ _ _ h₃, read_eq h hF hR _ _ _ h₄, h.field o _ hR, h.field o _ hR, h.field o _ hR]
+  rw [read_eq h hF hR _ _ _ h₃, read_eq h hF hR _ _ _ h₄, h.plain o _ hR, h.plain o _ hR, h.plain o _ hR]
   exact describedBy_eq hF _ _ h₁ h₂
 
 /-! ## The operations -/

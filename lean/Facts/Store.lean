@@ -26,12 +26,12 @@ def KnownRecord {S : Sorts} (F : Filling S) (field : Ref → Name → Val S) (v 
   ∀ r, v = .record r → ∀ f, F.isUnknown (field r f) = false ∧ ∀ s, field r f = .record s → ∀ g, F.isUnknown (field s g) = false
 
 /-- What the operations of a model do with unknowns: `R σ τ` when `τ` is `σ` with its unknowns filled in, each cell at the
-address where it really is. Of a property and a binding something is said only where the store with unknowns says it. Only a cell that may change (`Filling.fixed`), and a new one may. What the
+address where it really is. Of a field, a property and a binding something is said only where the store with unknowns says it. Only a cell that may change (`Filling.fixed`), and a new one may. What the
 implementation is asked goes along, too, when no argument is an unknown, and none is in the Records that it reads. -/
 structure Fills (M : Model) (F : Filling M.toSorts) (R : M.Store → M.Store → Prop) : Prop where
   kind : ∀ {σ τ} r, R σ τ → M.kind τ (F.addr r) = M.kind σ r
-  field : ∀ {σ τ} r f, R σ τ → M.field τ (F.addr r) f = F.val (M.field σ r f)
-  fields : ∀ {σ τ} r, R σ τ → M.fields τ (F.addr r) = F.fields (M.fields σ r)
+  field : ∀ {σ τ} r f, R σ τ → F.hidden r f = false → M.field τ (F.addr r) f = F.val (M.field σ r f)
+  fields : ∀ {σ τ} r, R σ τ → F.secret r = false → M.fields τ (F.addr r) = F.fields (M.fields σ r)
   elems : ∀ {σ τ} r, R σ τ → M.elems τ (F.addr r) = (M.elems σ r).map F.val
   prop : ∀ {σ τ} r k, R σ τ → isNamed (F.unsaid r) k = false → M.prop τ (F.addr r) (F.key k) = (M.prop σ r k).map F.property
   propKeys : ∀ {σ τ} r, R σ τ → (∀ s, F.unsaid r s = false) → M.propKeys τ (F.addr r) = (M.propKeys σ r).map F.key
@@ -72,6 +72,15 @@ namespace Fills
 variable {M : Model} {F : Filling M.toSorts} {R : M.Store → M.Store → Prop} (h : Fills M F R)
 include h
 
+/-- Of a field that isn't secret something is always said. -/
+theorem plain {σ τ : M.Store} (r : Ref) (f : Name) (hR : R σ τ) (hf : isSecret f = false := by rfl) : M.field τ (F.addr r) f = F.val (M.field σ r f) := h.field r f hR (F.hidden_plain hf r)
+
+/-- Of every field something is said where both runs have to fail alike. -/
+theorem field_both {σ τ : M.Store} (both : F.both = true) (r : Ref) (f : Name) (hR : R σ τ) : M.field τ (F.addr r) f = F.val (M.field σ r f) := h.field r f hR (F.both_hidden both r f)
+
+/-- The same for `simp`, which finds out whether a name that is written out is secret (`notSecret`). -/
+theorem said {σ τ : M.Store} (r : Ref) (f : Name) (hR : R σ τ) (hf : isSecret f = false) : M.field τ (F.addr r) f = F.val (M.field σ r f) := h.plain r f hR hf
+
 theorem length {σ τ : M.Store} (r : Ref) (hR : R σ τ) : M.length τ (F.addr r) = M.length σ r := by
   rw [M.laws.length_eq, M.laws.length_eq, h.elems r hR, List.length_map]
 
@@ -102,7 +111,7 @@ def others {κ α : Type} (names : κ → Bool) (ps : List (κ × α)) : List (�
 /-- The cell that is at `r`, with its unknowns filled in. Of the names in `F.unsaid r` nothing is said. -/
 structure CellFilled (F : Filling sorts) (r : Ref) (c d : Cell) : Prop where
   kind : d.kind = c.kind
-  fields : d.fields = F.fields c.fields
+  fields : others (F.hidden r) d.fields = F.fields (others (F.hidden r) c.fields)
   elems : d.elems.toList = c.elems.toList.map F.val
   props : SameProps F r c.props.toList d.props.toList
   bindings : others (F.unsaid r) d.bindings.toList = (others (F.unsaid r) c.bindings.toList).map fun p => (p.1, F.binding p.2)
@@ -297,6 +306,73 @@ theorem SameProps.of_others {r : Ref} {ps qs : Props} (keys : ∀ p ∈ ps, F.sh
 
 theorem isNamed_key (names : Text → Bool) (k : Key sorts) : isNamed (S := sorts) names (F.key k) = isNamed (S := sorts) names k := by cases k <;> rfl
 
+/-! ### Fields of which nothing is said -/
+
+section
+variable {S : Sorts} {names : Name → Bool}
+
+theorem find?_others {f : Name} (hf : names f = false) : ∀ fs : List (Name × Val S), find? f (others names fs) = find? f fs
+  | [] => rfl
+  | (g, v) :: fs => by
+    have ih := find?_others hf fs
+    unfold others at ih ⊢
+    rw [List.filter_cons]
+    cases hg : names g with
+    | false => simp only [Bool.not_false, ite_true, find?, ih]
+    | true =>
+      have other : Nat.beq f g = false := by
+        cases hs : Nat.beq f g with
+        | false => rfl
+        | true => rw [Nat.eq_of_beq_eq_true hs, hg] at hf; cases hf
+      simp only [Bool.not_true, Bool.false_eq_true, ite_false, ih, find?, other]
+
+/-- What is written under one of the names changes nothing of the others. -/
+theorem others_setIn (f : Name) (v : Val S) (fs : List (Name × Val S)) : others names (setIn f v fs) =
+    match names f with | true => others names fs | false => setIn f v (others names fs) := by
+  have taken : ∀ fs : List (Name × Val S), others names (without f fs) = match names f with | true => others names fs | false => without f (others names fs) := fun fs => by
+    induction fs with
+    | nil => cases names f <;> rfl
+    | cons p fs ih =>
+      obtain ⟨g, w⟩ := p
+      unfold others at ih ⊢
+      simp only [without]
+      cases hs : Nat.beq f g with
+      | true =>
+        obtain rfl := Nat.eq_of_beq_eq_true hs
+        simp only [ih, List.filter_cons]
+        cases names f with
+        | true => rfl
+        | false => simp only [Bool.not_false, ite_true, without, hs]
+      | false =>
+        simp only [List.filter_cons, ih]
+        cases names f <;> cases names g <;> simp only [Bool.not_false, Bool.not_true, ite_true, Bool.false_eq_true, ite_false, without, hs]
+  have written : ∀ fs : List (Name × Val S), others names (withField f v fs) = match names f with | true => others names fs | false => withField f v (others names fs) := fun fs => by
+    induction fs with
+    | nil => unfold others; simp only [withField, List.filter_cons, List.filter_nil]; cases names f <;> rfl
+    | cons p fs ih =>
+      obtain ⟨g, w⟩ := p
+      unfold others at ih ⊢
+      simp only [withField]
+      cases hs : Nat.beq f g with
+      | true =>
+        obtain rfl := Nat.eq_of_beq_eq_true hs
+        simp only [List.filter_cons]
+        cases names f with
+        | true => rfl
+        | false => simp only [Bool.not_false, ite_true, withField, hs]
+      | false =>
+        simp only [List.filter_cons, ih]
+        cases names f <;> cases names g <;> simp only [Bool.not_false, Bool.not_true, ite_true, Bool.false_eq_true, ite_false, withField, hs]
+  unfold setIn
+  cases v.isAbsent with
+  | true => exact taken fs
+  | false => exact written fs
+
+/-- The fields that are left are the same ones with the unknowns filled in. -/
+theorem others_fields {F : Filling S} (fs : List (Name × Val S)) : others names (F.fields fs) = F.fields (others names fs) := others_map (g := id) (f := F.val) (fun _ => rfl) fs
+
+end
+
 theorem Filled.change {f g : Cell → Cell} (h : Filled F σ τ) (r : Ref) (alone : F.fixed r = false) (hf : ∀ c d, CellFilled F r c d → CellFilled F r (f c) (g d)) :
     Filled F (σ.change f r) (τ.change g (F.addr r)) where
   next := h.next
@@ -394,19 +470,26 @@ theorem elems (h : Filled F σ τ) (r : Ref) : (Store.elems τ (F.addr r)).toLis
   h.ask r (List.map F.val) (fun c => (match c with | some c => c.elems | none => {} : Row (Val sorts)).toList)
     (fun c => (match c with | some c => c.elems | none => {} : Row (Val sorts)).toList) rfl fun _ _ hc => hc.elems
 
-theorem fields (h : Filled F σ τ) (r : Ref) : Store.fields τ (F.addr r) = F.fields (Store.fields σ r) :=
-  h.ask r F.fields (fun c => match c with | some c => c.fields | none => []) (fun c => match c with | some c => c.fields | none => []) rfl
+theorem otherFields (h : Filled F σ τ) (r : Ref) : others (F.hidden r) (Store.fields τ (F.addr r)) = F.fields (others (F.hidden r) (Store.fields σ r)) :=
+  h.ask r F.fields (fun c => others (F.hidden r) (match c with | some c => c.fields | none => [])) (fun c => others (F.hidden r) (match c with | some c => c.fields | none => [])) rfl
     fun _ _ hc => hc.fields
 
-theorem field (h : Filled F σ τ) (r : Ref) (f : Name) : Store.field τ (F.addr r) f = F.val (Store.field σ r f) := by
+theorem fields (h : Filled F σ τ) (r : Ref) (hr : F.secret r = false) : Store.fields τ (F.addr r) = F.fields (Store.fields σ r) := by
+  have said := h.otherFields r
+  rwa [others_all (F.hidden_none hr), others_all (F.hidden_none hr)] at said
+
+theorem field (h : Filled F σ τ) (r : Ref) (f : Name) (hf : F.hidden r f = false) : Store.field τ (F.addr r) f = F.val (Store.field σ r f) := by
   unfold Store.field
-  rw [h.fields, F.find?_fields]
+  rw [← find?_others hf, h.otherFields, F.find?_fields, find?_others hf]
   cases find? f (Store.fields σ r) <;> rfl
 
 theorem setField (h : Filled F σ τ) (r : Ref) (f : Name) (v : Val sorts) (alone : F.fixed r = false) : Filled F (σ.setField r f v) (τ.setField (F.addr r) f (F.val v)) := by
   refine h.change r alone fun c d hc => { hc with fields := ?_ }
-  show setIn f (F.val v) d.fields = F.fields (setIn f v c.fields)
-  rw [hc.fields, F.fields_setIn]
+  show others _ (setIn f (F.val v) d.fields) = F.fields (others _ (setIn f v c.fields))
+  rw [others_setIn, others_setIn, hc.fields]
+  cases F.hidden r f with
+  | true => rfl
+  | false => exact (F.fields_setIn f v _).symm
 
 /-- A change of the elements alone. -/
 theorem changeElems (h : Filled F σ τ) (r : Ref) (alone : F.fixed r = false) (f g : Cell → Row (Val sorts))
@@ -482,7 +565,8 @@ theorem silent (h : Filled F σ τ) (names : Ref → Text → Bool) : Filled (F.
       have keys (p : Key sorts × Property sorts) (hp : p ∈ c.props.toList) : (F.silent names).sharesKey p.1 = false :=
         (show (F.silent names).sharesKey p.1 = F.sharesKey p.1 by cases p.1 <;> rfl).trans (hc.keys p hp)
       refine .some ⟨hc.kind, ?_, ?_, ?_, ?_, ?_, keys⟩
-      · rw [hc.fields]; exact List.map_congr_left fun p _ => by rw [val]
+      · show others (F.hidden r) _ = (F.silent names).fields (others (F.hidden r) _)
+        rw [hc.fields]; exact List.map_congr_left fun p _ => by rw [val]
       · rw [hc.elems]; exact List.map_congr_left fun v _ => (val v).symm
       · exact hc.props.of_less less (fun p _ => by cases p.1 <;> rfl) (fun p _ => by cases p.2 <;> simp only [Filling.property, lang]) keys
       · rw [← others_of_less less, hc.bindings]
@@ -575,6 +659,43 @@ theorem removeBindingRight (alone : F.fixed r = false) : Filled F σ (τ.removeB
 
 end
 
+/-- A store in which more cells keep their secret fields to themselves is still filled in by the same one. -/
+theorem keeping (h : Filled F σ τ) (cells : Ref → Bool) (nb : F.both = false) : Filled (F.keeping cells nb) σ τ where
+  next := h.next
+  alone := h.alone
+  cells r := by
+    have hc := h.cells r
+    revert hc
+    show AtFilled F r (σ.cell? r) (τ.cell? (F.addr r)) → AtFilled (F.keeping cells nb) r (σ.cell? r) (τ.cell? (F.addr r))
+    generalize σ.cell? r = c, τ.cell? (F.addr r) = d
+    intro hc
+    have val : (F.keeping cells nb).val = F.val := funext (Filling.keeping_val F cells nb)
+    have less : ∀ f, F.hidden r f = true → (F.keeping cells nb).hidden r f = true := fun f hf => by
+      obtain ⟨hr, hf⟩ := Bool.and_eq_true_iff.1 hf
+      exact Bool.and_eq_true_iff.2 ⟨Bool.or_eq_true_iff.2 (.inl hr), hf⟩
+    cases hc with
+    | none => exact .none
+    | @some c d hc =>
+      have keys (p : Key sorts × Property sorts) (hp : p ∈ c.props.toList) : (F.keeping cells nb).sharesKey p.1 = false :=
+        (show (F.keeping cells nb).sharesKey p.1 = F.sharesKey p.1 by cases p.1 <;> rfl).trans (hc.keys p hp)
+      have property : (F.keeping cells nb).property = F.property := funext fun p => by cases p <;> simp only [Filling.property, Filling.lang, val]
+      have binding : (F.keeping cells nb).binding = F.binding := funext fun b => by cases b <;> simp only [Filling.binding, Filling.lang, val]
+      have frame : (F.keeping cells nb).frame = F.frame := funext fun f => by cases f <;> simp only [Filling.frame, Filling.locals, val]; rfl
+      refine .some ⟨hc.kind, ?_, ?_, ?_, ?_, ?_, keys⟩
+      · rw [← others_of_less less, hc.fields, others_fields, others_of_less less]; unfold Filling.fields; rw [val]
+      · rw [hc.elems, val]
+      · exact hc.props.of_less (fun _ h => h) (fun p _ => by cases p.1 <;> rfl) (fun p _ => by rw [property]) keys
+      · rw [binding]; exact hc.bindings
+      · rw [hc.suspended, frame]
+
+/-- What a cell keeps to itself can be anything there. -/
+theorem setSecretRight (h : Filled F σ τ) {r : Ref} {f : Name} (hr : F.secret r = true) (hf : isSecret f = true) (v : Val sorts) (alone : F.fixed r = false) :
+    Filled F σ (τ.setField (F.addr r) f v) := by
+  refine h.changeRight r alone fun c d hc => { hc with fields := ?_ }
+  show others (F.hidden r) (setIn f v d.fields) = _
+  rw [others_setIn, show F.hidden r f = true from Bool.and_eq_true_iff.2 ⟨hr, hf⟩]
+  exact hc.fields
+
 theorem setElems (h : Filled F σ τ) (r : Ref) (vs : List (Val sorts)) (alone : F.fixed r = false) : Filled F (σ.setElems r vs) (τ.setElems (F.addr r) (vs.map F.val)) :=
   h.changeElems r alone (fun _ => .ofList vs) (fun _ => .ofList (vs.map F.val)) fun c d hc => by rw [Row.toList_ofList, Row.toList_ofList]
 
@@ -598,7 +719,8 @@ theorem removeFirst (h : Filled F σ τ) (r : Ref) (alone : F.fixed r = false) :
 theorem alloc_ref (h : Filled F σ τ) (k : Name) (fs : List (Name × Val sorts)) : (τ.alloc k (F.fields fs)).1 = F.addr (σ.alloc k fs).1 := (h.next 0).symm
 
 theorem alloc (h : Filled F σ τ) (k : Name) (fs : List (Name × Val sorts)) : Filled F (σ.alloc k fs).2 (τ.alloc k (F.fields fs)).2 :=
-  h.add fun _ => { kind := rfl, fields := (F.fields_present fs).symm, elems := rfl, props := .none, bindings := rfl, suspended := rfl, keys := fun _ hp => (by cases hp) }
+  h.add fun _ =>
+    { kind := rfl, fields := (congrArg _ (F.fields_present fs).symm).trans (others_fields _), elems := rfl, props := .none, bindings := rfl, suspended := rfl, keys := fun _ hp => (by cases hp) }
 
 end Filled
 
@@ -613,7 +735,7 @@ theorem fills_of (p : Profile) (answers : Answers) (F : Filling sorts) (ha : Ans
     Fills (withAnswers p answers) F (Filled F) where
   kind r h := h.ask r id (fun c => match c with | some c => some c.kind | none => none) (fun c => match c with | some c => some c.kind | none => none)
     rfl fun c d hc => congrArg some hc.kind
-  field r f h := h.field r f
+  field r f h hf := h.field r f hf
   fields r h := h.fields r
   elems r h := h.elems r
   prop r k h hk := h.prop r k hk

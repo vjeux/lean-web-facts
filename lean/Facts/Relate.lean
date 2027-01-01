@@ -33,8 +33,8 @@ theorem answer_same {Store : Type} : ∀ x : Option (Except Name (Val M.toSorts 
 /-- Each store is itself, with nothing filled in. -/
 theorem fills_same : Fills M Filling.same Eq where
   kind r h := by rw [h]; rfl
-  field r f h := by rw [h, Filling.same_val]; rfl
-  fields r h := by rw [h, fields_same]; rfl
+  field r f h _ := by rw [h, Filling.same_val]; rfl
+  fields r h _ := by rw [h, fields_same]; rfl
   elems r h := by rw [h, Filling.same_map]; rfl
   prop r k h _ := by
     rw [h, Filling.same_key]
@@ -158,7 +158,7 @@ def elsewhere (addr : Ref → Ref) (inj : ∀ {a b}, addr a = addr b → a = b) 
   addr_inj h := .inl (inj h)
   unknown _ := none
   both := true
-  pure _ := ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  pure _ := ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 /-- Of two lists of choices, each one stands for the other. -/
 inductive Paired {A B : Type} (to : A → B → Prop) : List A → List B → Prop where

@@ -238,9 +238,10 @@ def Knowledge.fillAll (K : Knowledge M.toSorts) (S : Realm.Making M) : List Intr
     | some (.obj o) => Realm.bind (fun _ => K.fillAll S rest) (K.fill S i o σ)
     | v => .fail (K.reason v.toList (.stuck i.id)) σ
 
-/-- Creates the intrinsic objects of a realm, where some values are not known (`Act.createIntrinsics`). It changes many cells, so each has to be alone at its address. -/
+/-- Creates the intrinsic objects of a realm, where some values are not known (`Act.createIntrinsics`). It changes many cells, so each has to be alone at its address, and the store says
+everything of its fields. -/
 def Knowledge.createIntrinsics (K : Knowledge M.toSorts) (E : Env M) (vs : List (Value M)) (σ : M.Store) (cx : List Ref) : Acted M :=
-  match K.fixesNone, vs with
+  match K.fixesNone && K.secret.isNone, vs with
   | false, _ => .fail unknownFault σ
   | true, [.record realm] => match M.field σ realm n%"Intrinsics" with
     | .record is => match Realm.createObjects E realm E.prog.intrinsics [] σ with
@@ -268,18 +269,24 @@ theorem reference_alike (hS : MakingFilled F S T) (hR : R σ τ) (x : Name) : Al
   | none => exact .fail
   | some v => exact .ok hR
 
-theorem tableLiteral_alike (h : Fills M F R) (hS : MakingFilled F S T) (hR : R σ τ) (l : Lit) :
+/-- Where every field is said, so is every literal. -/
+theorem literal_said (ha : K.secret.isNone = true) (E : Env M) (σ : M.Store) (l : Lit) : K.literal E σ l = Prim.literal E σ l := by
+  have each (f : Name) : K.tellsEach f = true := by unfold Knowledge.tellsEach; rw [ha]; rfl
+  unfold Knowledge.literal Knowledge.saysLiteral
+  cases l <;> simp only [each]
+
+theorem tableLiteral_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (hS : MakingFilled F S T) (hR : R σ τ) (l : Lit) :
     Alike F R F.val (Realm.tableLiteral S l σ) (Realm.tableLiteral T l τ) := by
-  have other := readLiteral_alike (E := S.env) h hR l
-  rw [← hS.env] at other
+  have other := readLiteral_alike (E := S.env) h hF hR l
+  rw [← hS.env, literal_said ha] at other
   cases l with
   | intrinsic x => exact reference_alike hS hR x
   | _ => exact other
 
-theorem tableValue_alike (h : Fills M F R) (hS : MakingFilled F S T) (hR : R σ τ) (v : PropValue) :
+theorem tableValue_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (hS : MakingFilled F S T) (hR : R σ τ) (v : PropValue) :
     Alike F R F.val (Realm.tableValue S v σ) (Realm.tableValue T v τ) := by
   cases v with
-  | lit l => exact tableLiteral_alike h hS hR l
+  | lit l => exact tableLiteral_alike h hF ha hS hR l
   | globalThis => exact .fail
   | function f =>
     simp only [Realm.tableValue, hS.functionPrototype, hS.env, hS.realm]
@@ -291,11 +298,11 @@ theorem tableValue_alike (h : Fills M F R) (hS : MakingFilled F S T) (hR : R σ 
       rw [Filling.val, ← ho] at this
       exact this
 
-theorem accessorValue_alike (h : Fills M F R) (hS : MakingFilled F S T) (hR : R σ τ) (v : Option PropValue) :
+theorem accessorValue_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (hS : MakingFilled F S T) (hR : R σ τ) (v : Option PropValue) :
     Alike F R F.val (Realm.accessorValue S v σ) (Realm.accessorValue T v τ) := by
   cases v with
   | none => exact .ok hR
-  | some v => exact tableValue_alike h hS hR v
+  | some v => exact tableValue_alike h hF ha hS hR v
 
 theorem language_alike {x y : Res M (Value M)} (hx : Alike F R F.val x y) : Alike F R F.lang (Realm.language x) (Realm.language y) := by
   refine bind_alike hx fun v σ τ hR => ?_
@@ -306,13 +313,13 @@ theorem language_alike {x y : Res M (Value M)} (hx : Alike F R F.val x y) : Alik
 /-- A property with its key, the unknowns filled in. -/
 def Filling.entry (F : Filling M.toSorts) (p : Key M.toSorts × Property M.toSorts) : Key M.toSorts × Property M.toSorts := (F.key p.1, F.property p.2)
 
-theorem tableEntry_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFilled F S T) (hR : R σ τ) (k : PropKey) (p : Property M.toSorts) :
+theorem tableEntry_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (hS : MakingFilled F S T) (hR : R σ τ) (k : PropKey) (p : Property M.toSorts) :
     Alike F R F.entry (K.tableEntry S k p σ) (Realm.property T k (F.property p) τ) := by
   have hk : Prim.keyOf T.env τ k = F.val (Prim.keyOf S.env σ k) := by
     rw [hS.env]
     cases k with
     | string s => rfl
-    | symbol x => exact h.field _ x hR
+    | symbol x => exact h.field _ x hR (hF.tellsEach (by unfold Knowledge.tellsEach; rw [ha]; rfl) _)
   unfold Knowledge.tableEntry
   split
   · next hc =>
@@ -323,17 +330,17 @@ theorem tableEntry_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFilled F
     | some key => exact Alike.ok (to := F.entry) (a := (key, p)) hR
   · next hn => exact .fail fun both => by rw [hF.both both, clear_none] at hn; cases hn
 
-theorem tableProperty_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFilled F S T) (hR : R σ τ) (p : PropertyDef) :
+theorem tableProperty_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (hS : MakingFilled F S T) (hR : R σ τ) (p : PropertyDef) :
     Alike F R F.entry (K.tableProperty S σ p) (Realm.tableProperty T τ p) := by
   cases p with
   | data k v w e c =>
-    exact bind_alike (language_alike (tableValue_alike h hS hR v)) fun v _ _ hR => tableEntry_alike h hF hS hR k (.data v w e c)
+    exact bind_alike (language_alike (tableValue_alike h hF ha hS hR v)) fun v _ _ hR => tableEntry_alike h hF ha hS hR k (.data v w e c)
   | accessor k g s e c =>
-    exact bind_alike (language_alike (accessorValue_alike h hS hR g)) fun g _ _ hR =>
-      bind_alike (language_alike (accessorValue_alike h hS hR s)) fun s _ _ hR => tableEntry_alike h hF hS hR k (.accessor g s e c)
+    exact bind_alike (language_alike (accessorValue_alike h hF ha hS hR g)) fun g _ _ hR =>
+      bind_alike (language_alike (accessorValue_alike h hF ha hS hR s)) fun s _ _ hR => tableEntry_alike h hF ha hS hR k (.accessor g s e c)
   | only x b p => exact .fail
 
-theorem tableProperties_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFilled F S T) : ∀ (ps : List PropertyDef) (made : List (Key M.toSorts × Property M.toSorts))
+theorem tableProperties_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (hS : MakingFilled F S T) : ∀ (ps : List PropertyDef) (made : List (Key M.toSorts × Property M.toSorts))
     {σ τ : M.Store}, R σ τ → Alike F R (List.map F.entry) (K.tableProperties S ps made σ) (Realm.tableProperties T ps (made.map F.entry) τ)
   | [], made, _, _, hR => by
     unfold Knowledge.tableProperties Realm.tableProperties
@@ -342,8 +349,8 @@ theorem tableProperties_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFil
   | p :: ps, made, _, _, hR => by
     unfold Knowledge.tableProperties Realm.tableProperties
     cases p.under M.has with
-    | none => exact tableProperties_alike h hF hS ps made hR
-    | some p => exact bind_alike (tableProperty_alike h hF hS hR p) fun q _ _ hR => tableProperties_alike h hF hS ps (q :: made) hR
+    | none => exact tableProperties_alike h hF ha hS ps made hR
+    | some p => exact bind_alike (tableProperty_alike h hF ha hS hR p) fun q _ _ hR => tableProperties_alike h hF ha hS ps (q :: made) hR
 
 theorem newSymbol_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (description : Utf16) :
     Alike F R F.val (K.only (Prim.newSymbol E [.str (M.strLit description)] σ)) (Prim.newSymbol (F.env E) [.str (M.strLit description)] τ) := by
@@ -359,13 +366,13 @@ theorem newSymbol_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (descr
   · next hn => exact .fail fun both => by rw [hF.both both] at hn; cases hn
 
 mutual
-theorem slotValue_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFilled F S T) : ∀ (v : SlotValue) {σ τ : M.Store}, R σ τ →
+theorem slotValue_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (hS : MakingFilled F S T) : ∀ (v : SlotValue) {σ τ : M.Store}, R σ τ →
     Alike F R F.val (K.slotValue S v σ) (Realm.slotValue T v τ)
-  | .lit l, _, _, hR => by simp only [Knowledge.slotValue, Realm.slotValue]; exact tableLiteral_alike h hS hR l
+  | .lit l, _, _, hR => by simp only [Knowledge.slotValue, Realm.slotValue]; exact tableLiteral_alike h hF ha hS hR l
   | .list vs, _, _, hR => by
     simp only [Knowledge.slotValue, Realm.slotValue]
-    exact bind_alike (slotValues_alike h hF hS vs hR) fun vs _ _ hR => newList_alike h hR vs
-  | .record fs vs, _, _, hR => by simp only [Knowledge.slotValue, Realm.slotValue]; exact makeRecord_alike h _ fs (slotValues_alike h hF hS vs hR)
+    exact bind_alike (slotValues_alike h hF ha hS vs hR) fun vs _ _ hR => newList_alike h hR vs
+  | .record fs vs, _, _, hR => by simp only [Knowledge.slotValue, Realm.slotValue]; exact makeRecord_alike h _ fs (slotValues_alike h hF ha hS vs hR)
   | .newSymbol d, _, _, hR => by simp only [Knowledge.slotValue, Realm.slotValue, hS.env]; exact newSymbol_alike h hF hR d
   | .implementation name, σ, τ, hR => by
     have ha : AnswerFilled F R (M.implementation name [] σ) (M.implementation name [] τ) := h.implementation name [] hR (fun _ hv => by cases hv) fun _ hv => by cases hv
@@ -376,15 +383,15 @@ theorem slotValue_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFilled F 
     cases ha with
     | ok hR => exact .ok hR
     | none | error => exact makeRecord_alike h _ [Prim.askedBy] (Alike.ok (to := List.map F.val) (a := [.enum name]) hR)
-theorem slotValues_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFilled F S T) : ∀ (vs : List SlotValue) {σ τ : M.Store}, R σ τ →
+theorem slotValues_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (hS : MakingFilled F S T) : ∀ (vs : List SlotValue) {σ τ : M.Store}, R σ τ →
     Alike F R (List.map F.val) (K.slotValues S vs σ) (Realm.slotValues T vs τ)
   | [], _, _, hR => by simp only [Knowledge.slotValues, Realm.slotValues]; exact Alike.ok (a := []) hR
   | v :: vs, _, _, hR => by
     simp only [Knowledge.slotValues, Realm.slotValues]
-    exact bind_alike (slotValue_alike h hF hS v hR) fun v _ _ hR => bind_alike (slotValues_alike h hF hS vs hR) fun vs _ _ hR => Alike.ok (a := v :: vs) hR
+    exact bind_alike (slotValue_alike h hF ha hS v hR) fun v _ _ hR => bind_alike (slotValues_alike h hF ha hS vs hR) fun vs _ _ hR => Alike.ok (a := v :: vs) hR
 end
 
-theorem tableSlots_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFilled F S T) : ∀ (slots : List (Name × SlotValue)) (made : List (Name × Value M)) {σ τ : M.Store}, R σ τ →
+theorem tableSlots_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (hS : MakingFilled F S T) : ∀ (slots : List (Name × SlotValue)) (made : List (Name × Value M)) {σ τ : M.Store}, R σ τ →
     Alike F R F.fields (K.tableSlots S slots made σ) (Realm.tableSlots T slots (F.fields made) τ)
   | [], made, _, _, hR => by
     unfold Knowledge.tableSlots Realm.tableSlots
@@ -392,7 +399,7 @@ theorem tableSlots_alike (h : Fills M F R) (hF : F.Knows K) (hS : MakingFilled F
     exact .ok hR
   | (f, v) :: rest, made, _, _, hR => by
     unfold Knowledge.tableSlots Realm.tableSlots
-    exact bind_alike (slotValue_alike h hF hS v hR) fun v _ _ hR => tableSlots_alike h hF hS rest ((f, v) :: made) hR
+    exact bind_alike (slotValue_alike h hF ha hS v hR) fun v _ _ hR => tableSlots_alike h hF ha hS rest ((f, v) :: made) hR
 
 theorem prototypeSlot_alike (hS : MakingFilled F S T) (hR : R σ τ) (p : Option Name) : Alike F R F.fields (Realm.prototypeSlot S p σ) (Realm.prototypeSlot T p τ) := by
   cases p with
@@ -404,12 +411,12 @@ theorem sharesKey_none (alone : ∀ r, F.fixed r = false) (k : Key M.toSorts) : 
   | str => rfl
   | sym r => exact F.shared_of_fixed (alone r)
 
-theorem fill_alike (h : Fills M F R) (hF : F.Knows K) (alone : ∀ r, F.fixed r = false) (hS : MakingFilled F S T) (hR : R σ τ) (i : Intrinsic) (o : Ref) :
+theorem fill_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (alone : ∀ r, F.fixed r = false) (hS : MakingFilled F S T) (hR : R σ τ) (i : Intrinsic) (o : Ref) :
     Alike F R id (K.fill S i o σ) (Realm.fill T i (F.addr o) τ) :=
-  bind_alike (bind_alike (prototypeSlot_alike hS hR i.prototype) fun made _ _ hR => tableSlots_alike h hF hS i.slots made hR) fun slots _ _ hR =>
-    bind_alike (tableProperties_alike h hF hS i.properties [] hR) fun ps _ _ hR => Alike.ok (to := id) (a := ()) (h.setProps o ps (h.setFields o slots hR (alone o)) (alone o) fun p _ => sharesKey_none alone p.1)
+  bind_alike (bind_alike (prototypeSlot_alike hS hR i.prototype) fun made _ _ hR => tableSlots_alike h hF ha hS i.slots made hR) fun slots _ _ hR =>
+    bind_alike (tableProperties_alike h hF ha hS i.properties [] hR) fun ps _ _ hR => Alike.ok (to := id) (a := ()) (h.setProps o ps (h.setFields o slots hR (alone o)) (alone o) fun p _ => sharesKey_none alone p.1)
 
-theorem fillAll_alike (h : Fills M F R) (hF : F.Knows K) (alone : ∀ r, F.fixed r = false) (hS : MakingFilled F S T) : ∀ (is : List Intrinsic) {σ τ : M.Store}, R σ τ →
+theorem fillAll_alike (h : Fills M F R) (hF : F.Knows K) (ha : K.secret.isNone = true) (alone : ∀ r, F.fixed r = false) (hS : MakingFilled F S T) : ∀ (is : List Intrinsic) {σ τ : M.Store}, R σ τ →
     Alike F R id (K.fillAll S is σ) (Realm.fillAll T is τ)
   | [], _, _, hR => Alike.ok (to := id) (a := ()) hR
   | i :: is, _, _, hR => by
@@ -418,7 +425,7 @@ theorem fillAll_alike (h : Fills M F R) (hF : F.Knows K) (alone : ∀ r, F.fixed
     cases S.objects.find? i.id with
     | none => exact .fail
     | some v => cases v with
-      | obj o => exact bind_alike (fill_alike h hF alone hS hR i o) fun _ _ _ hR => fillAll_alike h hF alone hS is hR
+      | obj o => exact bind_alike (fill_alike h hF ha alone hS hR i o) fun _ _ _ hR => fillAll_alike h hF ha alone hS is hR
       | _ => exact .fail
 
 /-- What an action does that ends as a computation without a value does. -/
@@ -436,10 +443,11 @@ theorem createIntrinsics_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ)
   split
   · next hn => exact .fail fun both => by rw [hF.both both] at hn; cases hn
   · next realm hs =>
+    obtain ⟨hs, ha⟩ := Bool.and_eq_true_iff.1 hs
     have alone := hF.mayAll hs
     split
     · next is hi =>
-      simp only [List.map_cons, List.map_nil, Filling.val, Act.createIntrinsics, h.field realm _ hR, hi, Realm.createIntrinsics]
+      simp only [notSecret, List.map_cons, List.map_nil, Filling.val, Act.createIntrinsics, h.said realm _ hR, hi, Realm.createIntrinsics]
       have hc : (Realm.createObjects (F.env E) (F.addr realm) (F.env E).prog.intrinsics [] τ).1 = F.fields (Realm.createObjects E realm E.prog.intrinsics [] σ).1 ∧
           R (Realm.createObjects E realm E.prog.intrinsics [] σ).2 (Realm.createObjects (F.env E) (F.addr realm) (F.env E).prog.intrinsics [] τ).2 :=
         createObjects_filled h realm E.prog.intrinsics [] hR
@@ -452,7 +460,7 @@ theorem createIntrinsics_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ)
       simp only at hm hs ⊢
       subst hm
       have hf := find?_ofEntries F.val made
-      refine ends_alike cx (fillAll_alike h hF alone ?_ E.prog.intrinsics (h.setFields is made hs (alone is)))
+      refine ends_alike cx (fillAll_alike h hF ha alone ?_ E.prog.intrinsics (h.setFields is made hs (alone is)))
       exact ⟨rfl, rfl, hf, hf _⟩
     · exact .fail
   · exact .fail

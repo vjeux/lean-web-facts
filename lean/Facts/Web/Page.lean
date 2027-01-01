@@ -247,7 +247,7 @@ theorem keptBy_sound (h : Fills M F R) (hR : R σ τ) (s : Web.State M) (o : Out
     | none => simp only [hv] at hc; cases hc
     | some n =>
       simp only [hv] at hc
-      simp only [h.field r _ hR, cause?_val hv]
+      simp only [h.plain r Web.kept hR, cause?_val hv]
       exact hc
   cases x with
   | record r => exact same r hc

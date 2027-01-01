@@ -160,7 +160,7 @@ theorem isOfThePage_sound (h : Fills M F R) {task : Value M} (hp : Web.isOfThePa
   cases task with
   | record r =>
     simp only [Web.isOfThePage] at hp
-    simp only [Filling.val, Web.isOfThePage, h.field r _ hR, hh.documents]
+    simp only [notSecret, Filling.val, Web.isOfThePage, h.said r _ hR, hh.documents]
     revert hp
     generalize M.field σ r n%"document" = d
     intro hp

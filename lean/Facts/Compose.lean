@@ -26,7 +26,7 @@ def same : Filling S where
   addr_inj h := .inl h
   unknown _ := none
   both := true
-  pure _ := ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl⟩
+  pure _ := ⟨fun _ => rfl, fun _ => rfl, fun _ _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl⟩
 
 mutual
 theorem same_val : ∀ v : Val S, same.val v = v
@@ -76,12 +76,13 @@ def comp (G F : Filling S) : Filling S where
     | some w => some (G.thing w)
     | none => G.marks r
   unsaid r s := F.unsaid r s || G.unsaid (F.addr r) s
+  secret r := F.secret r || G.secret (F.addr r)
   both := F.both && G.both
   pure h := by
     obtain ⟨hF, hG⟩ := Bool.and_eq_true_iff.1 h
     exact ⟨fun r => by simp only [(F.pure hF).1, (G.pure hG).1], fun r => by simp only [(F.pure hF).2.1, (G.pure hG).2.1],
       fun r s => by rw [(F.pure hF).2.2.1, (G.pure hG).2.2.1]; rfl, fun r => by rw [(F.pure hF).2.2.2.1, (G.pure hG).2.2.2.1]; rfl,
-      fun r => by rw [(F.pure hF).2.2.2.2, (G.pure hG).2.2.2.2]; rfl⟩
+      fun r => by rw [(F.pure hF).2.2.2.2.1, (G.pure hG).2.2.2.2.1]; rfl, fun r => by rw [(F.pure hF).2.2.2.2.2, (G.pure hG).2.2.2.2.2]; rfl⟩
 
 variable (G F : Filling S)
 
@@ -192,7 +193,12 @@ theorem keys_comp {r : Ref} {c d : Cell} (h : CellFilled F r c d) (hd : ∀ p �
 theorem CellFilled.comp {r : Ref} {c d e : Cell} (h : CellFilled F r c d) (h' : CellFilled G (F.addr r) d e) : CellFilled (G.comp F) r c e where
   keys := keys_comp h h'.keys
   kind := h'.kind.trans h.kind
-  fields := by rw [h'.fields, h.fields, Filling.comp_fields]
+  fields := by
+    have both : (G.comp F).hidden r = fun f => F.hidden r f || G.hidden (F.addr r) f := funext fun f => by
+      show ((F.secret r || G.secret (F.addr r)) && isSecret f) = ((F.secret r && isSecret f) || (G.secret (F.addr r) && isSecret f))
+      cases F.secret r <;> cases G.secret (F.addr r) <;> cases isSecret f <;> rfl
+    rw [both, others_filled (g := id) (g' := id) (fun _ => rfl) (fun _ => rfl) h.fields h'.fields]
+    exact List.map_congr_left fun p _ => by simp only [id, Filling.comp_val]
   elems := by rw [h'.elems, h.elems, Filling.comp_map]
   props := h.props.comp h'.props (Filling.comp_key G F) (Filling.comp_property G F) fun _ => rfl
   bindings := by

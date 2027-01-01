@@ -27,6 +27,9 @@ execution contexts there are; and where an event of the memory has its place, an
 def Knowledge.clearFor (K : Knowledge M.toSorts) (E : Env M) (σ : M.Store) (cx : List Ref) : Action → List (Value M) → Bool
   | .createDataProperty, k :: more | .createAccessorProperty, k :: more | .replaceWithData, k :: more => K.clear k && more.all (K.knowsAttributes σ)
   | .setAttributes, [k, .obj o, .record d] => K.clear k && K.saysKey o k && K.knowsAttributes σ (.record d)
+  | .setFieldNamed, [.obj r, n, _] => match Prim.fieldName n with
+    | some f => K.tellsOf r f
+    | none => true
   | .setBoundValue, .record env :: .str n :: _ | .recordInitialized, .record env :: .str n :: _ => K.saysOf env n
   | .replaceWithAccessor, k :: _ | .removeOwnProperty, k :: _ => K.clear k
   | .remove, v :: .list r :: more | .replace, v :: .list r :: _ :: more => (K.amongIn (!more.isEmpty) v (M.elems σ r)).isSome
@@ -111,19 +114,20 @@ theorem knowsAttributes_field {d : Ref} (hk : K.knowsAttributes σ (.record d) =
     K.hasKind (M.field σ d n%"Writable") = true ∧ K.hasKind (M.field σ d n%"Enumerable") = true ∧ K.hasKind (M.field σ d n%"Configurable") = true := by
   simpa only [Knowledge.knowsAttributes, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] using hk
 
-theorem flag_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {d : Ref} {f : Name} (hk : K.hasKind (M.field σ d f) = true) : Act.flag τ (F.addr d) f = Act.flag σ d f := by
+theorem flag_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {d : Ref} {f : Name} (hk : K.hasKind (M.field σ d f) = true) (hn : isSecret f = false := by rfl) :
+    Act.flag τ (F.addr d) f = Act.flag σ d f := by
   unfold Act.flag
-  rw [h.field d f hR]
+  rw [h.plain d f hR hn]
   revert hk
   generalize M.field σ d f = v
   intro hk
   by_value v hF hk
 
 /-- A value of the language that is found in a field, or the one in its place. -/
-theorem fieldOr_some (h : Fills M F R) (hR : R σ τ) {d : Ref} {f : Name} {w x : LanguageValue M.toSorts} (hx : Act.fieldOr σ d f w = some x) :
+theorem fieldOr_some (h : Fills M F R) (hR : R σ τ) {d : Ref} {f : Name} {w x : LanguageValue M.toSorts} (hx : Act.fieldOr σ d f w = some x) (hn : isSecret f = false := by rfl) :
     Act.fieldOr τ (F.addr d) f (F.lang w) = some (F.lang x) := by
   unfold Act.fieldOr at hx ⊢
-  rw [h.field d f hR]
+  rw [h.plain d f hR hn]
   revert hx
   cases M.field σ d f with
   | absent => intro hx; cases hx; rfl
@@ -141,7 +145,7 @@ theorem fieldOr_some (h : Fills M F R) (hR : R σ τ) {d : Ref} {f : Name} {w x 
 theorem fieldOr_both (h : Fills M F R) (hR : R σ τ) (both : F.both = true) (d : Ref) (f : Name) (w : LanguageValue M.toSorts) :
     Act.fieldOr τ (F.addr d) f (F.lang w) = (Act.fieldOr σ d f w).map F.lang := by
   unfold Act.fieldOr
-  rw [h.field d f hR]
+  rw [h.field_both both d f hR]
   have said := F.language?_both both (M.field σ d f)
   revert said
   cases M.field σ d f with
@@ -150,8 +154,8 @@ theorem fieldOr_both (h : Fills M F R) (hR : R σ τ) (both : F.both = true) (d 
   | real x => rw [F.both_real both]; exact id
   | _ => exact id
 
-theorem fieldOr_undefined (h : Fills M F R) (hR : R σ τ) {d : Ref} {f : Name} {x : LanguageValue M.toSorts} (hx : Act.fieldOr σ d f .undefined = some x) :
-    Act.fieldOr τ (F.addr d) f .undefined = some (F.lang x) := fieldOr_some h hR (w := .undefined) hx
+theorem fieldOr_undefined (h : Fills M F R) (hR : R σ τ) {d : Ref} {f : Name} {x : LanguageValue M.toSorts} (hx : Act.fieldOr σ d f .undefined = some x) (hn : isSecret f = false := by rfl) :
+    Act.fieldOr τ (F.addr d) f .undefined = some (F.lang x) := fieldOr_some h hR (w := .undefined) hx hn
 
 /-- What an attribute says when it is a Boolean, and otherwise what it was. -/
 def orBool (v : Value M) (b : Bool) : Bool :=
@@ -196,12 +200,12 @@ theorem written_some (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {d : Ref}
   obtain ⟨hw, he, hc⟩ := knowsAttributes_field hk
   cases p with
   | data v w e c =>
-    simp only [Filling.property, written_data, h.field d _ hR, orBool_eq hF hw, orBool_eq hF he, orBool_eq hF hc, F.isAbsent_val] at hq ⊢
+    simp only [notSecret, Filling.property, written_data, h.said d _ hR, orBool_eq hF hw, orBool_eq hF he, orBool_eq hF hc, F.isAbsent_val] at hq ⊢
     split at hq
     · next ha hv => cases hq; rw [ha, fieldOr_some h hR hv]
     · cases hq
   | accessor g s e c =>
-    simp only [Filling.property, written_accessor, h.field d _ hR, orBool_eq hF he, orBool_eq hF hc, F.isAbsent_val] at hq ⊢
+    simp only [notSecret, Filling.property, written_accessor, h.said d _ hR, orBool_eq hF he, orBool_eq hF hc, F.isAbsent_val] at hq ⊢
     split at hq
     · next ha hg hs => cases hq; rw [ha, fieldOr_some h hR hg, fieldOr_some h hR hs]
     · cases hq
@@ -213,11 +217,11 @@ theorem written_both (h : Fills M F R) (hR : R σ τ) (both : F.both = true) (d 
   | none =>
     cases p with
     | data v w e c =>
-      simp only [Filling.property, written_data, h.field d _ hR, F.isAbsent_val, fieldOr_both h hR both] at hq ⊢
+      simp only [notSecret, Filling.property, written_data, h.said d _ hR, F.isAbsent_val, fieldOr_both h hR both] at hq ⊢
       generalize ((M.field σ d n%"Get").isAbsent && (M.field σ d n%"Set").isAbsent) = a, Act.fieldOr σ d n%"Value" v = x at hq ⊢
       cases a <;> cases x <;> first | rfl | (cases hq; done)
     | accessor g s e c =>
-      simp only [Filling.property, written_accessor, h.field d _ hR, F.isAbsent_val, fieldOr_both h hR both] at hq ⊢
+      simp only [notSecret, Filling.property, written_accessor, h.said d _ hR, F.isAbsent_val, fieldOr_both h hR both] at hq ⊢
       generalize ((M.field σ d n%"Value").isAbsent && (M.field σ d n%"Writable").isAbsent) = a, Act.fieldOr σ d n%"Get" g = x, Act.fieldOr σ d n%"Set" s = y at hq ⊢
       cases a <;> cases x <;> cases y <;> first | rfl | (cases hq; done)
 
@@ -264,7 +268,7 @@ theorem keyUnits_sound (h : Fills M F R) (hR : R σ τ) {v : Value M} {k : List 
   | record r =>
     show (match M.field τ (F.addr r) n%"Key" with | .str s => some (M.strUnits s) | _ => none) = some k
     have hk : (match M.field σ r n%"Key" with | .str s => some (M.strUnits s) | _ => none) = some k := hk
-    rw [h.field r _ hR]
+    rw [h.plain r _ hR]
     revert hk
     cases M.field σ r n%"Key" <;> intro hk <;> first | exact hk | (cases hk; done)
   | _ => cases hk
@@ -284,7 +288,7 @@ theorem keyUnits_both (h : Fills M F R) (hR : R σ τ) (both : F.both = true) (v
   cases v with
   | record r =>
     show (match M.field τ (F.addr r) n%"Key" with | .str s => some (M.strUnits s) | _ => none) = (match M.field σ r n%"Key" with | .str s => some (M.strUnits s) | _ => none)
-    rw [h.field r _ hR]
+    rw [h.plain r _ hR]
     cases M.field σ r n%"Key" with
     | sym s => rw [F.both_sym both]
     | real x => rw [F.both_real both]
@@ -538,15 +542,17 @@ theorem removeOwnProperty : ActsAlike (M := M) .removeOwnProperty := by
   | some k => exact .ok (h.removeProp o k hR (hF.may alone))
 
 theorem setFieldNamed : ActsAlike (M := M) .setFieldNamed := by
-  rintro F K R h hF E σ τ hR vs cx - alone
+  intro F K R h hF E σ τ hR vs cx hk alone
   act_cases 5
   next n v r =>
+    have hk : (match Prim.fieldName n with | some f => K.tellsOf r f | none => true) = true := hk
     simp only [List.map_cons, List.map_nil, Filling.val, Act.run, Act.setFieldNamed]
     cases hn : Prim.fieldName n with
     | none => exact .fail
     | some f =>
+      rw [hn] at hk
       rw [fieldName_sound hn]
-      simp only [h.field r f hR, isThere_eq]
+      simp only [h.field r f hR (hF.tellsOf hk), isThere_eq]
       cases isThere (M.field σ r f) with
       | true => exact .ok (h.setField r f v hR (hF.may alone))
       | false => exact .fail
@@ -733,7 +739,7 @@ theorem addEvent : ActsAlike (M := M) .addEvent := by
   intro F K R h hF E σ τ hR vs cx hc alone
   act_cases
   next e events =>
-  have hr : M.field τ (F.env E).agent n%"EventsRecord" = F.val (M.field σ E.agent n%"EventsRecord") := h.field _ _ hR
+  have hr : M.field τ (F.env E).agent n%"EventsRecord" = F.val (M.field σ E.agent n%"EventsRecord") := h.plain _ _ hR
   simp only [Knowledge.clearFor] at hc
   simp only [List.map_cons, List.map_nil, Filling.val, Act.run, Act.addEvent, hr]
   revert hc
@@ -754,7 +760,7 @@ theorem addSynchronization : ActsAlike (M := M) .addSynchronization := by
   intro F K R h hF E σ τ hR vs cx hc alone
   act_cases
   next pair pairs =>
-  have hr : M.field τ (F.env E).agent n%"EventsRecord" = F.val (M.field σ E.agent n%"EventsRecord") := h.field _ _ hR
+  have hr : M.field τ (F.env E).agent n%"EventsRecord" = F.val (M.field σ E.agent n%"EventsRecord") := h.plain _ _ hR
   simp only [Knowledge.clearFor] at hc
   obtain ⟨alone, there⟩ := Bool.and_eq_true_iff.1 (show (!K.fixes pairs && match M.field σ E.agent n%"EventsRecord" with | .record record => !K.fixes record | _ => true) = true from alone)
   simp only [List.map_cons, List.map_nil, Filling.val, Act.run, Act.addSynchronization, hr]

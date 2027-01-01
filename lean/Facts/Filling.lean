@@ -76,6 +76,22 @@ theorem isNamed_none {S : Sorts} {names : S.Str → Bool} (h : ∀ s, names s = 
   | str s => exact h s
   | sym => rfl
 
+/-- The fields that a store with unknowns can leave open: what a function object has for its own code alone, and the environments of that code. -/
+def isSecret (f : Name) : Bool :=
+  Nat.beq f n%"Environment" || Nat.beq f n%"ECMAScriptCode" || Nat.beq f n%"FormalParameters" || Nat.beq f n%"SourceText" ||
+    Nat.beq f n%"LexicalEnvironment" || Nat.beq f n%"VariableEnvironment" || Nat.beq f n%"OuterEnv"
+
+/-- No prototype has such a name, whatever it is the prototype of. -/
+theorem prototype_said (c : Name) : isSecret (c * 2 ^ 80 + n%".prototype") = false := by
+  cases h : isSecret (c * 2 ^ 80 + n%".prototype") with
+  | false => rfl
+  | true =>
+    have low : ∀ f : Nat, c * 2 ^ 80 + n%".prototype" = f → f % 2 ^ 80 = n%".prototype" % 2 ^ 80 := fun f e => by rw [← e, Nat.mul_add_mod_self_right]
+    have h : c * 2 ^ 80 + n%".prototype" = n%"Environment" ∨ c * 2 ^ 80 + n%".prototype" = n%"ECMAScriptCode" ∨ c * 2 ^ 80 + n%".prototype" = n%"FormalParameters" ∨
+        c * 2 ^ 80 + n%".prototype" = n%"SourceText" ∨ c * 2 ^ 80 + n%".prototype" = n%"LexicalEnvironment" ∨ c * 2 ^ 80 + n%".prototype" = n%"VariableEnvironment" ∨
+        c * 2 ^ 80 + n%".prototype" = n%"OuterEnv" := by simpa [isSecret, or_assoc] using h
+    rcases h with h | h | h | h | h | h | h <;> exact absurd (low _ h) (by decide)
+
 /-- What the unknowns are, and where the cells are. A Symbol is an unknown when `unknown` says what it is: a value of the language, since that is all
 that a program can get from outside, and what a property or a variable can have. `marks` says it of the marks, which can be anything that is there. -/
 structure Filling (S : Sorts) where
@@ -91,9 +107,11 @@ structure Filling (S : Sorts) where
   /-- The names of which the store with unknowns says nothing, for the cell at each address: the real one can have a property or a binding with such a name, or none, whatever the store
   with unknowns has there. So the global objects of two programs with other variables are one object, as long as no step asks for these. -/
   unsaid : Ref → S.Str → Bool := fun _ _ => false
+  /-- The cells of which nothing is said of the fields in `isSecret`. So two functions that do the same are one object, whatever their code is, as long as no step looks at it. -/
+  secret : Ref → Bool := fun _ => false
   /-- Whether both runs have to fail alike, too, whatever the reason is. That can only be asked where nothing is an unknown, and then it holds (`Facts.Relate.step_related`). -/
   both : Bool := false
-  pure : both = true → (∀ r, unknown r = none) ∧ (∀ r, marks r = none) ∧ (∀ r s, unsaid r s = false) ∧ (∀ r, shared r = false) ∧ ∀ r, stays r = false := by exact nofun
+  pure : both = true → (∀ r, unknown r = none) ∧ (∀ r, marks r = none) ∧ (∀ r s, unsaid r s = false) ∧ (∀ r, shared r = false) ∧ (∀ r, stays r = false) ∧ ∀ r, secret r = false := by exact nofun
 
 namespace Filling
 
@@ -108,6 +126,28 @@ def silent (names : Ref → S.Str → Bool) : Filling S where
   unknown := F.unknown
   marks := F.marks
   unsaid r s := F.unsaid r s || names r s
+  secret := F.secret
+
+/-- The same filling, where some more cells keep their secret fields to themselves. -/
+def keeping (cells : Ref → Bool) (nb : F.both = false) : Filling S where
+  addr := F.addr
+  shared := F.shared
+  addr_inj := F.addr_inj
+  stays := F.stays
+  unknown := F.unknown
+  marks := F.marks
+  unsaid := F.unsaid
+  secret r := F.secret r || cells r
+  both := F.both
+  pure h := Bool.noConfusion (h.symm.trans nb)
+
+/-- Whether nothing is said of a field of the cell at `r`. -/
+def hidden (r : Ref) (f : Name) : Bool := F.secret r && isSecret f
+
+/-- Of every other field something is said. -/
+theorem hidden_plain {f : Name} (hf : isSecret f = false) (r : Ref) : F.hidden r f = false := by unfold hidden; rw [hf, Bool.and_false]
+
+theorem hidden_none {r : Ref} (h : F.secret r = false) (f : Name) : F.hidden r f = false := by unfold hidden; rw [h, Bool.false_and]
 
 /-- What a real number stands for, when it is the mark of an unknown. -/
 def behind (x : RealTerm) : Option (Thing S) := (marked x).bind F.marks
@@ -125,6 +165,7 @@ structure Pure : Prop where
   unsaid : ∀ r s, F.unsaid r s = false
   shared : ∀ r, F.shared r = false
   stays : ∀ r, F.stays r = false
+  secret : ∀ r, F.secret r = false
 
 mutual
 /-- A value with its unknowns filled in. -/
@@ -178,6 +219,18 @@ theorem silent_vals (names : Ref → S.Str → Bool) : ∀ vs : List (Val S), (F
   | v :: vs => by simp only [vals, silent_val names v, silent_vals names vs]
 end
 
+mutual
+theorem keeping_val (cells : Ref → Bool) (nb : F.both = false) : ∀ v : Val S, (F.keeping cells nb).val v = F.val v
+  | .completion _ v w => by simp only [val, keeping_val cells nb v, keeping_val cells nb w]
+  | .closure _ vs | .rest vs => by simp only [val, keeping_vals cells nb vs]
+  | .prop _ k => by simp only [val, keeping_val cells nb k]; rfl
+  | .sym _ | .real _ | .undefined | .null | .bool _ | .str _ | .num _ | .big _ | .obj _ | .math _ | .enum _ | .list _ | .record _ | .alg _ | .node _ _ | .text _
+  | .charSet _ | .interval _ _ _ | .absent => rfl
+theorem keeping_vals (cells : Ref → Bool) (nb : F.both = false) : ∀ vs : List (Val S), (F.keeping cells nb).vals vs = F.vals vs
+  | [] => rfl
+  | v :: vs => by simp only [vals, keeping_val cells nb v, keeping_vals cells nb vs]
+end
+
 theorem isUnknown_sym {r : Ref} : F.isUnknown (.sym r) = false ↔ F.unknown r = none := by
   simp only [isUnknown, Option.isSome_eq_false_iff, Option.isNone_iff_eq_none]
 
@@ -226,6 +279,9 @@ theorem both_behind (h : F.both = true) (x : RealTerm) : F.behind x = none := by
   | some r => exact (F.pure h).2.1 r
 
 theorem both_real (h : F.both = true) (x : RealTerm) : F.val (.real x) = .real x := F.val_real (F.both_behind h x)
+
+/-- Where both runs have to fail alike, something is said of every field. -/
+theorem both_hidden (h : F.both = true) (r : Ref) (f : Name) : F.hidden r f = false := F.hidden_none ((F.pure h).2.2.2.2.2 r) f
 
 theorem both_hides (h : F.both = true) (v : Val S) : F.hides v = false := by
   cases v with

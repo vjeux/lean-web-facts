@@ -77,6 +77,7 @@ def Filling.sharing (F : Filling S) {n m size : Nat} {to : Nat → Nat} {shared 
   unknown := F.unknown
   marks := F.marks
   unsaid := F.unsaid
+  secret := F.secret
 
 end
 
@@ -85,7 +86,8 @@ end
 /-- What was known is still right, when it also says which cells are shared. -/
 theorem Filling.Knows.sharing {M : Model} {F : Filling M.toSorts} {K : Knowledge M.toSorts} (hF : F.Knows K) (hK : K.Closed) {n m size : Nat} {to : Nat → Nat} {shared : Nat → Bool}
     (can : F.CanShare n m size to shared) : (F.sharing can).Knows { K with shared := some shared } :=
-  hF.of_stores (G := F.sharing can) (unsaid := K.unsaid) (shared := some shared) (stays := K.stays) hK rfl rfl (fun r s h => hF.unsaid r s h) (fun _ h => (Bool.and_eq_true_iff.1 h).2) nofun nofun
+  hF.of_stores (G := F.sharing can) (unsaid := K.unsaid) (shared := some shared) (stays := K.stays) hK rfl rfl (fun r s h => hF.unsaid r s h) (fun _ h => (Bool.and_eq_true_iff.1 h).2) nofun
+    (fun r h => hF.secret r h) nofun
 
 /-- From what is known nothing else is made than before. -/
 theorem Knowledge.Closed.sharing {M : Model} {K : Knowledge M.toSorts} (hK : K.Closed) (shared : Option (Ref → Bool)) : ({ K with shared } : Knowledge M.toSorts).Closed := by
@@ -110,7 +112,7 @@ variable {K : Knowledge sorts} {F : Filling sorts} {σ σ' τ : Store}
 theorem sharing_agree {n m size : Nat} {to : Nat → Nat} {shared : Nat → Bool} (can : F.CanShare n m size to shared) (hs : ∀ r : Nat, (K.shape r).isSome = true → F.unknown r ≠ none) :
     Agree K n F (F.sharing can) := by
   have below (r : Nat) (hr : r < n) : (F.sharing can).addr r = F.addr r := sharedAddr_old hr
-  refine ⟨fun r hr => (below r hr).symm, fun r hr => ?_, fun _ _ => rfl, fun _ _ h => h⟩
+  refine ⟨fun r hr => (below r hr).symm, fun r hr => ?_, fun _ _ => rfl, fun _ _ h => h, fun _ h => h⟩
   cases hu : F.unknown r with
   | some w => rw [F.val_sym_unknown hu, (F.sharing can).val_sym_unknown (r := r) hu]
   | none =>

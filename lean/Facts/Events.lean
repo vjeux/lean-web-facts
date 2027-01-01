@@ -40,7 +40,7 @@ theorem accessOf_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {e : Ref} 
   simp only [Knowledge.clearEvent, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at he
   obtain ⟨h₁, h₂, h₃, h₄, h₅, h₆⟩ := he
   have order := F.hides_known (hF.isUnknown h₆)
-  simp only [Memory.accessOf, h.field e _ hR, natOf_eq hF h₁, natOf_eq hF h₂, seenOf_eq hF h₃, natOf_eq hF h₄, natOf_eq hF h₅]
+  simp only [notSecret, Memory.accessOf, h.said e _ hR, natOf_eq hF h₁, natOf_eq hF h₂, seenOf_eq hF h₃, natOf_eq hF h₄, natOf_eq hF h₅]
   congr 1
   revert order
   generalize M.field σ e n%"Order" = v
@@ -134,7 +134,7 @@ theorem follow_keeps (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {record :
   have := h.setField record n%"Seen" (Memory.seenVal (Memory.join (Memory.seenOf (M.field σ record n%"Seen")) before)) hR alone
   rw [val_seenVal] at this
   unfold Memory.follow
-  rw [h.field record _ hR, seenOf_eq hF hs]
+  rw [h.plain record _ hR, seenOf_eq hF hs]
   exact this
 
 /-- When the first operation gives a store, the second gives that store with its unknowns filled in. Where both runs have to fail alike, the second gives none when the first gives none. -/
@@ -204,7 +204,7 @@ def placed (record events e : Ref) (σ : M.Store) : M.Store :=
 theorem placed_keeps (h : Fills M F R) (alone : ∀ r, F.fixed r = false) (hR : R σ τ) (record events e : Ref) :
     R (placed record events e σ) (placed (F.addr record) (F.addr events) (F.addr e) τ) := by
   have h₁ := h.setField e n%"Index" (M.field σ record n%"Index") hR (alone e)
-  simp only [placed, h.field record _ hR, h.length events h₁]
+  simp only [notSecret, placed, h.said record _ hR, h.length events h₁]
   exact h.push events (.record e) (h.setField e n%"Position" (Prim.nat _) h₁ (alone e)) (alone events)
 
 /-- The store when an event and its agent have what the agent has seen. -/
@@ -261,14 +261,14 @@ theorem effect_alike (h : Fills M F R) (hF : F.Knows K) (alone : ∀ r, F.fixed 
   rw [Bool.and_eq_true] at hc
   obtain ⟨he, hc⟩ := hc
   unfold effect
-  rw [kindOf_eq h hR, accessOf_eq h hF hR he, h.field e _ hR, h.field e _ hR]
+  rw [kindOf_eq h hR, accessOf_eq h hF hR he, h.plain e _ hR, h.plain e _ hR]
   have done : StoresAlike F R (.ok (informed record e seen σ)) (.ok (informed (F.addr record) (F.addr e) seen τ)) := .ok (informed_keeps h alone hR record e seen)
   revert hc
   generalize Memory.accessOf σ e = a, M.field σ e n%"Payload" = p
   obtain ⟨reads, writes⟩ := Memory.kindOf σ e
   cases M.field σ e n%"Block" with
   | record block =>
-    simp only [Filling.val, h.field block _ hR]
+    simp only [notSecret, Filling.val, h.said block _ hR]
     cases M.field σ block n%"Writes" with
     | list ws =>
       intro hc
@@ -327,7 +327,7 @@ theorem add_alike (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {record even
     StoresAlike F R (Memory.add record events e σ) (Memory.add (F.addr record) (F.addr events) (F.addr e) τ) := by
   rw [Knowledge.clearAdd, Bool.and_eq_true, Bool.and_eq_true] at hc
   have alone := hF.mayAll hc.1.1
-  rw [add_eq, add_eq, h.field record _ hR, seenOf_eq hF hc.1.2]
+  rw [add_eq, add_eq, h.plain record _ hR, seenOf_eq hF hc.1.2]
   exact effect_alike h hF alone (placed_keeps h alone hR record events e) record e _ hc.2
 
 end Facts
