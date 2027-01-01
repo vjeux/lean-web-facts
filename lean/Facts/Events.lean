@@ -55,17 +55,31 @@ theorem clearEvent_nothing (σ : M.Store) (e : Ref) : (Knowledge.nothing : Knowl
 
 /-! ## The writes of a byte -/
 
-theorem writesOf_eq (h : Fills M F R) (hR : R σ τ) (writes : Ref) (i : Nat) :
+/-- Whether it is known that what is kept for a byte is a list of events, or something else. An unknown could be such a list. -/
+def Knowledge.tellsWrites (K : Knowledge M.toSorts) (σ : M.Store) (writes : Ref) (i : Nat) : Bool :=
+  match M.elem σ writes i with
+  | some v => !K.isHidden v
+  | none => true
+
+theorem tellsWrites_nothing (σ : M.Store) (writes : Ref) (i : Nat) : (Knowledge.nothing : Knowledge M.toSorts).tellsWrites σ writes i = true := by
+  unfold Knowledge.tellsWrites; split <;> first | (rw [isHidden_none]; rfl) | rfl
+
+theorem writesOf_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (writes : Ref) (i : Nat) (hk : K.tellsWrites σ writes i = true) :
     Memory.writesOf τ (F.addr writes) i = (Memory.writesOf σ writes i).map F.val := by
   unfold Memory.writesOf
   rw [h.elem writes i hR]
+  unfold Knowledge.tellsWrites at hk
+  revert hk
   cases M.elem σ writes i with
-  | none => rfl
+  | none => exact fun _ => rfl
   | some v => cases v with
-    | rest es => exact F.vals_eq es
-    | sym r => simp only [Option.map_some]; by_unknown
-    | real x => simp only [Option.map_some]; by_thing
-    | _ => rfl
+    | rest es => exact fun _ => F.vals_eq es
+    | sym r => intro _; simp only [Option.map_some]; by_unknown
+    | real x =>
+      intro hk
+      simp only [Option.map_some]
+      rcases hF.real_cases (x := x) (Bool.not_eq_true' _ |>.mp hk) with e | ⟨_, e⟩ <;> rw [e] <;> rfl
+    | _ => exact fun _ => rfl
 
 /-- Whether each event among some values says what it is known for, and none is hidden. -/
 def Knowledge.clearEvents (K : Knowledge M.toSorts) (σ : M.Store) (vs : List (Value M)) : Bool :=
@@ -76,23 +90,23 @@ def Knowledge.clearEvents (K : Knowledge M.toSorts) (σ : M.Store) (vs : List (V
 /-- The same of the events that an agent finds when it reads `n` bytes from index `i` on. -/
 def Knowledge.clearReads (K : Knowledge M.toSorts) (σ : M.Store) (writes : Ref) : (n i : Nat) → Bool
   | 0, _ => true
-  | n + 1, i => K.clearEvents σ (Memory.writesOf σ writes i) && K.clearReads σ writes n (i + 1)
+  | n + 1, i => K.tellsWrites σ writes i && K.clearEvents σ (Memory.writesOf σ writes i) && K.clearReads σ writes n (i + 1)
 
 theorem clearEvents_nothing (σ : M.Store) (vs : List (Value M)) : (Knowledge.nothing : Knowledge M.toSorts).clearEvents σ vs = true :=
   List.all_eq_true.2 fun _ _ => by split <;> first | exact clearEvent_nothing _ _ | (rw [isHidden_none]; rfl)
 
 theorem clearReads_nothing (σ : M.Store) (writes : Ref) : ∀ n i : Nat, (Knowledge.nothing : Knowledge M.toSorts).clearReads σ writes n i = true
   | 0, _ => rfl
-  | n + 1, i => by rw [Knowledge.clearReads, clearEvents_nothing, clearReads_nothing σ writes n (i + 1)]; rfl
+  | n + 1, i => by rw [Knowledge.clearReads, tellsWrites_nothing, clearEvents_nothing, clearReads_nothing σ writes n (i + 1)]; rfl
 
 theorem readBytes_eq (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) (writes : Ref) (e : Memory.Access) : ∀ {n i : Nat} (seen : List Nat), K.clearReads σ writes n i = true →
     Memory.readBytes τ (F.addr writes) e n i seen = Memory.readBytes σ writes e n i seen
   | 0, _, _, _ => rfl
   | n + 1, i, seen, hc => by
     simp only [Knowledge.clearReads, Bool.and_eq_true] at hc
-    obtain ⟨hv, hc⟩ := hc
+    obtain ⟨⟨hk, hv⟩, hc⟩ := hc
     have ih (seen : List Nat) := readBytes_eq h hF hR writes e seen hc
-    simp only [Memory.readBytes, writesOf_eq h hR, ih]
+    simp only [Memory.readBytes, writesOf_eq h hF hR _ _ hk, ih]
     revert hv
     cases Memory.writesOf σ writes i with
     | nil => exact fun _ => rfl
@@ -145,7 +159,7 @@ inductive StoresAlike (F : Filling M.toSorts) (R : M.Store → M.Store → Prop)
 /-- Whether each event that one meets when it writes says what it is known for (`Memory.writeBytes`). -/
 def Knowledge.clearWrites (K : Knowledge M.toSorts) (r writes : Ref) (e : Memory.Access) (seen : List Nat) : (n i : Nat) → M.Store → Bool
   | 0, _, _ => true
-  | n + 1, i, σ => K.clearEvents σ (Memory.writesOf σ writes i) && match Memory.stillLast σ e seen (Memory.writesOf σ writes i) with
+  | n + 1, i, σ => K.tellsWrites σ writes i && K.clearEvents σ (Memory.writesOf σ writes i) && match Memory.stillLast σ e seen (Memory.writesOf σ writes i) with
     | some ws => K.clearWrites r writes e seen n (i + 1) (M.setElem σ writes i (.rest (.record r :: ws)))
     | none => true
 
@@ -154,7 +168,7 @@ theorem clearWrites_nothing (r writes : Ref) (e : Memory.Access) (seen : List Na
   | 0, _, _ => rfl
   | n + 1, i, σ => by
     unfold Knowledge.clearWrites
-    rw [clearEvents_nothing, Bool.true_and]
+    rw [tellsWrites_nothing, clearEvents_nothing, Bool.and_self, Bool.true_and]
     split <;> first | exact clearWrites_nothing r writes e seen n (i + 1) _ | rfl
 
 theorem writeBytes_keeps (h : Fills M F R) (hF : F.Knows K) {writes : Ref} (alone : F.fixed writes = false) (r : Ref) (e : Memory.Access) (seen : List Nat) : ∀ {n i : Nat} {σ τ σ' : M.Store}, R σ τ →
@@ -163,10 +177,10 @@ theorem writeBytes_keeps (h : Fills M F R) (hF : F.Knows K) {writes : Ref} (alon
   | 0, _, _, τ, _, hR, _, hw => by cases hw; exact ⟨τ, rfl, hR⟩
   | n + 1, i, σ, τ, σ', hR, hc, hw => by
     unfold Knowledge.clearWrites at hc
-    rw [Bool.and_eq_true] at hc
-    obtain ⟨hv, hc⟩ := hc
+    rw [Bool.and_eq_true, Bool.and_eq_true] at hc
+    obtain ⟨⟨hk, hv⟩, hc⟩ := hc
     unfold Memory.writeBytes at hw ⊢
-    rw [writesOf_eq h hR, stillLast_eq h hF hR e seen hv]
+    rw [writesOf_eq h hF hR _ _ hk, stillLast_eq h hF hR e seen hv]
     revert hw hc
     cases Memory.stillLast σ e seen (Memory.writesOf σ writes i) with
     | none => intro _ hw; cases hw
@@ -182,10 +196,10 @@ theorem writeBytes_none (h : Fills M F R) (hF : F.Knows K) {writes : Ref} (alone
   | 0, _, _, _, _, _, hw => by cases hw
   | n + 1, i, σ, τ, hR, hc, hw => by
     unfold Knowledge.clearWrites at hc
-    rw [Bool.and_eq_true] at hc
-    obtain ⟨hv, hc⟩ := hc
+    rw [Bool.and_eq_true, Bool.and_eq_true] at hc
+    obtain ⟨⟨hk, hv⟩, hc⟩ := hc
     unfold Memory.writeBytes at hw ⊢
-    rw [writesOf_eq h hR, stillLast_eq h hF hR e seen hv]
+    rw [writesOf_eq h hF hR _ _ hk, stillLast_eq h hF hR e seen hv]
     revert hw hc
     cases Memory.stillLast σ e seen (Memory.writesOf σ writes i) with
     | none => exact fun _ _ => rfl
