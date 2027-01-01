@@ -387,11 +387,10 @@ def shapeOfBoth : Shape → Shape → Shape
   | .whole _ _, .number => .number
   | s, _ => s
 
-/-- The shape of a value, by all that is known of it: also by the answers, when it is an integer. -/
+/-- The shape of a value. Of an integer the answers say more. With a Number that counts they would say how far it is by now, and so there would be a wider shape in each round. -/
 def shapeNow (K : Knowledge sorts) (v : Val sorts) : Option Shape :=
   match Knowledge.shapeOf (M := Page.M p) K v, Knowledge.span (M := Page.M p) K v with
   | some (.integer _ _), some (a, b) => some (.integer a b)
-  | some (.whole _ _), some (a, b) => some (.whole a b)
   | s, _ => s
 
 /-- Whether a value is what a rule gives for another one, as far as it is known. -/
