@@ -162,15 +162,18 @@ theorem more_later (h : Fresh F n size size' to) (i : Nat) : (F.more h k us cell
   show size' + (to.length + i - to.length) = _
   omega
 
-/-- It says of the new cells and unknowns what `Places` asks for. -/
-theorem more_places (h : Fresh F n size size' to) (hp : Plain F n) : Places (F.more h k us cells m) n k cells to us where
+theorem more_unknown (h : Fresh F n size size' to) {i : Nat} {u : Lang} (hu : us[i]? = some u) : (F.more h k us cells m).unknown (k + i) = some u := by
+  show (atFrom k us (k + i)).or _ = _
+  rw [atFrom_add, hu]; rfl
+
+/-- It says of the new cells and unknowns what `Places` asks for, when each unknown has its own number or one of a value that was there. -/
+theorem more_places {sym : Nat → Nat} (h : Fresh F n size size' to) (hp : Plain F n)
+    (hs : ∀ (i : Nat) (u : Lang), us[i]? = some u → sym (k + i) = k + i ∨ (F.more h k us cells m).val (.sym (sym (k + i))) = u.val) : Places sym (F.more h k us cells m) n k cells to us where
   addr i r hr := by
     show moreAddr F.addr n size' to (n + i) = r
     unfold moreAddr
     rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, hr]
-  unknown i u hu := by
-    show (atFrom k us (k + i)).or _ = _
-    rw [atFrom_add, hu]; rfl
+  unknown i u hu := (hs i u hu).elim (fun e => by rw [e]; exact (F.more h k us cells m).val_sym_unknown (more_unknown h hu)) id
   unsaid i o ho s := by
     show (F.unsaid (n + i) s || _) = _
     rw [hp.unsaid _ (Nat.le_add_right n i), atFrom_add, ho]; rfl

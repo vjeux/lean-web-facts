@@ -206,8 +206,11 @@ def after (fs : List Answer) (a : Asked) : List Answer :=
   | some f => fs.eraseIdx a.form ++ f.ask a.question a.path
   | none => fs
 
-/-- The forms that are left at the end. It begins with an answer that can be anything. -/
-def forms (as : List Asked) : List Answer := as.foldl after [.any]
+/-- The forms that are left at the end, when one is known already. -/
+def formsFrom (f : Answer) (as : List Asked) : List Answer := as.foldl after [f]
+
+/-- The same, where it begins with an answer that can be anything. -/
+def forms (as : List Asked) : List Answer := formsFrom .any as
 
 theorem after_covers {fs : List Answer} {a : Asked} {v : Value} (h : ∃ f ∈ fs, Has f v) : ∃ f ∈ after fs a, Has f v := by
   obtain ⟨f, hf, hv⟩ := h
@@ -223,13 +226,16 @@ theorem after_covers {fs : List Answer} {a : Asked} {v : Value} (h : ∃ f ∈ f
     exact ⟨g', List.mem_append_right _ hg', hv'⟩
   · exact ⟨f, List.mem_append_left _ (List.mem_eraseIdx_iff_getElem?.2 ⟨i, e, hi⟩), hv⟩
 
-/-- spec 027 FR5: every JSON value has one of the forms that are left, whatever was asked. So what is right for each of these is right for every answer that is JSON. -/
-theorem covers (as : List Asked) (v : Value) : ∃ f ∈ forms as, Has f v := by
+/-- A value that has the first form has one of those that are left. -/
+theorem covers_from {f : Answer} (as : List Asked) {v : Value} (h : Has f v) : ∃ g ∈ formsFrom f as, Has g v := by
   have step : ∀ (as : List Asked) (fs : List Answer), (∃ f ∈ fs, Has f v) → ∃ f ∈ as.foldl after fs, Has f v := by
     intro as
     induction as with
     | nil => exact fun _ h => h
     | cons a as ih => exact fun fs h => ih _ (after_covers h)
-  exact step as _ ⟨.any, List.mem_singleton_self _, .any v⟩
+  exact step as _ ⟨f, List.mem_singleton_self _, h⟩
+
+/-- spec 027 FR5: every JSON value has one of the forms that are left, whatever was asked. So what is right for each of these is right for every answer that is JSON. -/
+theorem covers (as : List Asked) (v : Value) : ∃ f ∈ forms as, Has f v := covers_from as (.any v)
 
 end Facts.Json

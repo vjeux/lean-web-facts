@@ -184,7 +184,8 @@ end
 
 /-- The hypothesis of each theorem, for somebody who reads what the tool says. -/
 def takenForGranted : String :=
-  "Taken for granted, and not proved yet: JSON.parse of any text either throws a SyntaxError, or returns null, a boolean, a number, a string, or a new array or object of such values."
+  "Taken for granted, and not proved yet: JSON.parse of any text either throws a SyntaxError, or returns null, a boolean, a number, a string, or a new array or object of such " ++
+    "values, and the text alone says which."
 
 def Shown.before (a b : Shown) : Bool :=
   let text (s : Shown) := s.texts.foldl (fun n t => n + t.length) 0
