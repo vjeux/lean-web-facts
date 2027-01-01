@@ -1,5 +1,7 @@
+import Facts.Check.Axioms
 import Facts.Check.Engines
 import Facts.Check.Names
+import Facts.Check.Specs
 import Facts.Pages.Waits
 
 /-!
@@ -18,6 +20,12 @@ is `tests/profiles` of lean-web, and the prelude `crates/differential/src/prelud
 
 `lake exe facts-check names <data.json>` prints `lean/Facts/Pages/Names.lean`, which says what browsers have that the pages don't: `data.json` is that of the npm package
 `@mdn/browser-compat-data`.
+
+`lake exe facts-check axioms [library…]` loads every module of each library (`Facts` and `Example` when none is named) and fails when a theorem or a definition rests on an axiom
+other than `propext`, `Quot.sound` and `Classical.choice`, when a definition that a theorem's statement speaks of is `implemented_by`, `extern` or `partial`, and when a module
+isn't built.
+
+`lake exe facts-check specs [folder] [library…]` fails when a verification plan names a theorem or a definition that is not there. The folder is `specs` when none is named.
 -/
 
 open Facts
@@ -70,7 +78,8 @@ def compare (page first : String) (others : List String) (isTest : Bool) : IO UI
 
 def usage : String :=
   "usage: facts-check same [--page print|button|dom] <before.js> <after.js>…\n       facts-check named [--page print|button|dom] <script.js> <other.js>…\n" ++
-  "       facts-check stops <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>"
+  "       facts-check stops <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>\n" ++
+  "       facts-check axioms [library…]\n       facts-check specs [folder] [library…]"
 
 def main (args : List String) : IO UInt32 := do
   match args with
@@ -82,4 +91,7 @@ def main (args : List String) : IO UInt32 := do
   | ["engines", table, folder, prelude] => Engines.check table folder prelude budget false
   | ["engines", "--long", table, folder, prelude] => Engines.check table folder prelude budget true
   | ["names", data] => Names.write data
+  | "axioms" :: libraries => Check.Axioms.check libraries
+  | "specs" :: folder :: libraries => Check.Specs.check folder libraries
+  | ["specs"] => Check.Specs.check "specs" []
   | _ => IO.eprintln usage; return 2
