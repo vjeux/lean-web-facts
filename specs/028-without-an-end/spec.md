@@ -74,3 +74,16 @@ What it can't do: both scripts have to go through their loops side by side. One 
 **Where the search looks for such a place.** It takes the first step of a round, of a loop of the script or of an algorithm. It does so only when a loop goes on and on, since each such place is one more state, and a loop of a known length needs none: when there are more than eight questions after one event, and the loop had one in two of its rounds at least, or when a run has had a million steps, and the loop has gone round more than a thousand times. Of several loops it takes the one with the most such rounds, and the outermost of these. Then it begins again with a state at each round of that loop. Where the search looks makes no difference to what is proved.
 
 The coordinator asked for the last two points, Jan 1 2027.
+
+### DEC-5 — One loop against two
+
+Proposed by helper 3, Jan 1 2027. Nothing of this is proved yet.
+
+`products.map(f).join("")` has two loops, and a compiler makes one of them that adds to a text. States in both scripts side by side (DEC-4) can't compare these: where the first script is in its second loop, the other one has no loop left. So a loop over a list of unknown length gets a result of its own, in one script alone.
+
+1. **Reading.** The elements are one unknown, a list of values (DEC-1). Where a step asks for the property whose name is the text of the integer *k*, and it's known that 0 ≤ *k* and that *k* is less than the length, the answer is the term *element k of this list*. Something takes the place of that step (`Facts.Exact.Skips`), since the small store says nothing of the indices.
+2. **One round.** The loop is run from the beginning of a round, with unknowns for what the rounds change: the number of the round, and the text until now. It has to come back to the same place, with the number one greater, and with the text *what was there, and then g of this element*, where g is made of terms about the element alone.
+3. **All rounds.** By induction over the list, the text behind the loop is *what was there before, and then g of each element*. That is a term with the list and g in it. An Array that gets one element in each round is the same thing with a list in the place of the text, and `join` makes the text out of that.
+4. **Equal.** Two scripts have the same text when both come to the same list and the same g. What `map` and `join` come to has to be written as one such term, so that it's the same as that of the single loop: *join of g of each element* is *g of each element, one after the other*.
+
+A loop like this ends, since a list has an end. So it needs nothing of the part of DEC-4 about loops that never end.
