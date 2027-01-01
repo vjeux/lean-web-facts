@@ -25,7 +25,7 @@ vjeux, Jan 1 2027, asked for "facts and proofs for all these", growing lists amo
 | Req | Verification | Level |
 |---|---|---|
 | FR1, FR2, FR5, FR6 | TODO a page that adds a row with each click, written in two ways, and one that forgets a row at the hundredth click | proof, conformance |
-| FR3 | `theorem Facts.Exact.later_call`, `lean/Example/Calls.lean` (an operation that is run once for all later calls, and one that is refused since it changes what was there); TODO the induction over the elements | proof |
+| FR3 | `theorem Facts.Exact.later_call`, `lean/Example/Calls.lean` (an operation that is run once for all later calls, and one that is refused since it changes what was there); `theorem Facts.ScriptRun.Rounds.interchangeable`, `theorem Facts.Click.logs_only` and `theorem Facts.Dom.logs_only` (two runs that stay side by side, also where neither ends); TODO a page with a loop that goes round as often as the visitor has clicked, one that skips a round, and one whose loop never ends | proof, conformance |
 | FR7 | `theorem Facts.isShort_sound` (whether they fit), `theorem Facts.mostOf_sound` with `theorem Facts.shapeOfTerm_sound` (the bound that an answer gives), `theorem Facts.joinShort_sound` and `theorem Facts.isTooLong_sound` (what the machine gives in either case); `lean/Example/Long.lean` (a text as long as it can be, and one code unit more); TODO a page whose text grows with each click, in `tests/click`, when it's the same in all three engines (DEC-3) | proof, conformance |
 | FR4 | `theorem Facts.Exact.sortsTo_right`, `theorem Facts.Exact.sortsTo_plain` (a run without unknowns), with `def Facts.Exact.SortsAsAsked` (what the standard asks of an engine) and `theorem Facts.Order.sort_unique` (only one List is a sort); `lean/Example/Sorting.lean`: the texts of some values are sorted, a consistent comparator of the standard is one here (`ranks_of_consistent`), and there is no answer for a comparison that throws, one that says *0* for half of the pairs, one that goes round, and too many elements; `theorem Facts.Exact.sort_skips` with `lean/Example/SortStep.lean` (a run with unknowns goes on behind a sort, in every engine that sorts as the standard asks); TODO unknown elements in an example, TODO a page that sorts | proof, conformance |
 
@@ -62,3 +62,15 @@ What the engines do in lean-web's model, run with their own limits on a page tha
 SpiderMonkey throws an *InternalError* there, which the standard doesn't have, and lean-web's model of it has none yet. A run that stops so says nothing about the script (spec 010 FR4), so no page with such a text can be *the same* in all three engines until the model has that error. Until then the check says *no certificate* for SpiderMonkey. Two runs that stop at the same limit don't count as the same: the statement would be weaker, and it's what everybody reads.
 
 Decided by the coordinator, Jan 1 2027: the model gets the error, the statement isn't weakened.
+
+### DEC-4 — A state can be a place inside a loop
+
+A state of a certificate is a place where the page waits. It can also be a place inside a loop. Both scripts run from there to the next round, and come to a state of the list again. So one round stands for all of them, as one click stands for all clicks, and nobody has to know how often a loop goes round. It holds for a loop that somebody writes, and for those of the standard's own algorithms, such as `map`, `filter`, `forEach` and `join`, without a theorem for each.
+
+What it can't do: both scripts have to go through their loops side by side. One loop against two comes to *no certificate*.
+
+**A loop that never ends.** The theorem is about every run, so it's also about a click whose loop never ends. Then neither script comes back to wait for its visitor, and both log the same for ever: whatever the one has logged at some time, the other logs, too (spec 010 FR4, `SameBehavior`). `theorem Facts.ScriptRun.Rounds.interchangeable` says so. It needs that a run only adds to what it has logged, and `Facts.Click.logs_only` and `Facts.Dom.logs_only` say that of the two pages.
+
+**Where the search looks for such a place.** It takes the first step of a round, of a loop of the script or of an algorithm. It does so only after a loop has gone on for some rounds with an unknown among its conditions, since each such place is one more state, and a loop of a known length needs none. Where the search looks makes no difference to what is proved.
+
+The coordinator asked for the last two points, Jan 1 2027.

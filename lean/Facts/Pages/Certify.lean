@@ -283,16 +283,16 @@ structure Way where
   limit : Nat
 
 /-- Where the page is when it comes to a state: one of the list, or a new one at its end. -/
-def settle (C : Copies W) (ground : Exact.Ground) (opened : Opened) (way : Way) : Two W × Knowledge sorts → StateT (Array (Draft W)) (Except Gap) Watch.Turn := fun (t, K) => do
+def settle (budget : Nat) (C : Copies W) (ground : Exact.Ground) (opened : Opened) (way : Way) : Two W × Knowledge sorts → StateT (Array (Draft W)) (Except Gap) Watch.Turn := fun (t, K) => do
   let list ← get
   for d in list, i in [0:list.size] do
-    if let some values := d.values K t.content then return { next := i, tableOne := t.one.table, tableTwo := t.two.table, values }
+    if let some values := d.values K t.content then return { farOne := .toWait budget, farTwo := .toWait budget, next := i, tableOne := t.one.table, tableTwo := t.two.table, values }
   let u := opened.unknownIn t.content
   if let some c := u.wider (p := p) way.isApart way.limit (list.toList.map (·.content)) K t.content then throw (.wider t.content.rest c)
   let d := draft C ground u t
   let some values := d.values K t.content | throw (.failed (.stopped "a state that isn't itself"))
   set (list.push d)
-  return { next := list.size, tableOne := t.one.table, tableTwo := t.two.table, values }
+  return { farOne := .toWait budget, farTwo := .toWait budget, next := list.size, tableOne := t.one.table, tableTwo := t.two.table, values }
 
 /-- How many questions there can be after one event. -/
 def mostQuestions : Nat := 8
@@ -339,10 +339,10 @@ def close (S : Setting W) (way : Way) (most : Nat) (opened : Opened) (t : Two W)
     let tried := (((← get).find? fun e => d.isSame e.1).map fun e => e.2.get).getD (tryAll S d)
     let mut events := []
     for (x, cases) in ← lifted (tried.mapError .failed) do
-      let (cases, list') ← lifted ((mapCases (settle S.copies S.ground opened way) cases).run list)
+      let (cases, list') ← lifted ((mapCases (settle S.budget S.copies S.ground opened way) cases).run list)
       list := list'
       events := events ++ [(x, cases)]
-    places := places.push { unknowns := d.unknowns, one := d.one, two := d.two, events }
+    places := places.push { unknowns := d.unknowns, one := d.one, two := d.two, next := .waits events }
   if places.size < list.size then throw (.failed (.stopped s!"more than {most} states"))
   return { places, first := 0, tableOne := t.one.table, tableTwo := t.two.table, values }
 

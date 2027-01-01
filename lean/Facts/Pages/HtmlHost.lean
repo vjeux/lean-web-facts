@@ -374,6 +374,44 @@ end
 
 /-! ## The page as a `Watch` -/
 
+/-- None of the operations that the page does itself logs something, and what happens where it waits is no entry of its own. -/
+theorem own_logs {M : Model} {alg : AlgId} {args : List (Value M)} {f : Host.Op M (Web.State M)} (h : Html.own alg args = some f) : Web.LogsOne f := by
+  unfold Html.own at h
+  split at h
+  · refine Web.logs_named h ⟨?_, ?_, ?_, trivial⟩
+    · intro k σ s s' h
+      unfold whatHappens at h
+      split at h
+      · obtain ⟨ch, v, σ', h⟩ := h
+        dsimp only at h
+        split at h
+        · cases h; exact .none rfl rfl
+        · split at h
+          · have := Web.logs_happen k σ s ch
+            rwa [Option.some.inj h] at this
+          · cases h
+      · exact False.elim h
+      · exact False.elim h
+    · intro k σ s s' h; cases h; exact .none rfl rfl
+    · intro k σ s s' h; cases h; exact .none rfl rfl
+  · refine Web.logs_named h ⟨?_, trivial⟩
+    intro k σ s s' h; cases h; exact .none rfl rfl
+  · cases h
+
+/-- spec 010 FR3: a page from its HTML text only adds to its log. -/
+theorem logs_only {p : EcmaEngine.Profile} (m : Made p) : LogsOnly (scriptRun m) fun s : Web.State (Page.M p) => s.ledger where
+  shows hl := congrArg Shown.log (hl.shown _)
+  each alg args k σ s s' hl := by
+    dsimp only [scriptRun, Html.H, hostOps] at hl
+    split at hl
+    · split at hl
+      · next f hf =>
+        obtain ⟨t, ht, rfl⟩ := Facts.leads_inside hl
+        exact (own_logs hf k σ s t ht).with_same rfl rfl
+      · exact False.elim hl
+    · obtain ⟨t, ht, rfl⟩ := Facts.leads_inside hl
+      exact (Web.logs_one _ _ alg args k σ s t ht).with_same rfl rfl
+
 /-- spec 010 FR2: the page in the engine of a browser, which is made once. What one sees is its document, and the errors that nothing caught. -/
 def watch (p : EcmaEngine.Profile) (hp : p ∈ Page.browsers) (m : Made p) (hm : m.program = program p) : Watch p where
   page := scriptRun m
@@ -415,5 +453,12 @@ def watch (p : EcmaEngine.Profile) (hp : p ∈ Page.browsers) (m : Made p) (hm :
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       exact first_sound (M := Page.M p) hc.1.1.1.1 hc.1.1.1.2 hc.1.1.2 hc.1.2 hc.2 (logged?_spec h)
     · cases h
+  ledger t := t.ledger
+  only := logs_only m
+  logged h hs := by
+    obtain ⟨fs, h₁, h₂⟩ := h.page.outside.logged
+    obtain rfl : fs = [] := (Dom.logOf_eq h₁).symm.trans (List.map_eq_nil_iff.1 hs)
+    rw [List.append_nil] at h₂
+    exact h₂.of_entries rfl rfl
 
 end Facts.Html

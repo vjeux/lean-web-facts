@@ -254,6 +254,24 @@ end
 
 /-! ## The page as a `Watch` -/
 
+/-- spec 010 FR3: the page on lean-web's DOM only adds to its log. -/
+theorem logs_only {p : EcmaEngine.Profile} (m : Dom.Made p) : LogsOnly (Dom.scriptRun m) fun s : Web.State (Page.M p) => s.ledger where
+  shows hl := congrArg Shown.log (hl.shown _)
+  each alg args k σ s s' hl := by
+    change Host.Leads s' (match Nat.beq alg n%"Dom.TheElementThatIsClicked" with
+      | true => Dom.theElementThatIsClicked k σ s
+      | false => Facts.answerInside Dom.forget ((Web.environment (Page.M p) (Web.Bindings.bindings m.source _)).op alg args k σ s)) at hl
+    split at hl
+    · unfold Dom.theElementThatIsClicked at hl
+      split at hl
+      · obtain ⟨ch, v, σ', hl⟩ := hl
+        obtain ⟨o, _, hl⟩ := Option.map_eq_some_iff.mp hl
+        cases hl; exact .none rfl rfl
+      · exact False.elim hl
+      · exact False.elim hl
+    · obtain ⟨t, ht, rfl⟩ := Facts.leads_inside hl
+      exact (Web.logs_one _ _ alg args k σ s t ht).with_same rfl rfl
+
 /-- spec 010 FR2: the page in the engine of a browser, which is made once. What one sees is its document, and the errors that nothing caught. -/
 def watch (p : EcmaEngine.Profile) (hp : p ∈ Page.browsers) (m : Made p) (hm : m.program = program p) : Watch p where
   page := scriptRun m
@@ -295,5 +313,12 @@ def watch (p : EcmaEngine.Profile) (hp : p ∈ Page.browsers) (m : Made p) (hm :
       simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
       exact first_sound (M := Page.M p) hc.1.1.1.1 hc.1.1.1.2 hc.1.1.2 hc.1.2 hc.2 (logged?_spec h)
     · cases h
+  ledger t := t.ledger
+  only := logs_only m
+  logged h hs := by
+    obtain ⟨fs, h₁, h₂⟩ := h.page.outside.logged
+    obtain rfl : fs = [] := (logOf_eq h₁).symm.trans (List.map_eq_nil_iff.1 hs)
+    rw [List.append_nil] at h₂
+    exact h₂.of_entries rfl rfl
 
 end Facts.Dom

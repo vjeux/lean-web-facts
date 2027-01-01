@@ -300,7 +300,7 @@ theorem At.parse {P : Machine.Program} (h : At (p := p) K k a F d) (hw : Whole K
     exact congrArg (fun v : Val sorts => prependTo (M := Page.M p) v (.ok [] dτ)) e
   have first := goes_to (M := Page.M p) (H := hostOps (Page.M p)) (P := P) (cx := dx) (ag := dg) (σ := dτ) (σ' := dτ) (σ'' := dτ) (dst := c.dst) hl arg rfl rfl hdef hbind (by unfold Proc.known; rw [hshort])
   obtain ⟨j, w, τ', rest, hgrow, gives⟩ := hends c.result c.alg (c.pc + 1) (F.locals c.locals) c.dst (c.below.map F.frame) trivial
-  have comes := comes_of_goes (first.trans rest) dh dk
+  have comes := (comes_of_goes (first.trans rest) dh dk).comes
   have ready : Ready (p := p) (answers := Intl.Zones.answers p) F K a.store dτ c.protos c.error k := ⟨hK, closed, plain, hfill, hw.store, fun r hr => hr.elim (below r) fun h => Nat.lt_of_lt_of_le h size, hm, lo, lq, le⟩
   have logged : ∃ es, Logged dh.ledger (dk + (1 + j)) es ∧ Are (M := Page.M p) a.log es := hhost.imp fun _ h => ⟨h.1.later (Nat.le_add_right _ _), h.2⟩
   have hframes := hw.frames
