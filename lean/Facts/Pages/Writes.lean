@@ -1,3 +1,4 @@
+import Facts.Escape
 import Facts.Pages.AnswerCheck
 
 /-!
@@ -23,12 +24,15 @@ inductive Piece where
   | always (s : String)
   /-- the text from outside -/
   | text
+  /-- the same as HTML has it (`escapeText`) -/
+  | escaped
 deriving DecidableEq, Repr
 
 /-- What it is for a text. -/
 def Piece.of (t : String) : Piece → String
   | .always s => s
   | .text => t
+  | .escaped => escapeText t
 
 /-- Some pieces, one after the other. -/
 def joined (t : String) : List Piece → String

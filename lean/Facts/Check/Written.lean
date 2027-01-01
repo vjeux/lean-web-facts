@@ -101,6 +101,7 @@ theorem written_prints {budget : Nat} {src : Source} {w : Written} (h : inEach b
 def Piece.says : Piece → String
   | .always s => s.quote
   | .text => "the text"
+  | .escaped => "the text, escaped"
 
 /-- The tree, one line for each question and each end. -/
 def Written.says (before : String) : Written → List String
