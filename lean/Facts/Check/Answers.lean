@@ -159,8 +159,8 @@ def confirm (S : Setting p) (src : Source) (e : Example) : Option Shown :=
     | [] => none
     | error :: _ =>
       let blame := (blames (p := p) S.P src ((page p S.P).start src) (texts.map sends) [] { line := 0, says := "" } []).headD { line := 0, says := "" }
-      some { texts, error := nameOf error, blame, odd := e.foldl (fun n r => n + r.odd) 0, broken := e.foldl (fun n r => n + r.broken) 0,
-             size := e.foldl (fun n r => n + r.size) 0 }
+      some { texts, error := nameOf error, blame, odd := e.replies.foldl (fun n r => n + r.odd) 0, broken := e.replies.foldl (fun n r => n + r.broken) 0,
+             size := e.replies.foldl (fun n r => n + r.size) 0 }
 
 /-- What can be said in one engine. -/
 def verdict (budget : Nat) (src : Source) (p : EcmaEngine.Profile) : Verdict :=
@@ -184,7 +184,8 @@ end
 
 /-- The hypothesis of each theorem, for somebody who reads what the tool says. -/
 def takenForGranted : String :=
-  "Taken for granted, and not proved yet: JSON.parse of any text either throws a SyntaxError, or returns null, a boolean, a number, a string, or a new array or object of such values."
+  "Taken for granted, and not proved yet: JSON.parse of any text either throws a SyntaxError, or returns null, a boolean, a number, a string, or a new array or object of such " ++
+    "values, and the text alone says which."
 
 def Shown.before (a b : Shown) : Bool :=
   let text (s : Shown) := s.texts.foldl (fun n t => n + t.length) 0

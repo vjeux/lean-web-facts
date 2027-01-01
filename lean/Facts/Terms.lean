@@ -50,6 +50,7 @@ def Op.shape : Op → List Shape → Option Shape
   | .concat, ss => (mostTogether ss).map .string
   | .length, [.string most] => some (.integer (some 0) (some most))
   | .part, [.string most, .integer l _, .integer _ m] => some (.string (mostBetween most l m))
+  | .unit, [.string _, .integer _ _] => some (.integer (some 0) (some 65535))
   | .toNumber, [.integer l m] => some (.numberOf l m)
   | .toMath, [.whole l m] => some (.integer l m)
   | .trim _, [.string most] => some (.string most)
@@ -158,6 +159,25 @@ theorem Op.shape_sound {op : Op} {ss : List Shape} {vs : List (Value M)} {s : Sh
               | _ => cases hs
             | _ => cases hs
           | cons h₄ h => cases h₁ <;> cases h₂ <;> cases h₃ <;> cases hs
+  | unit =>
+    cases h with
+    | nil => cases hs
+    | cons h₁ h => cases h with
+      | nil => cases h₁ <;> cases hs
+      | cons h₂ h => cases h with
+        | nil =>
+          cases h₁ with
+          | string s hl => cases h₂ with
+            | integer i hi =>
+              cases hs
+              have few : (M.strUnits s)[i.toNat]?.getD 0 ≤ 65535 := by
+                cases hu : (M.strUnits s)[i.toNat]? with
+                | none => exact Nat.zero_le _
+                | some u => exact Nat.le_of_lt_succ (M.laws.strUnits_lt s u (List.mem_of_getElem? hu))
+              exact ⟨_, rfl, .integer _ (liesIn_iff.2 ⟨fun _ e => by cases e; exact Int.natCast_nonneg _, fun _ e => by cases e; exact Int.ofNat_le.2 few⟩)⟩
+            | _ => cases hs
+          | _ => cases hs
+        | cons h₃ h => cases h₁ <;> cases h₂ <;> cases hs
   | toNumber =>
     cases h with
     | nil => cases hs

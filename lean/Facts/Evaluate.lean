@@ -98,6 +98,9 @@ def Knowledge.ofTexts (K : Knowledge M.toSorts) (σ : M.Store) (p : Notation.Pri
     | true, .ok n => K.substring v a n
     | true, .error q => .error q
     | false, _ => .error none
+  | .codeUnitAt, [v, a] => match K.isText v && K.isInteger a with
+    | true => K.unitAt v a
+    | false => .error none
   | .trim, [v, .enum w] => match K.of v with
     | some (.string most) => match Nat.ble most M.limits.stringLength with
       | true => K.valueOf (.trim (sideOf w)) [v]
@@ -708,6 +711,18 @@ theorem ofTexts_sound (h : Fills M F R) (hF : F.Knows K) (hR : R σ τ) {p : Not
       show (match Nat.ble a' (M.strLength s) with | true => Prim.pure (.str (M.strSub s a' (M.strLength s))) τ | false => _) = _
       rw [show Nat.ble a' (M.strLength s) = true by rw [Nat.ble_eq]; omega]; rfl
     · cases hv
+    · cases hv
+  · next w a =>
+    split at hv
+    · next ht =>
+      rw [Bool.and_eq_true] at ht
+      obtain ⟨s, hs⟩ := isText_sound hF ht.1
+      obtain ⟨i, hi⟩ := isInteger_sound hF ht.2
+      obtain ⟨h₀, u, hu, hw⟩ := unitAt_sound hF hs hi hv
+      obtain ⟨a', rfl⟩ := Int.eq_ofNat_of_zero_le h₀
+      rw [List.map_cons, List.map_cons, List.map_nil, hs, hi, hw]
+      show (match M.strUnit s a' with | some u => Prim.pure (Prim.nat u) τ | none => _) = _
+      rw [M.laws.strUnit_eq, show (M.strUnits s)[a']? = some u from hu]; rfl
     · cases hv
   · next w how =>
     split at hv

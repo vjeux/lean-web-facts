@@ -2,6 +2,7 @@ import Facts.Check.Answers
 import Facts.Check.Axioms
 import Facts.Check.Engines
 import Facts.Check.Names
+import Facts.Check.SameAnswers
 import Facts.Check.Specs
 import Facts.Pages.Waits
 
@@ -13,7 +14,9 @@ on a page that waits whatever the visitor clicks and however often. It says so f
 
 With `--page html` the files are whole pages, each an HTML text with its scripts in it. They show the same whatever is clicked and whichever timer or task comes first.
 
-`lake exe facts-check named [--page print|button|dom|html] <script.js> <other.js>…` is for the tests. The answer has to be yes for a file whose name begins with `same`, and no for the others.
+With `--page answers` the scripts get texts from `answer()`, as from a server, and have to show the same whatever these are. A no comes with answers that show a difference (spec 027 FR8).
+
+`lake exe facts-check named [--page print|button|dom|html|answers] <script.js> <other.js>…` is for the tests. The answer has to be yes for a file whose name begins with `same`, and no for the others.
 
 `lake exe facts-check answers <page.js>…` asks of a page that gets texts from `answer()`, as from a server, whether some text leads to an error that nobody catches. It says that none does, or
 shows the texts that do, or says that it doesn't know (spec 027 FR6). With `--test` the name of a file begins with what it has to say: `never`, `breaks` or `unknown`.
@@ -65,6 +68,7 @@ def pageNamed : String → Option (Source → Source → IO (Bool × String))
   | "button" => some (waiting Click.pages)
   | "dom" => some (waiting Dom.pages)
   | "html" => some (waiting Html.pages)
+  | "answers" => some (Answers.compareWith budget)
   | _ => none
 where
   waiting (page : Pages) (first : Source) : Source → IO (Bool × String) :=
@@ -75,14 +79,14 @@ where
 
 /-- Compares scripts with the first one. In a test the name of a file says what the answer has to be. -/
 def compare (page first : String) (others : List String) (isTest : Bool) : IO UInt32 := do
-  let some answer := pageNamed page | IO.eprintln s!"no page {page}: there are print, button, dom and html"; return 2
+  let some answer := pageNamed page | IO.eprintln s!"no page {page}: there are print, button, dom, html and answers"; return 2
   let answer := answer (Source.ofString (← IO.FS.readFile first))
   let mut bad := 0
   for path in others do
     let (isSame, says) ← answer (Source.ofString (← IO.FS.readFile path))
     let isRight := if isTest then isSame == ((path.splitOn "/").getLastD path).startsWith "same" else isSame
     unless isRight do bad := bad + 1
-    IO.println s!"{if isTest && !isRight then "WRONG: " else ""}{path}: {says}"
+    IO.println s!"{if isTest && !isRight then "WRONG: " else ""}{path}: {if isTest then (says.splitOn "\n").headD "" else says}"
     (← IO.getStdout).flush
   return if bad == 0 then 0 else 1
 
@@ -100,8 +104,8 @@ def checkPages (files : List String) : IO UInt32 := do
   return if bad == 0 then 0 else 1
 
 def usage : String :=
-  "usage: facts-check same [--page print|button|dom] <before.js> <after.js>…\n       facts-check same --page html <before.html> <after.html>…\n" ++
-  "       facts-check named [--page print|button|dom|html] <script.js> <other.js>…\n       facts-check answers [--test] <page.js>…\n" ++
+  "usage: facts-check same [--page print|button|dom|answers] <before.js> <after.js>…\n       facts-check same --page html <before.html> <after.html>…\n" ++
+  "       facts-check named [--page print|button|dom|html|answers] <script.js> <other.js>…\n       facts-check answers [--test] <page.js>…\n" ++
   "       facts-check stops [--page html] <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>\n" ++
   "       facts-check axioms [library…]\n       facts-check specs [folder] [library…]"
 

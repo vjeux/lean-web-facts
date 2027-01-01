@@ -564,6 +564,12 @@ def Knowledge.ofNumbers (K : Knowledge M.toSorts) (p : Notation.Prim) (vs : List
   | .truncate, [v] | .floor, [v] => match K.isInteger v with
     | true => .ok v
     | false => .error none
+  | .numericValue, [v] => match K.isInteger v with
+    | true => match K.isAhead v (.math (.int 0)) with
+      | .ok false => .ok v
+      | .ok true => .error none
+      | .error q => .error q
+    | false => .error none
   | .abs, [v] => match K.isInteger v with
     | true => match K.isAhead v (.math (.int 0)) with
       | .ok true => K.negative v
@@ -641,6 +647,18 @@ theorem ofNumbers_sound (hF : F.Knows K) {p : Notation.Prim} {vs : List (Value M
     · cases h
   · split at h
     · next hi => cases h; obtain ⟨n, hn⟩ := isInteger_sound hF hi; rw [List.map_cons, List.map_nil, hn]; rfl
+    · cases h
+  · split at h
+    · next hi =>
+      obtain ⟨n, hn⟩ := isInteger_sound hF hi
+      split at h
+      · next hb =>
+        cases h
+        have := of_decide_eq_false (isAhead_sound hF hn (show F.val (.math (.int 0)) = .math (.int 0) from rfl) hb)
+        obtain ⟨n', rfl⟩ := Int.eq_ofNat_of_zero_le (show (0 : Int) ≤ n by omega)
+        rw [List.map_cons, List.map_nil, hn]; rfl
+      · cases h
+      · cases h
     · cases h
   · split at h
     · next hi =>
