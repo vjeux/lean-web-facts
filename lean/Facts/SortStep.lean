@@ -150,7 +150,7 @@ theorem sort_skips {P : Machine.Program} (stands : Stands P Q) [AnswersFilled an
       (⟨.alg alg (pc + 1) (setLocal L d (.normal (.enum n%"unused"))) dst :: fs, cx, ag, Store.setElems σ' r new, h, k + 1⟩ : Config (withAnswers p answers) H)
       (⟨.alg alg (pc + 1) (setLocal (F.locals L) d (.normal (.enum n%"unused"))) dst :: fs.map F.frame, cx.map F.addr, F.addr ag, τ', h', k' + (1 + j)⟩ : Config (withAnswers p answers) H') :=
     ⟨congrArg (fun L => Frame.alg alg (pc + 1) L dst :: fs.map F.frame) (F.setLocal_locals L d (.normal (.enum n%"unused"))), rfl, rfl, trivial, by rw [← Nat.add_assoc]; exact hk _ j hh⟩
-  refine ⟨_, G, comes_of_goes (first.trans goes) h' k', moved, hF.moved hK moved, ?_⟩
+  refine ⟨j, _, G, (comes_of_goes (first.trans goes) h' k').cast (Nat.add_comm 1 j), moved, hF.moved hK moved, ?_⟩
   exact ⟨hu.frames.trans (hA.frames hfs), hu.context.trans (context_agree hA hcx'), hu.agent.trans (hA.addr _ (by simpa only [Nat.blt_eq] using hagent)), hR',
     ht hA moved.unknown.symm hhost hu.host⟩
 

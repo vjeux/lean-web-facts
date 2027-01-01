@@ -87,8 +87,8 @@ theorem stretch_sound [AnswersFilled answers] (hss : ∀ s ∈ ss, s.Right P) (h
           cases hw
           have hw := withinFrom_sound hs (.refl K) hw'
           have hs' : withinStore K c'.store.size c'.store = true := by simp only [within, Bool.and_eq_true] at hw; exact hw.1.1.1.1
-          obtain ⟨d', G, hd, hG, hGK, hu'⟩ := call_goes hss hk ht hK hF hc hw hu
-          exact (stretch_sound hss hk ht hK hH h hs' hGK (hG.both.trans nb) hu').before hd hG
+          obtain ⟨_, d', G, hd, hG, hGK, hu'⟩ := call_goes hss hk ht hK hF hc hw hu
+          exact (stretch_sound hss hk ht hK hH h hs' hGK (hG.both.trans nb) hu').before hd.comes hG
         · cases h
       · have hg := step_goes P (fills p answers F) hF (hH F hF nb) (Lasts.goesOn (hk F)) hu fun both => Bool.noConfusion (both.symm.trans nb)
         split at h
