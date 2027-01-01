@@ -6,8 +6,8 @@ import Facts.JsonFill
 `ParsesJson` says what ParseJSON (§25.5.2.1) does for every text: it returns a JSON value that is made of new objects, or it throws a new SyntaxError, and nothing that
 was there changes. That isn't proved yet. So whoever needs it has it as a hypothesis, and has to say so.
 
-`parsed_goes`: where a run with unknowns calls ParseJSON with a text that it doesn't know, the real run gets past the call, and is then where the run with unknowns is
-after one of these: the error, or the cells of a form that the value has (spec 027 FR5).
+`value_after` and `error_after`: where a run with unknowns calls ParseJSON with a text that it doesn't know, the store after the call is that of the run with unknowns
+with more cells, those of a form that the value has, or those of the error. `Facts.Answers.At.parse` makes of it that the real run gets past the call (spec 027 FR5).
 -/
 
 namespace Facts.Json
