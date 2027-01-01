@@ -51,7 +51,7 @@ On the same day, with a page that gets a name from a server (`answer()`), in all
 | FR4 | `theorem Facts.Exact.later_call` says it for a call that changes nothing; `def Facts.Exact.Skips` is the place where it is used; TODO a fact about `jsx` of React 19.3.1, and a page whose check uses it | proof, conformance |
 | FR5 | TODO | conformance |
 | FR6 | TODO a check that refuses a fact about another version | conformance |
-| FR7 | TODO the description, and random apps that hold it against React | conformance |
+| FR7 | `def ReactDom.html` is the description of what a server writes, `lake exe react-dom-check html` holds it against React with random trees; TODO the same for events and states | conformance |
 | FR8 | TODO | proof |
 
 ## Decision log

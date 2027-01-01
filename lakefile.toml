@@ -1,7 +1,7 @@
 # What holds in every run of a JavaScript program, proved on lean-web's machine (specs/).
 # lean-web is the only dependency; lake-manifest.json pins its commit.
 name = "lean-web-facts"
-defaultTargets = ["Facts", "Example", "facts-check"]
+defaultTargets = ["Facts", "Example", "ReactDom", "facts-check", "react-dom-check"]
 
 [leanOptions]
 autoImplicit = false
@@ -29,3 +29,15 @@ globs = ["Example.+"]
 name = "facts-check"
 srcDir = "lean"
 root = "FactsCheck"
+
+# Facts about one version of a library, React DOM 19.3.1 (spec 031).
+[[lean_lib]]
+name = "ReactDom"
+srcDir = "lean"
+globs = ["ReactDom.+"]
+
+# Holds the description of React against React itself: `lake exe react-dom-check html node_modules`.
+[[lean_exe]]
+name = "react-dom-check"
+srcDir = "lean"
+root = "ReactDomCheck"
