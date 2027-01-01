@@ -58,6 +58,8 @@ inductive Op where
   | length
   /-- what is in a String from one place up to another one (§6.1.4, substring). The places are integers -/
   | part
+  /-- the numeric value of the code unit at a place of a String, which is an integer. Where none is, it counts as 0 -/
+  | unit
   /-- 𝔽(_x_) of an integer (§6.1.6.1) -/
   | toNumber
   /-- ℝ(_x_) of a Number (§5.2.6) -/
@@ -80,7 +82,7 @@ deriving DecidableEq, Repr
 /-- All of them, for whoever looks for one. -/
 def Op.all : List Op :=
   [.sum, .minus, .product, .quotient, .remainder, .bits .and, .bits .xor, .bits .or, .bits .left, .bits .right, .bits .rightZero, .bitNot, .rounded .ceil, .rounded .floor, .rounded .round,
-    .rounded .trunc, .magnitude, .root, .text, .concat, .length, .part, .toNumber, .toMath, .trim .start, .trim .stop, .trim .both, .isNaN, .isWhole, .less,
+    .rounded .trunc, .magnitude, .root, .text, .concat, .length, .part, .unit, .toNumber, .toMath, .trim .start, .trim .stop, .trim .both, .isNaN, .isWhole, .less,
     .same .type, .same .value, .same .valueZero, .same .strict, .truth]
 
 theorem Op.mem_all (op : Op) : op ∈ Op.all := by cases op <;> first | (rename_i k; cases k <;> decide) | decide
@@ -230,6 +232,7 @@ def Op.value : Op → List (Value M) → Option (Value M)
   | .concat, vs => (strings vs).map fun ss => .str (Prim.concatAll 64 ss)
   | .length, [.str s] => some (.math (.int (M.strLength s)))
   | .part, [.str s, .math (.int m), .math (.int n)] => some (.str (M.strSub s m.toNat n.toNat))
+  | .unit, [.str s, .math (.int n)] => some (.math (.int (((M.strUnits s)[n.toNat]?.getD 0 : Nat) : Int)))
   | .toNumber, [.math (.int n)] => some (.num (M.numOf (.int n)))
   | .toMath, [.num x] => (M.numMath x).map .math
   | .trim side, [.str s] => some (.str (trimmed side s))

@@ -168,6 +168,37 @@ def Knowledge.substring (K : Knowledge M.toSorts) (v a b : Value M) : Told M.toS
     | .error q => .error q
   | _, _, _ => .error none
 
+/-- The code unit at a place of a String, when it is known that there is one. -/
+def Knowledge.unitAt (K : Knowledge M.toSorts) (v a : Value M) : Told M.toSorts (Value M) :=
+  match K.lengthOf v, K.isUpTo (.math (.int 0)) a with
+  | .error q, _ | _, .error q => .error q
+  | .ok n, .ok true => match K.isAhead a n with
+    | .ok true => K.valueOf .unit [v, a]
+    | .ok false => .error none
+    | .error q => .error q
+  | _, _ => .error none
+
+theorem unitAt_sound (hF : F.Knows K) {v a w : Value M} {i : Int} {s : M.Str} (hv : F.val v = .str s) (ha : F.val a = .math (.int i)) (h : K.unitAt v a = .ok w) :
+    0 ≤ i ∧ ∃ u, (M.strUnits s)[i.toNat]? = some u ∧ F.val w = .math (.int (u : Int)) := by
+  unfold Knowledge.unitAt at h
+  split at h
+  case h_1 => cases h
+  case h_2 => cases h
+  case h_4 => cases h
+  next n hn h₀ =>
+  split at h
+  case h_2 => cases h
+  case h_3 => cases h
+  next hb =>
+  have len := lengthOf_sound hF hn hv
+  have lower := of_decide_eq_true (isUpTo_sound hF (n := 0) rfl ha h₀)
+  have less := of_decide_eq_true (isAhead_sound hF ha len hb)
+  have lt : i.toNat < (M.strUnits s).length := by omega
+  refine ⟨lower, _, List.getElem?_eq_getElem lt, hF.valueOf h ?_⟩
+  rw [List.map_cons, List.map_cons, List.map_nil, hv, ha]
+  show some (Val.math (.int (((M.strUnits s)[i.toNat]?.getD 0 : Nat) : Int))) = _
+  rw [List.getElem?_eq_getElem lt]; rfl
+
 theorem drop_nothing {us : List Nat} {a b : Nat} (h : us.length ≤ a ∨ b ≤ a) : (us.take b).drop a = [] := by
   rw [List.drop_eq_nil_iff, List.length_take]; omega
 
