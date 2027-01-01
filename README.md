@@ -219,8 +219,9 @@ Every theorem rests on `propext`, `Quot.sound` and `Classical.choice` alone, and
 
 ## What is missing
 
-Nothing can be said yet of an unknown that is a BigInt, or an object that isn't JSON, so a run stops where a step looks at one. Many built-in functions stop a run when they get an unknown. Three larger things are begun or planned:
+Nothing can be said yet of an unknown that is a BigInt, or an object that isn't JSON, so a run stops where a step looks at one. Many built-in functions stop a run when they get an unknown. Larger things are begun or planned, and the first one comes before all others:
 
+- **React, for every page** ([spec 031](specs/031-one-version-of-a-library/spec.md)): that React DOM 19.3.1 returns the HTML that [`ReactDom.html`](lean/ReactDom/Html.lean) says, for every tree of elements, that a component returns the tree that its JSX says, for all its properties, and the same for a page in a browser. So far there is the description for a server, and the theorem about functions that call themselves. Nothing is proved of React's own functions yet.
 - **What comes from outside** ([spec 027](specs/027-from-outside/spec.md)): answers of a server, typed text and the time beside clicks and timers, on a page that lean-web loads itself. For answers that are JSON it is begun (see above).
 - **States without an end** ([spec 028](specs/028-without-an-end/spec.md)): lists of any length, and loops over them that are run once for all elements.
 - **Types that hold in every run** ([spec 029](specs/029-types/spec.md)): found by a search, checked by a theorem, for every variable and property of a program.

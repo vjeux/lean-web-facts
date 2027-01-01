@@ -12,6 +12,8 @@ A check of a page runs all the code that the page has. Most of that is a library
 
 React DOM 19.3.1 is the first one. Nothing here knows React: the same has to work for any script that many pages have.
 
+Since Jan 1 2027, 15:45, this is what the whole work is about. vjeux: "Can we refocus this whole workstream on proving everything in lean-facts that we need for javascript and react." So what is proved next about JavaScript is what React's functions use (the part "How much of React there is").
+
 ## Terms
 
 - **Library**: a script, or a part of one, whose text is known, such as `react-dom-client.production.js` of version 19.3.1.
@@ -49,6 +51,25 @@ On the same day, with a page that gets a name from a server (`answer()`), in all
 - Loading React takes about 25 of them, in each engine.
 
 On the same day, with React 19.3.1 and React DOM 19.3.1 as npm has them, in Node 26.15.1: 347 `div` elements in each other, each with a text before the next one, in a new process. `renderToString` returns 346 of them, and throws no error. With 346 it returns all. React catches the error that the stack is full, and goes on with an empty stack, but sometimes at the wrong place. So the first sentence of FR8 is false for a tree that is too deep, and FR11 is a part of it.
+
+## How much of React there is
+
+Measured on Jan 1 2027 with React 19.3.1 in Node 26.15.1, by V8's own count of what runs. For a server, `node tests/react-dom/runs.js <node_modules>` renders 20,000 random trees of the kind that `ReactDom.html` describes, and with `components` behind it some with hooks, too. In a browser it was jsdom with 400 trees of that kind, each rendered, changed four times and taken away.
+
+| What is rendered | Functions with a name that run | Lines that run |
+|---|---|---|
+| on a server, trees without components | 53 of 192 | 1,163 |
+| on a server, with function components, hooks, `memo`, `forwardRef` and a context | 15 more | 204 more |
+| `react` and `react/jsx-runtime`, without components and with them | 4 and 15 | 38 and 81 |
+| in a browser, the first render of a tree without components | 139 | 2,067 |
+| in a browser, when that tree changes | 7 more | 415 more |
+| in a browser, with states, effects, refs, a context and clicks | 61 more | 938 more |
+
+**On a server five functions call each other:** `renderElement`, `renderNodeDestructive`, `retryNode`, `renderChildrenArray` and `renderNode`. The others are called by these and come back, or run once for a whole page. Seven have a loop with `for`, and three one with `for…in` over the properties of an element.
+
+**What they use of JavaScript:** `push` in 11 functions; `hasOwnProperty` by `call` in 5; `test` and `exec` of regular expressions; `charCodeAt`, `slice` and `toLowerCase` of a String; `splice`, `slice`, `indexOf` and `forEach` of an Array; `Map` and `Set` with `get`, `set`, `add`, `delete`, `clear` and `forEach`; `isNaN`; with components `bind` and `toString(32)`. In a browser `has` of a `Map`, `Object.keys`, `pop`, `delete` and `instanceof` come in addition.
+
+**What they ask of a page in a browser:** `createElement`, `createTextNode`, `appendChild`, `insertBefore`, `removeChild`, `setAttribute`, `removeAttribute`, `textContent`, `addEventListener`, `getRootNode`, `ownerDocument`, `nodeType` and `nodeName`.
 
 ## Verification plan
 
