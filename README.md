@@ -28,11 +28,14 @@ Put 41 in the place of A. Then B is 42, C is "42" and D is "Clicked 42 times", a
 lake exe facts-check same before.js after.js
 lake exe facts-check same --page button before.js after.js
 lake exe facts-check same --page html before.html after.html
+lake exe facts-check same --page answers before.js after.js
 ```
 
 The first one runs both scripts to their end and compares what they print and throw, in the engine of each of three browsers (V8, SpiderMonkey, JavaScriptCore). The second one is about a page with a button that waits for its visitor: a yes means that both scripts show the same **however often the visitor clicks**. `--page dom` is the same page on lean-web's DOM. Nobody has to say how the second script was made, and nothing is taken for granted of either of them.
 
 **The third one is about two whole pages**, each an HTML text with its scripts in it. lean-web's own parser reads the text and runs the scripts where they stand, and lean-web's event loop goes on from there. A yes means that the document looks the same whatever the visitor clicks, `load` and timers in any order with the clicks (`theorem Facts.Html.check_sound`). What the scripts are is not a part of what one sees. Five pages are in [tests/html](tests/html), each with others beside it: one is a stopwatch, and one saves some time after the last click. This is new: a page with two timers that both go on for ever gets no yes yet, a script with `src`, a style sheet, and a click on a link, a form or a field stop the run, and the text comes to the page in one piece.
+
+The fourth one is about scripts that get data from a server, [whatever the data is](#ask-whether-two-scripts-show-the-same-for-every-answer).
 
 A page that waits never ends, so this goes like a proof by induction. The program looks for a list of states that the page can be in, and runs one click from each of them, with both scripts. They have to show the same, and to come to a state of the list. A state can have unknowns in it: for a counter, "the count is some number" is one state. A state can also be a place inside a loop, where a round begins. So a loop that goes round as often as the visitor has clicked is looked at for one round that stands for all, and a loop that never ends is the same as another one that doesn't. `theorem Facts.Pages.compare_sound` says what a yes means, and who made the list doesn't matter.
 
@@ -88,12 +91,12 @@ print(typeof shown === "string" ? shown : "nobody");
 ```
 no answer leads to an error that nobody catches
   22 cases, for texts with a length of up to 16777216
-  Taken for granted, and not proved yet: JSON.parse of any text either throws a SyntaxError, or returns null, a boolean, a number, a string, or a new array or object of such values.
+  Taken for granted, and not proved yet: JSON.parse of any text either throws a SyntaxError, or returns null, a boolean, a number, a string, or a new array or object of such values, and the text alone says which.
 ```
 
 That is meant for **every** text with a `length` of up to 16,777,216, in the engine of each of the three browsers (`theorem Facts.Answers.never_throws`). It comes to 22 cases in each engine, and takes 0.8 seconds for all three on a machine with 160 cores. The answer is unknown at first, and gets a form only where a step of the program asks: what kind of value it is, and then whether the object has a `user`. What nobody asks for costs nothing.
 
-**One thing is taken for granted, and the program says so each time:** that `JSON.parse` of any text either throws a SyntaxError or returns a new value of one of JSON's kinds. That is a hypothesis of the theorem (`Facts.Json.ParsesJson`), and isn't proved yet.
+**One thing is taken for granted, and the program says so each time:** that `JSON.parse` of any text either throws a SyntaxError or returns a new value of one of JSON's kinds, and that the text alone says which. That is a hypothesis of the theorem (`Facts.Json.ParsesJson`), and isn't proved yet.
 
 A page can have several answers, and wait for them with `await`, `then` and what is made of these. A promise that is rejected without a handler counts as an error that nobody catches, since a browser reports it in the same way. This one breaks when the second answer has no `theme`:
 
@@ -125,6 +128,45 @@ With `settings?.theme?.color` no answer breaks it. That takes 330 cases in each 
 
 For now the page gets its answers from a function `answer()`, and not from `fetch`. It doesn't know what to say when a page reads the elements of an array that has more than two, or asks for all names of an object (`Object.keys`, `JSON.stringify`), nor when there are too many cases. Then it says that it doesn't know. The pages in [tests/answers](tests/answers) have one of each kind.
 
+## Ask whether two scripts show the same for every answer
+
+```
+lake exe facts-check same --page answers before.js after.js
+```
+
+A server writes a page as HTML with some components, and a tool makes one text of everything that never changes. Is the HTML the same, whoever the user is? [tests/server/greeting.js](tests/server/greeting.js) is such a page, with a small React that puts a comment between two texts:
+
+```js
+function Greeting({ user }) {
+  return h("p", null, "Hello ", nameOf(user), user?.isNew === true && h("b", null, "Welcome!"));
+}
+```
+
+What a compiler can make of it looks right, and isn't:
+
+```js
+print("<p>Hello <!-- -->" + name + (user?.isNew === true ? "<b>Welcome!</b>" : "") + "</p>");
+```
+
+```
+something else with some answers
+  the first script prints <p>Hello </p>
+  this one prints <p>Hello <!-- --></p>
+    {"name":""}
+    {"name":"","isNew":{}}
+    {"name":"","isNew":null}
+    and 4 more like these
+  the first script prints <p>Hello <b>Welcome!</b></p>
+  this one prints <p>Hello <!-- --><b>Welcome!</b></p>
+    {"name":"","isNew":true}
+```
+
+An empty name gets no comment. With `(name === "" ? "" : "<!-- -->" + name)` the answer is `the same for every answer`, in 79 cases in each engine. That is meant for every text with a `length` of up to 16,777,216, whether it is JSON or not (`theorem Facts.Answers.same_for_every_answer`). The two scripts have to ask for their answers in the same order, and to have shown the same each time where they wait for one.
+
+The name is unknown in both runs, and what they print has the same unknown in the same place. So nobody has to try names. The two scripts don't read one object, since each of them calls `JSON.parse` itself: what is the same is the text, and the text alone says which value it is. That is taken for granted, too, as above. Each difference that it shows was run on lean-web's machine with both scripts before.
+
+This takes 15 seconds for all three engines on a machine with 160 cores. Nothing is escaped in this page: a regular expression on a text that nobody knows stops the run, and a page with a loop over its characters got no answer within 90 seconds.
+
 ## What is there
 
 All of it is in [lean/Facts](lean/Facts).
@@ -147,7 +189,7 @@ All of it is in [lean/Facts](lean/Facts).
 - **What has changed** (`Changed`, `Ground`): a page has 23,000 cells before its first script, and a click changes a few. A check looks only at these.
 - **lean-web's page** (`Web/`): the operations that the web's standards ask of a host, with microtasks, tasks and timers.
 - **Pages** (`Pages/`): one that only prints, one with a button, and one on lean-web's DOM, with the three engines and what browsers have that the page hasn't (`Names`, `BuiltIns`), what a console says of an error (`Errors`), the queue of promise jobs for any of them (`Jobs`), and the comparison of two scripts (`Behavior`, `Waiting`, `Certify`, `Compare`).
-- **Answers that can be anything** (`Json`, `JsonStore`, `JsonFill`, `JsonParse`, `Pages/Answer*`): the forms of a JSON value, the cells that stand for one in memory with its properties in any order, and the check of a page against every answer.
+- **Answers that can be anything** (`Json*`, `Pages/Answer*`, `Pages/Talks`): the forms of a JSON value, the cells that stand for one in memory with its properties in any order, what stays the same when a text is read twice, and the check of a page, or of two scripts, against every answer.
 - **Syntax** (`Syntax/`): a typed syntax tree for all of ES2026 with Annex B, read from lean-web's parse, and printed as the shortest text that means the same. It has no theorems: what was printed can be parsed again and compared.
 
 Every theorem rests on `propext`, `Quot.sound` and `Classical.choice` alone, and on lean-web's model of JavaScript being right.

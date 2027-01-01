@@ -58,11 +58,13 @@ structure Only (c : Cell) (kind : Name) (fields : List (Name × Val sorts)) (pro
   bindings : c.bindings.toList = []
   suspended : c.suspended = []
 
-/-- Where the prototypes of new objects and Arrays are, and how many code units a String has at most. -/
+/-- Where the prototypes of new objects and Arrays are, and how many code units a String has at most. `sym` says which Symbol stands for the unknown with a number: where
+a text is read a second time, what is there is the same as the first time, and so are its unknowns. -/
 structure Base where
   object : Ref
   array : Ref
   most : Nat
+  sym : Nat → Nat := id
 
 /-- An object with these fields and properties at `r`, and an empty List at `l` for its private elements. -/
 structure IsObject (τ : Store) (r l : Ref) (fields : List (Name × Val sorts)) (props : Props) : Prop where
@@ -114,17 +116,17 @@ def says (fs : List (Text × Option Answer)) (s : Text) : Bool := fs.any fun f =
 /-- What stands for an Array of which only its length is there, which is an unknown whole number that isn't less than `least`. -/
 def listOf (B : Base) (n k least : Nat) : Small where
   val := ⟨.obj n, rfl⟩
-  cells := [{ cell := objectCell (arrayFields B.array (n + 1)) [(.str lengthText, .data ⟨.sym k, rfl⟩ true false false)], unsaid := some ofElements }, listCell]
+  cells := [{ cell := objectCell (arrayFields B.array (n + 1)) [(.str lengthText, .data ⟨.sym (B.sym k), rfl⟩ true false false)], unsaid := some ofElements }, listCell]
   shapes := [.whole (some least) (some mostLength)]
 
 mutual
 /-- What stands for a form, when its cells are at `n` and after, and its unknowns have the numbers from `k` on. -/
 def small (B : Base) (n k : Nat) : Answer → Small
-  | .any => { val := ⟨.sym k, rfl⟩, shapes := [.any] }
+  | .any => { val := ⟨.sym (B.sym k), rfl⟩, shapes := [.any] }
   | .null => { val := ⟨.null, rfl⟩ }
   | .bool b => { val := ⟨.bool b, rfl⟩ }
-  | .number => { val := ⟨.sym k, rfl⟩, shapes := [.number] }
-  | .string => { val := ⟨.sym k, rfl⟩, shapes := [.string B.most] }
+  | .number => { val := ⟨.sym (B.sym k), rfl⟩, shapes := [.number] }
+  | .string => { val := ⟨.sym (B.sym k), rfl⟩, shapes := [.string B.most] }
   | .list => listOf B n k 0
   | .longer => listOf B n k (mostElements + 1)
   | .array es =>
@@ -243,12 +245,75 @@ theorem lookup_other {k : Key sorts} {ps : Props} (h : ∀ p ∈ ps, p.1 ≠ k) 
   | none => rfl
   | some a => exact absurd rfl (h _ (lookup_mem hl))
 
+/-! ## What the unknowns of a form are -/
+
+/-- The length of an Array, as a value. -/
+def sizeAs (vs : List Value) : Lang := ⟨.num (Binary64.ofMath (.int vs.length)), rfl⟩
+
+mutual
+/-- What the unknowns of a form are, where that follows from the JSON value alone. Of one that can be anything it doesn't: that can be an object, and each time the text
+is read it is a new one. -/
+def unknownsOf : Answer → Value → List (Option Lang)
+  | .any, _ => [none]
+  | .number, .number x => [some ⟨.num x, rfl⟩]
+  | .string, .string s => [some ⟨.str s, rfl⟩]
+  | .list, .array vs | .longer, .array vs => [some (sizeAs vs)]
+  | .array es, .array vs => unknownsOfAll es vs
+  | .object fs, .object ps => unknownsOfFields fs ps
+  | _, _ => []
+def unknownsOfAll : List Answer → List Value → List (Option Lang)
+  | e :: es, v :: vs => unknownsOf e v ++ unknownsOfAll es vs
+  | _, _ => []
+def unknownsOfFields : List (Text × Option Answer) → List (Text × Value) → List (Option Lang)
+  | [], _ => []
+  | (_, none) :: fs, ps => unknownsOfFields fs ps
+  | (s, some f) :: fs, ps => (match lookup Hashed.same s ps with | some v => unknownsOf f v | none => []) ++ unknownsOfFields fs ps
+end
+
+/-- The unknowns with these shapes have these values, where it is said which. It isn't said only of those that can be anything. -/
+inductive Fit : List Shape → List (Option Lang) → List Lang → Prop where
+  | nil : Fit [] [] []
+  | any {ss : List Shape} {ds : List (Option Lang)} {us : List Lang} (w : Lang) (h : Fit ss ds us) : Fit (.any :: ss) (none :: ds) (w :: us)
+  | is {s : Shape} {ss : List Shape} {ds : List (Option Lang)} {us : List Lang} (w : Lang) (h : Fit ss ds us) : Fit (s :: ss) (some w :: ds) (w :: us)
+
+theorem Fit.append {ss ss' : List Shape} {ds ds' : List (Option Lang)} {us us' : List Lang} (h : Fit ss ds us) (h' : Fit ss' ds' us') : Fit (ss ++ ss') (ds ++ ds') (us ++ us') := by
+  induction h with
+  | nil => exact h'
+  | any w _ ih => exact .any w ih
+  | is w _ ih => exact .is w ih
+
+theorem Fit.size {ss : List Shape} {ds : List (Option Lang)} {us : List Lang} (h : Fit ss ds us) : us.length = ss.length := by
+  induction h with
+  | nil => rfl
+  | any _ _ ih | is _ _ ih => exact congrArg (· + 1) ih
+
+theorem Fit.said_size {ss : List Shape} {ds : List (Option Lang)} {us : List Lang} (h : Fit ss ds us) : ds.length = ss.length := by
+  induction h with
+  | nil => rfl
+  | any _ _ ih | is _ _ ih => exact congrArg (· + 1) ih
+
+/-- Where it is said what an unknown is, it is that. -/
+theorem Fit.at {ss : List Shape} {ds : List (Option Lang)} {us : List Lang} (h : Fit ss ds us) : ∀ (i : Nat) (u : Lang), ds[i]? = some (some u) → us[i]? = some u := by
+  induction h with
+  | nil => exact fun _ _ h => by cases h
+  | any w _ ih =>
+    intro i u hd
+    cases i with
+    | zero => cases hd
+    | succ i => exact ih i u hd
+  | is w _ ih =>
+    intro i u hd
+    cases i with
+    | zero => cases hd; rfl
+    | succ i => exact ih i u hd
+
 /-! ## What stands for a form is filled in by each value that has it -/
 
-/-- A filling says where some cells are, what some unknowns are, and of which names nothing is said. -/
-structure Places (G : Filling sorts) (n k : Nat) (cs : List Open) (to : List Ref) (us : List Lang) : Prop where
+/-- A filling says where some cells are, what some unknowns are, and of which names nothing is said. `sym` says which Symbol stands for the unknown with a number
+(`Base.sym`). -/
+structure Places (sym : Nat → Nat) (G : Filling sorts) (n k : Nat) (cs : List Open) (to : List Ref) (us : List Lang) : Prop where
   addr : ∀ (i : Nat) (r : Ref), to[i]? = some r → G.addr (n + i) = r
-  unknown : ∀ (i : Nat) (u : Lang), us[i]? = some u → G.unknown (k + i) = some u
+  unknown : ∀ (i : Nat) (u : Lang), us[i]? = some u → G.val (.sym (sym (k + i))) = u.val
   unsaid : ∀ (i : Nat) (o : Open), cs[i]? = some o → ∀ s, G.unsaid (n + i) s = o.isUnsaid s
   secret : ∀ i, i < cs.length → G.secret (n + i) = false
 
@@ -261,27 +326,28 @@ structure Base.On (B B' : Base) (G : Filling sorts) : Prop where
   object : G.addr B.object = B'.object
   array : G.addr B.array = B'.array
 
-/-- Some cells are in the real store, each at an address of its own that is `own`, and the unknowns have values of their shapes. Each filling that says so fills the cells
-in, and `Q` is so of it. -/
-def Stands (τ : Store) (B B' : Base) (n k : Nat) (cs : List Open) (ss : List Shape) (own : Ref → Prop) (Q : Filling sorts → Prop) : Prop :=
-  ∃ (to : List Ref) (us : List Lang), to.length = cs.length ∧ to.Nodup ∧ (∀ r ∈ to, own r) ∧ us.length = ss.length ∧
+/-- Some cells are in the real store, each at an address of its own that is `own`, and the unknowns have values of their shapes, those in `ds` where one is there. Each
+filling that says so fills the cells in, and `Q` is so of it. -/
+def Stands (τ : Store) (B B' : Base) (n k : Nat) (cs : List Open) (ss : List Shape) (ds : List (Option Lang)) (own : Ref → Prop) (Q : Filling sorts → Prop) : Prop :=
+  ∃ (to : List Ref) (us : List Lang), to.length = cs.length ∧ to.Nodup ∧ (∀ r ∈ to, own r) ∧ Fit ss ds us ∧
     (∀ (i : Nat) (s : Shape) (u : Lang), ss[i]? = some s → us[i]? = some u → s.Has (M := EcmaEngine.model .v8) u.val) ∧
-    ∀ G : Filling sorts, B.On B' G → Places G n k cs to us → Q G ∧ AllFilled G τ n cs
+    ∀ G : Filling sorts, B.On B' G → Places B.sym G n k cs to us → Q G ∧ AllFilled G τ n cs
 
 section
-variable {τ : Store} {B B' : Base} {n k : Nat} {cs cs' : List Open} {ss ss' : List Shape} {own own' : Ref → Prop} {Q Q' : Filling sorts → Prop}
+variable {τ : Store} {B B' : Base} {n k : Nat} {cs cs' : List Open} {ss ss' : List Shape} {ds ds' : List (Option Lang)} {own own' : Ref → Prop} {Q Q' : Filling sorts → Prop}
 
-theorem Stands.imp (h : Stands τ B B' n k cs ss own Q) (ho : ∀ r, own r → own' r) (hq : ∀ G, Q G → Q' G) : Stands τ B B' n k cs ss own' Q' := by
+theorem Stands.imp (h : Stands τ B B' n k cs ss ds own Q) (ho : ∀ r, own r → own' r) (hq : ∀ G, Q G → Q' G) : Stands τ B B' n k cs ss ds own' Q' := by
   obtain ⟨to, us, h₁, h₂, h₃, h₄, h₅, h₆⟩ := h
   exact ⟨to, us, h₁, h₂, fun r hr => ho r (h₃ r hr), h₄, h₅, fun G hb hp => (h₆ G hb hp).imp_left (hq G)⟩
 
 /-- Nothing is unknown, and there is no cell. -/
-theorem Stands.known (hq : ∀ G, Q G) : Stands τ B B' n k [] [] own Q :=
-  ⟨[], [], rfl, .nil, fun _ h => absurd h List.not_mem_nil, rfl, fun _ _ _ h => absurd h nofun, fun G _ _ => ⟨hq G, fun _ _ h => absurd h nofun⟩⟩
+theorem Stands.known (hq : ∀ G, Q G) : Stands τ B B' n k [] [] [] own Q :=
+  ⟨[], [], rfl, .nil, fun _ h => absurd h List.not_mem_nil, .nil, fun _ _ _ h => absurd h nofun, fun G _ _ => ⟨hq G, fun _ _ h => absurd h nofun⟩⟩
 
 /-- One unknown, which has this value. -/
-theorem Stands.unknown {s : Shape} {w : Lang} (h : s.Has (M := EcmaEngine.model .v8) w.val) : Stands τ B B' n k [] [s] own fun G => G.lang ⟨.sym k, rfl⟩ = w := by
-  refine ⟨[], [w], rfl, .nil, fun _ h => absurd h List.not_mem_nil, rfl, fun i s' u hs hu => ?_, fun G _ hp => ⟨LanguageValue.same (G.val_sym_unknown (hp.unknown 0 w rfl)), fun _ _ h => absurd h nofun⟩⟩
+theorem Stands.unknown {s : Shape} {d : Option Lang} {w : Lang} (h : s.Has (M := EcmaEngine.model .v8) w.val) (fit : Fit [s] [d] [w]) :
+    Stands τ B B' n k [] [s] [d] own fun G => G.lang ⟨.sym (B.sym k), rfl⟩ = w := by
+  refine ⟨[], [w], rfl, .nil, fun _ h => absurd h List.not_mem_nil, fit, fun i s' u hs hu => ?_, fun G _ hp => ⟨LanguageValue.same (hp.unknown 0 w rfl), fun _ _ h => absurd h nofun⟩⟩
   cases i with
   | zero => cases hs; cases hu; exact h
   | succ i => cases hs
@@ -299,12 +365,14 @@ theorem getElem?_either {α : Type} {xs ys : List α} {i : Nat} {a : α} (h : (x
     exact .inr ⟨i - xs.length, by omega, h⟩
 
 /-- Some cells, and some more after them at other addresses. -/
-theorem Stands.append (h : Stands τ B B' n k cs ss own Q) (h' : Stands τ B B' (n + cs.length) (k + ss.length) cs' ss' own' Q') (apart : ∀ r, own r → ¬ own' r) :
-    Stands τ B B' n k (cs ++ cs') (ss ++ ss') (fun r => own r ∨ own' r) fun G => Q G ∧ Q' G := by
-  obtain ⟨to, us, h₁, h₂, h₃, h₄, h₅, h₆⟩ := h
-  obtain ⟨to', us', h₁', h₂', h₃', h₄', h₅', h₆'⟩ := h'
+theorem Stands.append (h : Stands τ B B' n k cs ss ds own Q) (h' : Stands τ B B' (n + cs.length) (k + ss.length) cs' ss' ds' own' Q') (apart : ∀ r, own r → ¬ own' r) :
+    Stands τ B B' n k (cs ++ cs') (ss ++ ss') (ds ++ ds') (fun r => own r ∨ own' r) fun G => Q G ∧ Q' G := by
+  obtain ⟨to, us, h₁, h₂, h₃, fit, h₅, h₆⟩ := h
+  obtain ⟨to', us', h₁', h₂', h₃', fit', h₅', h₆'⟩ := h'
+  have h₄ := fit.size
+  have h₄' := fit'.size
   refine ⟨to ++ to', us ++ us', by rw [List.length_append, List.length_append, h₁, h₁'], List.nodup_append.2 ⟨h₂, h₂', fun a ha b hb e => apart a (h₃ a ha) (h₃' a (e ▸ hb))⟩, fun r hr => ?_,
-    by rw [List.length_append, List.length_append, h₄, h₄'], fun i s u hs hu => ?_, fun G hb hp => ?_⟩
+    fit.append fit', fun i s u hs hu => ?_, fun G hb hp => ?_⟩
   · exact (List.mem_append.1 hr).imp (h₃ r) (h₃' r)
   · rcases getElem?_either hs with hs | ⟨j, rfl, hs'⟩
     · rw [List.getElem?_append_left (by rw [h₄]; exact (List.getElem?_eq_some_iff.1 hs).1)] at hu
@@ -345,9 +413,9 @@ theorem object_filled {G : Filling sorts} {r : Ref} {c : Cell} {fields fields' :
 
 /-- An object and its List in front of what its properties lead to. -/
 theorem Stands.object {r l : Ref} {fields fields' : List (Name × Val sorts)} {ps qs : Props} {unsaid : Option (Text → Bool)} (is : IsObject τ r l fields' qs)
-    (h : Stands τ B B' (n + 2) k cs ss own Q) (hr : ¬ own r) (hl : ¬ own l) (ne : r ≠ l) (hf : ∀ G, B.On B' G → G.addr (n + 1) = l → fields' = G.fields fields)
+    (h : Stands τ B B' (n + 2) k cs ss ds own Q) (hr : ¬ own r) (hl : ¬ own l) (ne : r ≠ l) (hf : ∀ G, B.On B' G → G.addr (n + 1) = l → fields' = G.fields fields)
     (keys : ∀ p ∈ ps, ∃ s, p.1 = .str s) (props : ∀ G, Q G → (∀ s, G.unsaid n s = (Open.mk (objectCell fields ps) unsaid).isUnsaid s) → SameProps G n ps qs) :
-    Stands τ B B' n k ({ cell := objectCell fields ps, unsaid } :: listCell :: cs) ss (fun x => x = r ∨ x = l ∨ own x) fun G => G.lang ⟨.obj n, rfl⟩ = ⟨.obj r, rfl⟩ := by
+    Stands τ B B' n k ({ cell := objectCell fields ps, unsaid } :: listCell :: cs) ss ds (fun x => x = r ∨ x = l ∨ own x) fun G => G.lang ⟨.obj n, rfl⟩ = ⟨.obj r, rfl⟩ := by
   obtain ⟨to, us, h₁, h₂, h₃, h₄, h₅, h₆⟩ := h
   obtain ⟨⟨c, hc, is₁⟩, ⟨d, hd, is₂⟩⟩ := is
   refine ⟨r :: l :: to, us, by simp only [List.length_cons, h₁], List.nodup_cons.2 ⟨fun h => ?_, List.nodup_cons.2 ⟨fun h => hl (h₃ l h), h₂⟩⟩, fun x hx => ?_, h₄, h₅, fun G hb hp => ?_⟩
@@ -509,7 +577,7 @@ theorem smallFields_some {s : Text} {f : Answer} : ∀ {fs : List (Text × Optio
 
 /-- An Array of which nobody asked for an element. -/
 theorem list_stands {vs : List Value} {w : Lang} {rs : List Ref} {least : Nat} (at_ : IsAt τ B' (.array vs) w rs) (nd : rs.Nodup) (hl : least ≤ vs.length) :
-    Stands τ B B' n k (listOf B n k least).cells (listOf B n k least).shapes (· ∈ rs) fun G => G.lang (listOf B n k least).val = w := by
+    Stands τ B B' n k (listOf B n k least).cells (listOf B n k least).shapes [some (sizeAs vs)] (· ∈ rs) fun G => G.lang (listOf B n k least).val = w := by
   cases at_ with
   | @array _ ws own r l is few size owned at_ =>
   obtain ⟨ne, hr, hl', nd⟩ := nodup_cons₂ nd
@@ -519,7 +587,10 @@ theorem list_stands {vs : List Value} {w : Lang} {rs : List Ref} {least : Nat} (
       simp only [Bool.and_eq_true, decide_eq_true_eq]
       exact ⟨by rw [size]; exact Int.ofNat_le.2 hl, by rw [size]; exact Int.ofNat_le.2 few⟩
     · rw [size]; exact Nat.le_trans few (by decide)
-  refine (Stands.object (unsaid := some ofElements) (cs := []) (own := fun _ => False) is (.unknown whole) id id ne ?_ (fun p hp => ⟨_, congrArg Prod.fst (List.mem_singleton.1 hp)⟩) ?_).imp ?_ fun _ h => h
+  have fit : Fit [.whole (some least) (some mostLength)] [some (sizeAs vs)] [⟨.num (Binary64.ofMath (.int ws.length)), rfl⟩] := by
+    have e : sizeAs vs = ⟨.num (Binary64.ofMath (.int ws.length)), rfl⟩ := by unfold sizeAs; rw [size]
+    rw [e]; exact .is _ .nil
+  refine (Stands.object (unsaid := some ofElements) (cs := []) (own := fun _ => False) is (.unknown whole fit) id id ne ?_ (fun p hp => ⟨_, congrArg Prod.fst (List.mem_singleton.1 hp)⟩) ?_).imp ?_ fun _ h => h
   · intro G hb a
     simp only [arrayFields, objectFields, Filling.fields, List.cons_append, List.nil_append, List.map_cons, List.map_nil, Filling.val, hb.array, a]
   · intro G hq no
@@ -542,7 +613,7 @@ theorem list_stands {vs : List Value} {w : Lang} {rs : List Ref} {least : Nat} (
           rw [lookup_other other, lookup_other fun p hp => by rw [List.mem_singleton.1 hp]; intro c; injection c with c; exact e c.symm]; rfl
     · obtain ⟨t, e⟩ := elements_keys _ h; cases e
     · have := all (indexText 0)
-      rw [no, show (Open.mk (objectCell (arrayFields B.array (n + 1)) [(.str lengthText, .data ⟨.sym k, rfl⟩ true false false)]) (some ofElements)).isUnsaid (indexText 0) = ofElements (indexText 0) from rfl,
+      rw [no, show (Open.mk (objectCell (arrayFields B.array (n + 1)) [(.str lengthText, .data ⟨.sym (B.sym k), rfl⟩ true false false)]) (some ofElements)).isUnsaid (indexText 0) = ofElements (indexText 0) from rfl,
         ofElements_index] at this
       cases this
   · rintro x (rfl | rfl | h)
@@ -553,12 +624,12 @@ theorem list_stands {vs : List Value} {w : Lang} {rs : List Ref} {least : Nat} (
 mutual
 /-- Whatever JSON value has a form: what stands for the form stands for it in the real store. -/
 theorem small_stands : ∀ (f : Answer) {n k : Nat} {v : Value} {w : Lang} {rs : List Ref}, f.isPlain = true → Has f v → IsAt τ B' v w rs → rs.Nodup → B.most = B'.most →
-    Stands τ B B' n k (small B n k f).cells (small B n k f).shapes (· ∈ rs) fun G => G.lang (small B n k f).val = w
-  | .any, _, _, _, w, _, _, _, _, _, _ => .unknown (.any _ w.isLanguageValue)
+    Stands τ B B' n k (small B n k f).cells (small B n k f).shapes (unknownsOf f v) (· ∈ rs) fun G => G.lang (small B n k f).val = w
+  | .any, _, _, _, w, _, _, _, _, _, _ => .unknown (.any _ w.isLanguageValue) (.any _ .nil)
   | .null, _, _, _, _, _, _, h, at_, _, _ => by cases h; cases at_; exact .known fun _ => rfl
   | .bool b, _, _, _, _, _, _, h, at_, _, _ => by cases h; cases at_; exact .known fun _ => rfl
-  | .number, _, _, _, _, _, _, h, at_, _, _ => by cases h; cases at_; exact .unknown (.number _)
-  | .string, _, _, _, _, _, _, h, at_, _, hm => by cases h; cases at_ with | string s hs => exact .unknown (.string _ (hm ▸ hs))
+  | .number, _, _, _, _, _, _, h, at_, _, _ => by cases h; cases at_; exact .unknown (.number _) (.is _ .nil)
+  | .string, _, _, _, _, _, _, h, at_, _, hm => by cases h; cases at_ with | string s hs => exact .unknown (.string _ (hm ▸ hs)) (.is _ .nil)
   | .list, _, _, _, _, _, _, h, at_, nd, _ => by cases h; exact list_stands at_ nd (Nat.zero_le _)
   | .longer, _, _, _, _, _, _, h, at_, nd, _ => by cases h with | longer hl => exact list_stands at_ nd hl
   | .array es, n, k, _, _, _, hp, h, at_, nd, hm => by
@@ -620,7 +691,7 @@ theorem small_stands : ∀ (f : Answer) {n k : Nat} {v : Value} {w : Lang} {rs :
 theorem smallAll_stands : ∀ (es : List Answer) {n k : Nat} {vs : List Value} {ws : List Lang} {own : List (List Ref)}, arePlain es = true → vs.length = es.length → ws.length = vs.length →
     own.length = vs.length → (∀ (i : Nat) (e : Answer) (v : Value), es[i]? = some e → vs[i]? = some v → Has e v) →
     (∀ (i : Nat) (v : Value) (w : Lang) (rs : List Ref), vs[i]? = some v → ws[i]? = some w → own[i]? = some rs → IsAt τ B' v w rs) → own.flatten.Nodup → B.most = B'.most →
-    Stands τ B B' n k ((smallAll B n k es).flatMap (·.cells)) ((smallAll B n k es).flatMap (·.shapes)) (· ∈ own.flatten) fun G => (smallAll B n k es).map (fun s => G.lang s.val) = ws
+    Stands τ B B' n k ((smallAll B n k es).flatMap (·.cells)) ((smallAll B n k es).flatMap (·.shapes)) (unknownsOfAll es vs) (· ∈ own.flatten) fun G => (smallAll B n k es).map (fun s => G.lang s.val) = ws
   | [], _, _, vs, ws, _, _, h₁, h₂, _, _, _, _, _ => by
     cases vs with
     | cons => cases h₁
@@ -644,7 +715,7 @@ theorem smallFields_stands : ∀ (fs : List (Text × Option Answer)) {n k : Nat}
     (∀ s f, (s, some f) ∈ fs → (lookup Hashed.same s ps).isSome = true) → (∀ s f v, (s, some f) ∈ fs → lookup Hashed.same s ps = some v → Has f v) → ws.length = ps.length →
     own.length = ps.length → (∀ (i : Nat) (s : Text) (v : Value) (w : Lang) (rs : List Ref), ps[i]? = some (s, v) → ws[i]? = some w → own[i]? = some rs → IsAt τ B' v w rs) →
     own.flatten.Nodup → B.most = B'.most →
-    Stands τ B B' n k ((smallFields B n k fs).flatMap (·.2.cells)) ((smallFields B n k fs).flatMap (·.2.shapes))
+    Stands τ B B' n k ((smallFields B n k fs).flatMap (·.2.cells)) ((smallFields B n k fs).flatMap (·.2.shapes)) (unknownsOfFields fs ps)
       (fun r => ∃ (i : Nat) (rs : List Ref) (s : Text) (v : Value), ps[i]? = some (s, v) ∧ own[i]? = some rs ∧ says fs s = true ∧ r ∈ rs)
       fun G => ∀ s t, (s, t) ∈ smallFields B n k fs → lookup Hashed.same s ((ps.map (·.1)).zip ws) = some (G.lang t.val)
   | [], _, _, _, _, _, _, _, _, _, _, _, _, _ => .known fun _ _ _ h => absurd h List.not_mem_nil
@@ -662,6 +733,8 @@ theorem smallFields_stands : ∀ (fs : List (Text × Option Answer)) {n k : Nat}
     have one := small_stands f (n := n) (k := k) hp₁ (each s f v List.mem_cons_self hv) (at_ i s v w rs hi hw hr) (flatten_nodup nd hr) hm
     have rest := smallFields_stands fs (n := n + (small B n k f).cells.length) (k := k + (small B n k f).shapes.length) hp₂ (fun s f h => there s f (List.mem_cons_of_mem _ h))
       (fun s f v h => each s f v (List.mem_cons_of_mem _ h)) size owned at_ nd hm
+    have same : unknownsOfFields ((s, some f) :: fs) ps = unknownsOf f v ++ unknownsOfFields fs ps := by rw [unknownsOfFields, hv]
+    rw [same]
     refine (one.append rest fun r h ⟨j, rs', t, v', h₁, h₂, h₃, h₄⟩ => flatten_apart nd hr h₂ (fun e => ?_) r h h₄).imp (fun r h => ?_) fun G ⟨h, h'⟩ s' t ht => ?_
     · subst e
       rw [hi] at h₁; cases h₁
