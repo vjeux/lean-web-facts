@@ -203,7 +203,7 @@ theorem Op.shape_sound {op : Op} {ss : List Shape} {vs : List (Value M)} {s : Sh
         | string s hl => cases hs; exact ⟨_, rfl, .string _ (Nat.le_trans (trimmed_length side s) hl)⟩
         | _ => cases hs
       | cons h₂ h => cases h₁ <;> cases hs
-  | isNaN | isWhole | less | same | truth => cases hs
+  | isNaN | isWhole | less | same | truth | rounds => cases hs
 
 theorem Shape.Has.isLanguageValue {s : Shape} {v : Value M} (h : s.Has v) (hs : s.isMarked = false) : v.isLanguageValue = true := by
   cases h <;> first | rfl | assumption | cases hs
@@ -287,13 +287,13 @@ def Knowledge.withTerms (K : Knowledge M.toSorts) : List (Term M.toSorts) → Op
 end
 
 /-- The value of a term, when it is one of the language. -/
-def Term.value (F : Filling M.toSorts) (t : Term M.toSorts) : Option (LanguageValue M.toSorts) := (t.op.value (t.args.map F.val)).bind Val.language?
+noncomputable def Term.value (F : Filling M.toSorts) (t : Term M.toSorts) : Option (LanguageValue M.toSorts) := (t.op.value (t.args.map F.val)).bind Val.language?
 
 /-- The value of a term, when its mark can stand for that. -/
-def Term.thing (F : Filling M.toSorts) (t : Term M.toSorts) : Option (Thing M.toSorts) := (t.op.value (t.args.map F.val)).bind thing?
+noncomputable def Term.thing (F : Filling M.toSorts) (t : Term M.toSorts) : Option (Thing M.toSorts) := (t.op.value (t.args.map F.val)).bind thing?
 
 /-- The same filling, with the value of a term for its Symbol or its mark. -/
-def Filling.also (F : Filling M.toSorts) (t : Term M.toSorts) : Filling M.toSorts where
+noncomputable def Filling.also (F : Filling M.toSorts) (t : Term M.toSorts) : Filling M.toSorts where
   addr := F.addr
   shared := F.shared
   stays := F.stays
@@ -303,7 +303,7 @@ def Filling.also (F : Filling M.toSorts) (t : Term M.toSorts) : Filling M.toSort
   unsaid := F.unsaid
   secret := F.secret
 
-def Filling.withTerms (F : Filling M.toSorts) (ts : List (Term M.toSorts)) : Filling M.toSorts := ts.foldl Filling.also F
+noncomputable def Filling.withTerms (F : Filling M.toSorts) (ts : List (Term M.toSorts)) : Filling M.toSorts := ts.foldl Filling.also F
 
 /-- Whether the unknowns alone say what a filling makes of a value: of an unknown, a Number, a String or a Boolean. -/
 def Knowledge.settled (K : Knowledge M.toSorts) : Value M → Bool
