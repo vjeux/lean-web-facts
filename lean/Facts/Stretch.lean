@@ -67,7 +67,7 @@ theorem Halts.before {F G : Filling sorts} {d d' : Config (withAnswers p answers
 variable {to : Filling sorts → H.State → H'.State → H'.Choice → H.Choice → Prop} {ss : List (Summary (withAnswers p answers))} {host : Nat → H.State → Bool}
 
 /-- spec 025 FR2, FR5: where the run with unknowns comes to, the real one does, too, whatever the unknowns are. -/
-theorem stretch_sound [AnswersFilled answers] (hss : ∀ s ∈ ss, s.Right P) (hk : ∀ F, Lasts (HR F)) (ht : HostAgrees K host HR) (hK : Knowledge.Closed (M := withAnswers p answers) K)
+theorem stretch_sound [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s ∈ ss, s.Right P) (hk : ∀ F, Lasts (HR F)) (ht : HostAgrees K host HR) (hK : Knowledge.Closed (M := withAnswers p answers) K)
     (hH : ∀ F : Filling sorts, Filling.Knows (M := withAnswers p answers) F K → F.both = false → HostGoes H H' (to F) F (Filled F) (HR F)) :
     ∀ {n : Nat} {seen : Store} {F : Filling sorts} {c : Config (withAnswers p answers) H} {x : Halt (Config (withAnswers p answers) H)} {d : Config (withAnswers p answers) H'},
       K.stretch ss P wants (fun seen c => match withinFrom K host seen c with | true => some c.store | false => none) n seen c = some x → withinStore K seen.size seen = true →
@@ -87,7 +87,8 @@ theorem stretch_sound [AnswersFilled answers] (hss : ∀ s ∈ ss, s.Right P) (h
           cases hw
           have hw := withinFrom_sound hs (.refl K) hw'
           have hs' : withinStore K c'.store.size c'.store = true := by simp only [within, Bool.and_eq_true] at hw; exact hw.1.1.1.1
-          obtain ⟨_, d', G, hd, hG, hGK, hu'⟩ := call_goes hss hk ht hK hF hc hw hu
+          obtain ⟨_, d', G, hd, hG, hGK, hu'⟩ := call_goes (Is := nothingBeside) hss hk ht hK hF hc hw { hu with store := nothing_beside.2 hu.store }
+          have hu' : Under (M := withAnswers p answers) G (Filled G) (HR G) c' d' := { hu' with store := nothing_beside.1 hu'.store }
           exact (stretch_sound hss hk ht hK hH h hs' hGK (hG.both.trans nb) hu').before hd.comes hG
         · cases h
       · have hg := step_goes P (fills p answers F) hF (hH F hF nb) (Lasts.goesOn (hk F)) hu fun both => Bool.noConfusion (both.symm.trans nb)

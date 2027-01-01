@@ -28,6 +28,7 @@ inductive Side where
   | start | stop | both
 deriving DecidableEq, Repr
 
+mutual
 /-- An operation on values of the language, or on integers that are mathematical values. -/
 inductive Op where
   /-- Number::add (§6.1.6.1.7), or the sum of two integers -/
@@ -77,15 +78,39 @@ inductive Op where
   | same (how : Sameness)
   /-- ToBoolean (§7.1.2) -/
   | truth
-deriving DecidableEq, Repr
+  /-- what a loop leaves at a place, when it begins with the first `vars` of the arguments. The others are the same in every round -/
+  | rounds (round : Round) (vars i : Nat)
+/-- What a round of a loop works with: one of the values that it has, a text or a number that is always the same, or what an operation gives for some of these. The values are those that the
+round begins with, and then those that are the same in every round, by their places. So two loops that do the same are equal, whatever their variables are called, in which order they
+compute, and what else they compute on the way. -/
+inductive Atom where
+  | at (i : Nat)
+  | text (units : List Nat)
+  /-- an integer that is a mathematical value -/
+  | int (n : Int)
+  /-- the Number of an integer -/
+  | num (n : Int)
+  | bool (b : Bool)
+  | app (op : Op) (args : Atoms)
+/-- Some of them, one after the other. -/
+inductive Atoms where
+  | nil
+  | cons (a : Atom) (as : Atoms)
+/-- One round of a loop: which questions are asked, until it leaves the loop or the next round begins, with these values. -/
+inductive Round where
+  | leave (to : Atoms)
+  | again (to : Atoms)
+  | ask (op : Op) (args : Atoms) (yes no : Round)
+end
 
-/-- All of them, for whoever looks for one. -/
-def Op.all : List Op :=
-  [.sum, .minus, .product, .quotient, .remainder, .bits .and, .bits .xor, .bits .or, .bits .left, .bits .right, .bits .rightZero, .bitNot, .rounded .ceil, .rounded .floor, .rounded .round,
-    .rounded .trunc, .magnitude, .root, .text, .concat, .length, .part, .unit, .toNumber, .toMath, .trim .start, .trim .stop, .trim .both, .isNaN, .isWhole, .less,
-    .same .type, .same .value, .same .valueZero, .same .strict, .truth]
+deriving instance DecidableEq for Op, Atom, Atoms, Round
+deriving instance Repr for Op, Atom, Atoms, Round
 
-theorem Op.mem_all (op : Op) : op ∈ Op.all := by cases op <;> first | (rename_i k; cases k <;> decide) | decide
+def Atoms.of : List Atom → Atoms
+  | [] => .nil
+  | a :: as => .cons a (.of as)
+instance : Inhabited Op := ⟨.sum⟩
+instance : Inhabited Round := ⟨.leave .nil⟩
 
 variable {M : Model}
 
@@ -213,8 +238,49 @@ def rootOf (x : M.Number) : M.Number :=
   | .negInf => M.numNaN
   | _ => x
 
+/-! ## What a loop gives -/
+
+/-- Where a round comes to: out of the loop, or to the next round, with these values. -/
+inductive Went (M : Model) where
+  | left (vs : List (Value M))
+  | again (vs : List (Value M))
+
+/-- At most `n` rounds, until one leaves the loop. -/
+def roundsOf (round : List (Value M) → Option (Went M)) : (n : Nat) → List (Value M) → Option (List (Value M))
+  | 0, _ => none
+  | n + 1, vs => match round vs with
+    | some (.left ws) => some ws
+    | some (.again ws) => roundsOf round n ws
+    | none => none
+
+/-- More rounds change nothing. -/
+theorem roundsOf_more {round : List (Value M) → Option (Went M)} : ∀ {n m : Nat} {vs ws : List (Value M)}, roundsOf round n vs = some ws → n ≤ m → roundsOf round m vs = some ws
+  | 0, _, _, _, h, _ => by cases h
+  | n + 1, 0, _, _, _, hm => absurd hm (Nat.not_succ_le_zero n)
+  | n + 1, m + 1, vs, ws, h, hm => by
+    unfold roundsOf at h ⊢
+    split at h
+    · exact h
+    · exact roundsOf_more h (Nat.le_of_succ_le_succ hm)
+    · cases h
+
+open Classical in
+/-- What a loop leaves, if it ever does. -/
+noncomputable def leaves (round : List (Value M) → Option (Went M)) (vs : List (Value M)) : Option (List (Value M)) :=
+  if h : ∃ n, (roundsOf round n vs).isSome = true then roundsOf round h.choose vs else none
+
+theorem leaves_of {round : List (Value M) → Option (Went M)} {n : Nat} {vs ws : List (Value M)} (h : roundsOf round n vs = some ws) : leaves round vs = some ws := by
+  have ex : ∃ n, (roundsOf round n vs).isSome = true := ⟨n, by rw [h]; rfl⟩
+  unfold leaves
+  rw [dite_eq_left ex]
+  obtain ⟨us, hu⟩ := Option.isSome_iff_exists.1 ex.choose_spec
+  rcases Nat.le_total n ex.choose with le | le
+  · exact roundsOf_more h le
+  · rw [hu]; rw [roundsOf_more hu le] at h; exact h
+
+mutual
 /-- What an operation gives. -/
-def Op.value : Op → List (Value M) → Option (Value M)
+noncomputable def Op.value : Op → List (Value M) → Option (Value M)
   | .sum, [.num x, .num y] => some (.num (M.numAdd x y))
   | .sum, [.math (.int m), .math (.int n)] => some (.math (.int (m + n)))
   | .minus, [.num x] => some (.num (M.numNeg x))
@@ -244,6 +310,39 @@ def Op.value : Op → List (Value M) → Option (Value M)
   | .same how, [v, w] => some (.bool (compared how v w))
   | .truth, [.num x] => some (.bool (!(isZero x || M.numIs x M.numNaN)))
   | .truth, [.str s] => some (.bool (!(M.strUnits s).isEmpty))
+  | .rounds round vars i, vs => (leaves (fun ws => round.goes (ws ++ vs.drop vars)) (vs.take vars)).bind (·[i]?)
   | _, _ => none
+/-- What an atom is, when the round has these values. -/
+noncomputable def Atom.value (vs : List (Value M)) : Atom → Option (Value M)
+  | .at i => vs[i]?
+  | .text us => some (.str (M.strOfUnits us))
+  | .int n => some (.math (.int n))
+  | .num n => some (.num (M.numOf (.int n)))
+  | .bool b => some (.bool b)
+  | .app op args => match args.values vs with
+    | some ws => op.value ws
+    | none => none
+noncomputable def Atoms.values (vs : List (Value M)) : Atoms → Option (List (Value M))
+  | .nil => some []
+  | .cons a as => match a.value vs, as.values vs with
+    | some w, some ws => some (w :: ws)
+    | _, _ => none
+/-- Where a round comes to with these values. -/
+noncomputable def Round.goes : Round → List (Value M) → Option (Went M)
+  | .leave to, vs => (to.values vs).map .left
+  | .again to, vs => (to.values vs).map .again
+  | .ask op args yes no, vs => match args.values vs with
+    | some ws => match op.value ws with
+      | some (.bool true) => yes.goes vs
+      | some (.bool false) => no.goes vs
+      | _ => none
+    | none => none
+end
+
+/-- What a loop gives is what it has when it leaves, in whatever number of rounds. -/
+theorem Op.rounds_value {round : Round} {vars i n : Nat} {vs ws : List (Value M)} (h : roundsOf (fun us => round.goes (us ++ vs.drop vars)) n (vs.take vars) = some ws) :
+    (Op.rounds round vars i).value vs = ws[i]? := by
+  show (leaves (fun us => round.goes (us ++ vs.drop vars)) (vs.take vars)).bind (·[i]?) = _
+  rw [leaves_of h]; rfl
 
 end Facts

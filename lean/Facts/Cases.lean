@@ -116,7 +116,7 @@ def Cases.check (test : Knowledge M.toSorts → α → Bool) : Cases M.toSorts �
       yes.check test (K.assume op args true) && no.check test (K.assume op args false)
 
 /-- Where the values of the unknowns lead. -/
-def Cases.goTo (F : Filling M.toSorts) : Cases M.toSorts α → Knowledge M.toSorts → Arrival M.toSorts α
+noncomputable def Cases.goTo (F : Filling M.toSorts) : Cases M.toSorts α → Knowledge M.toSorts → Arrival M.toSorts α
   | .leaf a, K => ⟨a, K, F⟩
   | .term t rest, K => rest.goTo (F.also t) (K.also t)
   | .ask op args yes no, K => match op.value (args.map F.val) with

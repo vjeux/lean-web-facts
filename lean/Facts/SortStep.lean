@@ -45,7 +45,7 @@ def callOrSort (K : Knowledge sorts) (ss : List (Summary (withAnswers p answers)
   | none => sortCall K ss P most budget c
 
 section
-variable {K : Knowledge sorts} {host : Nat → H.State → Bool} {HR : Filling sorts → Nat → Nat → H.State → H'.State → Prop} {Q : Machine.Program}
+variable {Is : Beside} {K : Knowledge sorts} {host : Nat → H.State → Bool} {HR : Filling sorts → Nat → Nat → H.State → H'.State → Prop} {Q : Machine.Program}
   {f g : Config (withAnswers p answers) H → Option (Config (withAnswers p answers) H)}
 
 /-- Activations that make no difference in one program make none in every program that it stands for. -/
@@ -62,8 +62,8 @@ theorem quiet_stands {M : Model} {P Q : Machine.Program} (stands : Stands P Q) {
   | _ => exact h
 
 /-- Two things that may stand in the place of steps, one after the other. -/
-theorem Skips.orElse (hf : Skips (p := p) (answers := answers) (H := H) (H' := H') K host HR Q f) (hg : Skips (p := p) (answers := answers) (H := H) (H' := H') K host HR Q g) :
-    Skips (p := p) (answers := answers) (H := H) (H' := H') K host HR Q fun c => match f c with | some c => some c | none => g c := by
+theorem Skips.orElse (hf : Skips (p := p) (answers := answers) (H := H) (H' := H') Is K host HR Q f) (hg : Skips (p := p) (answers := answers) (H := H) (H' := H') Is K host HR Q g) :
+    Skips (p := p) (answers := answers) (H := H) (H' := H') Is K host HR Q fun c => match f c with | some c => some c | none => g c := by
   intro F hF nb seen c c' d h hs hw hu
   cases hc : f c with
   | some c₁ => simp only [hc] at h; cases h; exact hf hF nb hc hs hw hu
@@ -72,9 +72,9 @@ theorem Skips.orElse (hf : Skips (p := p) (answers := answers) (H := H) (H' := H
 /-- spec 028 FR4: a sort may stand in the place of an engine's steps, when the engine sorts as the standard asks. -/
 theorem sort_skips {P : Machine.Program} (stands : Stands P Q) [AnswersFilled answers] [AnswersGrow answers] {ss : List (Summary (withAnswers p answers))} (sorts_ : SortsAsAsked p answers Q)
     (hss : ∀ s ∈ ss, s.Right Q) (hk : ∀ F, Lasts (HR F)) (ht : HostAgrees K host HR) (hK : Knowledge.Closed (M := withAnswers p answers) K) {most budget : Nat} :
-    Skips (p := p) (answers := answers) (H := H) (H' := H') K host HR Q (sortCall K ss P most budget) := by
+    Skips (p := p) (answers := answers) (H := H) (H' := H') Is K host HR Q (sortCall K ss P most budget) := by
   intro F hF nb seen c c' d hc hseen hw hu
-  have hs : Fills (withAnswers p answers) F (Filled F) := fills p answers F
+  have hs : Fills (withAnswers p answers) F (Both Is F) := fills_kept p answers Is.cells (Is.so F.unknown F.marks) F
   have hw := withinFrom_sound hseen (.refl K) hw
   obtain ⟨fs, cx, ag, σ, h, k⟩ := c
   obtain ⟨gs, dx, bg, τ₀, h', k'⟩ := d
@@ -116,7 +116,7 @@ theorem sort_skips {P : Machine.Program} (stands : Stands P Q) [AnswersFilled an
   obtain ⟨c₀, hσ⟩ := Option.isSome_iff_exists.1 hr
   have hr : (r : Nat) < Store.size σ' := Nat.lt_of_not_le fun hle => by rw [show Store.cell? σ' r = none from Memory.get?_none _ hle] at hσ; cases hσ
   have quiet_ : quiet (M := withAnswers p answers) Q (.alg alg (pc + 1) (F.locals L) dst :: fs.map F.frame) = true := quiet_stands stands (quiet_frames hF hquiet hidden)
-  obtain ⟨q', hq', hshort, hparams, j, τ', grows, goes⟩ := sortsTo_right (H := H') stands sorts_ hss hF hK nb hR hstore hcx hag hr plain hq known params hnew (d := d) quiet_
+  obtain ⟨q', hq', hshort, hparams, j, τ', grows, goes⟩ := sortsTo_right (H := H') stands sorts_ hss hF hK nb hR.filled hstore hcx hag hr plain hq known params hnew (d := d) quiet_
   -- the call itself is one step of the engine
   obtain ⟨defs, index, rfl⟩ := stands.rest
   have hl' : fetch (P.having defs index) alg pc = some ⟨p', .call d (.alg n%"SortItems") args⟩ := by
@@ -135,17 +135,17 @@ theorem sort_skips {P : Machine.Program} (stands : Stands P Q) [AnswersFilled an
     goes_to hl' hy' rfl rfl hq' (by rw [hparams]; rfl) (by unfold Proc.known; rw [hshort])
   -- the stores behind the sort
   obtain ⟨c₀, hc₀⟩ : ∃ c₀, Store.cell? τ (F.addr r) = some c₀ := by
-    have hcell := hR.cells r
+    have hcell := hR.filled.cells r
     rw [hσ] at hcell
     cases hd : Store.cell? τ (F.addr r) with
     | none => rw [hd] at hcell; cases hcell
     | some c₁ => exact ⟨c₁, rfl⟩
   obtain ⟨row, hrow, grows⟩ := grows.grows hc₀
-  have sorted_ : Filled F (Store.setElems σ' r new) (Store.change (fun c => c.withElems row) τ (F.addr r)) :=
-    hR.changeElems r (hF.may fixed) (fun _ => .ofList new) (fun _ => row) fun _ _ _ => by rw [hrow, Row.toList_ofList]
+  have sorted_ : Both Is F (Store.setElems σ' r new) (Store.change (fun c => c.withElems row) τ (F.addr r)) :=
+    hR.change (hF.may fixed) (hR.filled.changeElems r (hF.may fixed) (fun _ => .ofList new) (fun _ => row) fun _ _ _ => by rw [hrow, Row.toList_ofList])
   simp only [within, Bool.and_eq_true] at hw
   obtain ⟨⟨⟨⟨hstore', hfs⟩, hcx'⟩, hagent⟩, hhost⟩ := hw
-  obtain ⟨G, moved, hA, hR'⟩ := Filled.later (K := K) sorted_ grows hstore' hF.unknown_ne
+  obtain ⟨G, moved, hA, hR'⟩ := sorted_.later (K := K) grows hstore' hF.unknown_ne
   have hu : Under (M := withAnswers p answers) F (fun _ _ => True) (HR F)
       (⟨.alg alg (pc + 1) (setLocal L d (.normal (.enum n%"unused"))) dst :: fs, cx, ag, Store.setElems σ' r new, h, k + 1⟩ : Config (withAnswers p answers) H)
       (⟨.alg alg (pc + 1) (setLocal (F.locals L) d (.normal (.enum n%"unused"))) dst :: fs.map F.frame, cx.map F.addr, F.addr ag, τ', h', k' + (1 + j)⟩ : Config (withAnswers p answers) H') :=
