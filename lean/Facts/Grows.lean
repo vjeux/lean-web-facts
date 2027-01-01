@@ -3,8 +3,8 @@ import Facts.Store
 /-!
 # A store that only got more
 
-What an algorithm makes for itself and leaves behind is garbage. `Adds σ τ` says that `τ` is `σ` after some new Lists were made, in any model. `Grows σ τ` says of the exact
-store that `τ` has all that `σ` has, unchanged and where it was, and maybe more after it (spec 020 FR1, spec 025 FR5).
+What an algorithm makes for itself and leaves behind is garbage. `Adds σ τ` says that `τ` is `σ` after some new Lists and Records were made, in any model. `Grows σ τ`
+says of the exact store that `τ` has all that `σ` has, unchanged and where it was, and maybe more after it (spec 020 FR1, spec 025 FR5).
 -/
 
 namespace Facts
@@ -13,12 +13,14 @@ open Ecma Ecma.Machine
 
 variable {M : Model}
 
-/-- The store after new Lists were made, any number of them, and nothing else happened. -/
+/-- The store after new Lists and Records were made, any number of them, and nothing else happened. -/
 inductive Adds (σ : M.Store) : M.Store → Prop where
   /-- Nothing was made. -/
   | none : Adds σ σ
   /-- One more List. -/
   | more {τ τ' : M.Store} {vs : List (Value M)} {v : Value M} (h : Adds σ τ) (made : Prim.newList vs τ = .ok v τ') : Adds σ τ'
+  /-- One more Record. -/
+  | record {τ : M.Store} (h : Adds σ τ) (kind : Name) (fields : List (Name × Value M)) : Adds σ (M.alloc τ kind fields).2
 
 theorem Adds.one {σ τ : M.Store} {vs : List (Value M)} {v : Value M} (made : Prim.newList vs σ = .ok v τ) : Adds σ τ := .more .none made
 
@@ -26,6 +28,14 @@ theorem Adds.trans {σ τ υ : M.Store} (h : Adds σ τ) (h' : Adds τ υ) : Add
   induction h' with
   | none => exact h
   | more _ made ih => exact .more ih made
+  | record _ kind fields ih => exact .record ih kind fields
+
+/-- An address where something was made since. -/
+def New (σ : M.Store) (r : Ref) : Prop := ∃ (τ : M.Store) (kind : Name) (fields : List (Name × Value M)), Adds σ τ ∧ r = (M.alloc τ kind fields).1
+
+theorem New.before {σ τ : M.Store} {r : Ref} (h : New τ r) (adds : Adds σ τ) : New σ r :=
+  let ⟨υ, kind, fields, h, e⟩ := h
+  ⟨υ, kind, fields, adds.trans h, e⟩
 
 end Facts
 
@@ -84,5 +94,12 @@ theorem _root_.Facts.Adds.grows {σ τ : (withAnswers p answers).Store} (h : Add
     obtain ⟨_, _, made', grows⟩ := newList_grows p answers τ vs
     cases made.symm.trans made'
     exact ih.trans grows
+  | record _ kind fields ih => exact ih.trans (.add _ _)
+
+variable {p answers} in
+/-- What is new is behind all that was there. -/
+theorem _root_.Facts.New.behind {σ : (withAnswers p answers).Store} {r : Ref} (h : New (M := withAnswers p answers) σ r) : Store.size σ ≤ r := by
+  obtain ⟨τ, kind, fields, adds, rfl⟩ := h
+  exact adds.grows.size
 
 end Facts.Exact

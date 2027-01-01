@@ -4,9 +4,9 @@ import Facts.Grows
 /-!
 # What the steps return when a Number becomes text
 
-Number::toString (§6.1.6.1.20) and ToString (§7.1.17) of any Number: the steps return the String of `numberUnits`, in every model whose Strings have room for 100 code units, with
-every host, and for every program that has these steps of ES2026. All that they leave in the store are new Lists, which nobody has (spec 025 FR5). lean-web says this of zeros and
-of whole numbers above 0 that have no more than 21 digits (`EcmaEngine.ShortcutCorrect.Keys.number_text`).
+Number::toString (§6.1.6.1.20) and ToString (§7.1.17) of any Number: the steps return the String of `numberUnits`, in every model whose Strings have room for 100 code
+units, with every host, and for every program that has these steps of ES2026. All that they leave in the store are new Lists, which nobody has (spec 025 FR5). lean-web
+says this of zeros and of whole numbers above 0 that have no more than 21 digits (`EcmaEngine.ShortcutCorrect.Keys.number_text`).
 -/
 
 namespace Facts
@@ -28,6 +28,11 @@ theorem Adds.keeps {τ : M.Store} (h : Adds σ τ) : Keeps σ τ := by
     obtain ⟨_, _, made', makes⟩ := newList_makes τ vs
     cases made.symm.trans made'
     exact ih.trans (.list makes)
+  | record _ kind fields ih => exact ih.trans (.alloc _ kind fields)
+
+/-- A new List is where nothing was. -/
+theorem newList_new (σ : M.Store) (vs : List (Value M)) : ∃ r σ', Prim.newList vs σ = .ok (.list r) σ' ∧ EcmaEngine.ListCorrect.MakesList σ σ' r vs ∧ New σ r :=
+  ⟨_, _, rfl, EcmaEngine.ListCorrect.makesList_of (M.laws.setElems_eq _ _ vs), σ, _, _, .none, rfl⟩
 
 section
 variable {L : Locals M} {e i : Exp} {es : List Exp} {us us' : List Nat} {n u : Nat}
