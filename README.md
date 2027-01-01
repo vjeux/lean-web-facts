@@ -49,7 +49,7 @@ They are in [tests/click](tests/click), with what both compilers made of each. `
 
 An error that nothing catches is compared as a console shows it: its class, its name, its message and its properties. So is a promise that is rejected and that nobody handles. What the engine says in an error of its own isn't compared, and neither is the place where an error was made.
 
-Where an engine doesn't do what ES2026 says, a yes can be wrong. [tests/engines.md](tests/engines.md) has a line for each case that is known: `lake exe facts-check engines` runs the 276 programs about such cases that lean-web has collected and that fit the page that prints, and compares with what the real engines print. Of 828 answers 233 are those of the engine, 506 runs stop, and 89 say something else, which are the ones in that table.
+Where an engine doesn't do what ES2026 says, a yes can be wrong. [tests/engines.md](tests/engines.md) has a line for each case that is known: `lake exe facts-check engines` runs the 277 programs about such cases that lean-web has collected and that fit the page that prints, and compares with what the real engines print. Of 831 answers 233 are those of the engine, 506 runs stop, and 89 say something else, which are the ones in that table.
 
 ## What is there
 

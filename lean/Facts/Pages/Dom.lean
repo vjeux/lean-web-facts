@@ -159,10 +159,7 @@ def console : Page.Console where
   exception told := .call n%"LogAnError" [.lit (.enum n%"exception"), told, told]
   rejection told := .call n%"LogAnError" [.lit (.enum n%"rejection"), told, told]
 
-/-- The getters of a window for itself: “return this's relevant realm.[[GlobalEnv]]'s [[GlobalThisValue]]” (HTML §7.2.2). -/
-def itself (name : Name) : Alg :=
-  let this := .field (.field (.field (v n%"thisObject") n%"Realm") n%"GlobalEnv") n%"GlobalThisValue"
-  { operation name [n%"thisObject"] [.return_ 1 (.call n%"NormalCompletion" [this])] with completion := true }
+
 
 /-- The constructor steps of an event that the script makes itself and whose dictionary this page doesn't know. -/
 def makesAnEvent (name : Name) : Alg := operation name [n%"thisObject", n%"type", n%"eventInitDict"] [Page.stop 1]
@@ -226,10 +223,11 @@ that asks for it stops: `SVGElement`, `WebAssembly`, `GPU`, `fetch`. -/
 def hasOneOf (ids : List Name) (P : Notation.Program) : Bool := ids.any P.algs.contains
 
 /-- The programs of Infra, Web IDL, DOM, HTML, URL and Encoding, each found by an algorithm that it has, so that the version is lean-web's. HTML queues a task that fires an event for each
-promise that is rejected without a handler. This page has its own steps for these (`Page.tracker`), since it stops where a script listens to that event. -/
+promise that is rejected without a handler, and fires one for an exception that nothing catches. This page has its own steps for both (`Page.tracker`, `reportAnException`), since it stops
+where a script listens to these events. -/
 def texts : List Notation.Program :=
   (Run.Interfaces.webs.filter (hasOneOf [n%"MapOf", n%"CreateAnInterfaceObject", n%"Dispatch", n%"PrepareToRunScript", n%"URLParser", n%"UTF8Encode"])).map fun p =>
-    { p with fills := p.fills.filter fun a => !Nat.beq a.id Page.tracker.id }
+    { p with fills := p.fills.filter (fun a => !Nat.beq a.id Page.tracker.id), algs := .ofSorted (p.algs.toList.filter fun (id, _) => !Nat.beq id n%"ReportAnException") }
 
 /-- What these texts say that an agent has from the start: each is an operation that gives an Agent Record what it lacks of that. -/
 def ofAnAgent : List Name := Run.Interfaces.ofAnAgent.filter fun a => texts.any (·.algs.contains a)
@@ -265,7 +263,6 @@ def ofTheShell : List Name := [n%"Idl.NewRealm", n%"Idl.GiveADocument", n%"Idl.G
 def page : Notation.Program where
   algs := .ofEntries ((Run.Interfaces.shell.algs.toList.filter fun (id, _) => ofTheShell.contains id) ++
     (BuiltIns.algs ++ Page.algsOfDeclarations ++ [Page.hasPropertyOfTheGlobal, Page.getOfTheGlobal, mayBeAnElement] ++ marks ++ console.algs ++ [openAlg, visitAlg, click, runTheScript, makeTheTree, guardAll, getOwnProperty, ownPropertyKeys, getOwnPropertyOfTheWindow, setOfTheWindow, setPrototypeOfTheWindow, reportAnException,
-      itself n%"get Window.window", itself n%"get Window.self", itself n%"get Window.frames",
       noBehaviorOfHTML n%"activation behavior of html", noBehaviorOfHTML n%"legacy-pre-activation behavior of html",
       noBehaviorOfHTML n%"legacy-canceled-activation behavior of html",
       makesAnEvent n%"new UIEvent", makesAnEvent n%"new MouseEvent", makesAnEvent n%"new PointerEvent", Page.dontKnow,
