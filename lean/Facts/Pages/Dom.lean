@@ -133,9 +133,23 @@ def guardAll : Alg := operation n%"Dom.Guard" [n%"realm"] ([
     (n%"HasProperty", hasPropertyOfTheWindow), (n%"Get", getOfTheWindow), (n%"SetPrototypeOf", setPrototypeOfTheWindow), (Page.isGlobal, Page.dontKnow)] ++ [
   .return_ 6 unused])
 
-/-- Steps that answer here although they can't know: what depends on where the page is, and when, and the words of an engine. They are left out, so a run stops there. -/
-def unknowable : List Name := Page.ofTheVisitor ++ [n%"get Document.URL", n%"get Document.documentURI", n%"get Node.baseURI", n%"get Document.characterSet",
-  n%"get Document.charset", n%"get Document.inputEncoding", n%"get Event.timeStamp", n%"get DOMException.message"]
+/-- What a window says of how the page was opened: whether it is in a frame of another page, and who opened it. -/
+def ofHowItWasOpened : List Name := [n%"get Window.top", n%"get Window.parent", n%"get Window.opener", n%"get Window.frameElement"]
+
+/-- Steps that answer here although they can't know: what depends on where the page is, how it was opened, and when, and the words of an engine. They are left out, so a run stops there.
+`ASyntaxErrorAt` is the error for a handler in the markup whose text is no program, and with the syntax of a later edition it can be one (`BuiltIns.mustBeAProgram`). -/
+def unknowable : List Name := Page.ofTheVisitor ++ ofHowItWasOpened ++ [n%"get Document.URL", n%"get Document.documentURI", n%"get Node.baseURI", n%"get Document.characterSet",
+  n%"get Document.charset", n%"get Document.inputEncoding", n%"get Event.timeStamp", n%"get DOMException.message", n%"ASyntaxErrorAt"]
+
+/-- The name of a window is given by who opens it, or by a page that was there before, until a script of this page gives it another one. -/
+def theNameOf (window : Expr) : Expr :=
+  .field (.field (.field (.call n%"NavigableOfAWindow" [window]) n%"active session history entry") n%"document state") n%"navigable target name"
+
+/-- Nobody knows the name that a window begins with, -/
+def forgetsTheName (p : StepPath) (window : Expr) : Notation.Step := .set p (theNameOf window) (.lit (.enum n%"unknown"))
+
+/-- so who asks for that one is stopped. -/
+def asksForTheName : List Notation.Step := [.if_ 0 (.is (theNameOf (v n%"thisObject")) (.lit (.enum n%"unknown"))) [Page.stop 0x0100] []]
 
 /-- The only events that come to this page are clicks. A script that listens to anything else waits for what a browser would tell it. An `AbortSignal` hears of its controller
 alone. -/
@@ -160,7 +174,8 @@ def messageOfTheEngine : Alg := operation n%"AnImplementationDefinedMessage" [] 
 def asFarAsKnown (P : Notation.Program) : Notation.Program :=
   let P := Page.asFarAsKnown (P.leave unknowable)
   let other (a : Alg) (algs : NameMap Alg) := algs.modify (fun b => { b with body := a.body }) a.id
-  { P with algs := other createASimpleException (other messageOfTheEngine (P.algs.modify (before [.if_ 0 otherEvents [Page.stop 0x0100] []]) n%"AddAnEventListener")) }
+  { P with algs := other createASimpleException (other messageOfTheEngine ((P.algs.modify (before [.if_ 0 otherEvents [Page.stop 0x0100] []]) n%"AddAnEventListener").modify
+      (before asksForTheName) n%"get Window.name")) }
 
 /-! ## What the texts leave to the page -/
 
@@ -264,6 +279,7 @@ def openAlg : Alg := operation n%"Dom.Open" [] <| (ofAnAgent.mapIdx fun i a => .
   .perform 8 (.call n%"Dom.MakeTheTree" [v n%"document"]),
   .perform 9 (.call n%"Dom.Guard" [v n%"realm"]),
   Page.startsTheList 0x0901,
+  forgetsTheName 0x0902 (.field (v n%"realm") n%"GlobalObject"),
   .act 10 .removeContext [v n%"context"],
   .return_ 11 (v n%"realm")]
 

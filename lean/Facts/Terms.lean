@@ -10,8 +10,8 @@ import Facts.Within
 
 Some unknowns are free: nothing is known of them but their shape, such as the count of a page after any number of clicks. The others are terms: an operation of unknowns
 that came before, such as that count plus 1, or the text of it. Two runs that compute the same term have the same value there, whatever the free ones are. `Term.fits`
-checks a table of terms, and then the values of the free ones give the values of all (spec 025 FR4). Who made the table doesn't matter. A free unknown is a value of the language,
-since it comes from outside. A term can be a mathematical value, too, and then it has a mark in the place of a Symbol.
+checks a table of terms, and then the values of the free ones give the values of all (spec 025 FR4). Who made the table doesn't matter. An unknown that is a value of the language
+has a Symbol in its place, and one that is a mathematical value has a mark. Which are free, and which are terms, says `Facts.Given`.
 -/
 
 namespace Facts
@@ -624,16 +624,9 @@ theorem withTerms_same {ts : List (Term M.toSorts)} {F G : Filling M.toSorts} {K
 
 end
 
-/-! ## Free unknowns -/
+/-! ## Wider shapes -/
 
-/-- Some unknowns of which nothing is known but their shapes. -/
-def Knowledge.free (us : List (Nat × Shape)) : Knowledge M.toSorts where
-  shape r := (us.find? fun u => Nat.beq u.1 r).map (·.2)
-  make _ _ := none
-
-theorem free_closed (us : List (Nat × Shape)) : (Knowledge.free us : Knowledge M.toSorts).Closed := fun _ _ _ h => by cases h
-
-/-- Whether each value of a shape has the other one. Free unknowns are values of the language, so of the others this says nothing. -/
+/-- Whether each value of a shape has the other one. Of the shapes with a mark it says nothing (`Knowledge.hasShape`). -/
 def Shape.le : Shape → Shape → Bool
   | .number, .number | .whole _ _, .number => true
   | .whole l m, .whole l' m' => (match l', l with | none, _ => true | some a, some b => decide (a ≤ b) | some _, none => false) &&
@@ -660,109 +653,5 @@ theorem Shape.Has.le {s s' : Shape} {v : Value M} (h : s.Has v) (hl : s.le s' = 
     cases l' <;> cases l <;> simp only [decide_eq_true_eq] at h₁ h₂ ⊢ <;> first | (cases h₁; done) | omega
   · have h₁ := hl.2; have h₂ := hn.2
     cases m' <;> cases m <;> simp only [decide_eq_true_eq] at h₁ h₂ ⊢ <;> first | (cases h₁; done) | omega
-
-/-- What the free unknowns are, from a list of values. -/
-def unknownOf : List (Nat × Shape) → List (LanguageValue M.toSorts) → Ref → Option (LanguageValue M.toSorts)
-  | u :: us, v :: vs, r => match Nat.beq u.1 r with
-    | true => some v
-    | false => unknownOf us vs r
-  | _, _, _ => none
-
-/-- Whether something is known of each value, and it is what its unknown asks for. -/
-def Knowledge.valuesFit (K : Knowledge M.toSorts) : List (Nat × Shape) → List (LanguageValue M.toSorts) → Bool
-  | [], [] => true
-  | u :: us, v :: vs => (match K.shapeOf v.val with | some s => s.le u.2 | none => false) && K.valuesFit us vs
-  | _, _ => false
-
-/-- Each value has the shape of its unknown. -/
-inductive Fit : List (Nat × Shape) → List (LanguageValue M.toSorts) → Prop where
-  | nil : Fit [] []
-  | cons {u : Nat × Shape} {us : List (Nat × Shape)} {v : LanguageValue M.toSorts} {vs : List (LanguageValue M.toSorts)} (h : u.2.Has v.val) (hs : Fit us vs) : Fit (u :: us) (v :: vs)
-
-theorem valuesFit_sound (hF : F.Knows K) : ∀ {us : List (Nat × Shape)} {vs : List (LanguageValue M.toSorts)}, K.valuesFit us vs = true → Fit us (vs.map F.lang)
-  | [], [], _ => .nil
-  | [], _ :: _, h => by cases h
-  | _ :: _, [], h => by cases h
-  | u :: us, v :: vs, h => by
-    simp only [Knowledge.valuesFit, Bool.and_eq_true] at h
-    refine .cons ?_ (valuesFit_sound hF h.2)
-    have h₁ := h.1
-    split at h₁
-    · next s hs => exact (shapeOf_has hF hs).le h₁
-    · cases h₁
-
-theorem shapeOf_nothing {v : Value M} {s : Shape} (h : (Knowledge.nothing : Knowledge M.toSorts).shapeOf v = some s) : s.Has v := by
-  cases v with
-  | real x =>
-    have h : ((Knowledge.nothing : Knowledge M.toSorts).ofReal x).known = some s := h
-    have none : (Knowledge.nothing : Knowledge M.toSorts).ofReal x = .unused := by unfold Knowledge.ofReal; cases marked x <;> rfl
-    rw [none] at h; cases h
-  | math m => cases m <;> cases h; exact .integer _ (liesIn_self _)
-  | num x => cases h; exact Shape.ofNumber_has x
-  | str s => cases h; exact .string _ (Nat.le_refl _)
-  | _ => cases h
-
-theorem valuesFit_nothing : ∀ {us : List (Nat × Shape)} {vs : List (LanguageValue M.toSorts)}, (Knowledge.nothing : Knowledge M.toSorts).valuesFit us vs = true → Fit us vs
-  | [], [], _ => .nil
-  | [], _ :: _, h => by cases h
-  | _ :: _, [], h => by cases h
-  | u :: us, v :: vs, h => by
-    simp only [Knowledge.valuesFit, Bool.and_eq_true] at h
-    refine .cons ?_ (valuesFit_nothing h.2)
-    have h₁ := h.1
-    split at h₁
-    · next s hs => exact (shapeOf_nothing hs).le h₁
-    · cases h₁
-
-/-- spec 025 FR4: values of the right shapes say all that is known of free unknowns. -/
-theorem free_knows {us : List (Nat × Shape)} {vs : List (LanguageValue M.toSorts)} (hu : F.unknown = unknownOf us vs) (h : Fit us vs) (nb : F.both = false := by rfl)
-    (said : ∀ r s, F.unsaid r s = false := by exact fun _ _ => rfl) (alone : ∀ r, F.fixed r = false := by exact fun _ => rfl) (open_ : ∀ r, F.secret r = false := by exact fun _ => rfl) :
-    F.Knows (Knowledge.free us) := by
-  have shape (r : Ref) : ((Knowledge.free us : Knowledge M.toSorts).shape r = none ∧ unknownOf us vs r = none) ∨
-      ∃ s w, (Knowledge.free us : Knowledge M.toSorts).shape r = some s ∧ unknownOf us vs r = some w ∧ s.Has w.val := by
-    clear hu
-    induction h with
-    | nil => exact .inl ⟨rfl, rfl⟩
-    | @cons u us v vs h _ ih =>
-      simp only [Knowledge.free, List.find?_cons, unknownOf] at ih ⊢
-      cases Nat.beq u.1 r with
-      | true => exact .inr ⟨_, _, rfl, rfl, h⟩
-      | false => exact ih
-  refine ⟨fun r hr => ?_, fun r s hr => ?_, fun _ _ _ _ hm => (by cases hm), fun _ => trivial, fun r s h => (by rw [said] at h; cases h),
-    fun r h => (by rw [F.shared_of_fixed (alone r)] at h; cases h), fun r h => (by rw [(Bool.or_eq_false_iff.1 (alone r)).2] at h; cases h),
-    fun r h => (by rw [open_ r] at h; cases h), fun both => by rw [nb] at both; cases both⟩
-  · rw [hu]
-    rcases shape r with h | ⟨s, w, h, _⟩
-    · exact h.2
-    · rw [h] at hr; cases hr
-  · rw [hu]
-    rcases shape r with h | ⟨s', w, h, hw, hs⟩
-    · rw [h.1] at hr; cases hr
-    · rw [h] at hr; cases hr; exact ⟨w, hw, hs⟩
-
-theorem unknownOf_map (f : LanguageValue M.toSorts → LanguageValue M.toSorts) : ∀ (us : List (Nat × Shape)) (vs : List (LanguageValue M.toSorts)) (r : Ref),
-    unknownOf us (vs.map f) r = (unknownOf us vs r).map f
-  | [], _, _ => by cases ‹List (LanguageValue M.toSorts)› <;> rfl
-  | _ :: _, [], _ => rfl
-  | u :: us, v :: vs, r => by
-    simp only [List.map_cons, unknownOf]
-    cases Nat.beq u.1 r with
-    | true => rfl
-    | false => exact unknownOf_map f us vs r
-
-/-- Two fillings that say the same of the unknowns give the same for values of which something is known. -/
-theorem values_same (hF : F.Knows K) (h : F.unknown = G.unknown) : ∀ {us : List (Nat × Shape)} {vs : List (LanguageValue M.toSorts)}, K.valuesFit us vs = true →
-    vs.map F.lang = vs.map G.lang
-  | [], [], _ => rfl
-  | [], _ :: _, h' => by cases h'
-  | _ :: _, [], h' => by cases h'
-  | u :: us, v :: vs, h' => by
-    simp only [Knowledge.valuesFit, Bool.and_eq_true] at h'
-    rw [List.map_cons, List.map_cons, values_same hF h h'.2]
-    refine congrArg (· :: _) (LanguageValue.same (shapeOf_lang (fun r _ => congrFun h r) hF.unknown_ne v.isLanguageValue ?_))
-    have h₁ := h'.1
-    split at h₁
-    · next s hs => exact settled_of hs
-    · cases h₁
 
 end Facts

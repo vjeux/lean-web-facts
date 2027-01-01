@@ -1,3 +1,4 @@
+import Facts.Inside
 import Facts.Web.Log
 
 /-!
@@ -311,15 +312,6 @@ theorem page_goes (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) {O : 
 
 The declarations are in the Record of the agent, so the host of a real page is made for the address where that one is. -/
 
-theorem AnswersAlike.imp {State State' Choice Choice' : Type} {to : Choice' → Choice → Prop} {HR HR' : State → State' → Prop} {x : HostAnswer M State Choice}
-    {y : HostAnswer M State' Choice'} (h : AnswersAlike to F R HR x y) (hi : ∀ {s t}, HR s t → HR' s t) : AnswersAlike to F R HR' x y := by
-  cases h with
-  | value hR hh => exact .value hR (hi hh)
-  | call hR hh => exact .call hR (hi hh)
-  | stop hy => exact .stop hy
-  | choose h =>
-    exact .choose fun ch x hx => (h ch x hx).imp id fun ⟨v, σ, τ, s, t, h₁, h₂, hR, hh⟩ => ⟨v, σ, τ, s, t, h₁, h₂, hR, hi hh⟩
-
 /-- What the state of the host with unknowns and that of the real page have to do with each other, for a run as it goes on: the page's agent is where the filling says, and its
 state is the other one filled in. What `O` says of the outside can depend on what the unknowns are. -/
 structure PageUnder (agent agent' : Ref) (O : (Ref → Option (LanguageValue M.toSorts)) → Nat → Nat → Outside → Outside → Prop) (F : Filling M.toSorts) (k k' : Nat)
@@ -352,27 +344,5 @@ theorem goes (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) (S : Web.B
   exact (page_goes nb h hF (hO F.unknown) S agent hm ha k k' hR hh).imp fun hh => ⟨rfl, hh⟩
 
 end PageUnder
-
-/-! ## A page inside of another host -/
-
-/-- The answer of a host that is a part of another one, when `f` puts its state where it is in that one's. A shell has operations of its own beside those of a page. -/
-def answerInside {State State' Choice : Type} (f : State → State') : HostAnswer M State Choice → HostAnswer M State' Choice
-  | .value v σ s => .value v σ (f s)
-  | .call alg args σ s => .call alg args σ (f s)
-  | .choose answer => .choose fun ch => (answer ch).map fun (v, σ, s) => (v, σ, f s)
-  | .stop why => .stop why
-
-theorem AnswersAlike.inside {State State' Whole Whole' Choice Choice' : Type} {to : Choice' → Choice → Prop} {HR : State → State' → Prop} {HR' : Whole → Whole' → Prop}
-    {x : HostAnswer M State Choice} {y : HostAnswer M State' Choice'} (h : AnswersAlike to F R HR x y) {f : State → Whole} {g : State' → Whole'}
-    (hf : ∀ {s t}, HR s t → HR' (f s) (g t)) : AnswersAlike to F R HR' (answerInside f x) (answerInside g y) := by
-  cases h with
-  | value hR hh => exact .value hR (hf hh)
-  | call hR hh => exact .call hR (hf hh)
-  | stop hy => exact .stop fun both => by rw [hy both]; rfl
-  | choose h =>
-    refine .choose fun ch x hx => ?_
-    rcases h ch x hx with ⟨h₁, h₂⟩ | ⟨v, σ, τ, s, t, h₁, h₂, hR, hh⟩
-    · exact .inl ⟨by rw [h₁]; rfl, by rw [h₂]; rfl⟩
-    · exact .inr ⟨v, σ, τ, f s, g t, by rw [h₁]; rfl, by rw [h₂]; rfl, hR, hf hh⟩
 
 end Facts

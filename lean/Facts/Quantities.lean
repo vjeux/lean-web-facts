@@ -564,6 +564,18 @@ def Knowledge.ofNumbers (K : Knowledge M.toSorts) (p : Notation.Prim) (vs : List
   | .truncate, [v] | .floor, [v] => match K.isInteger v with
     | true => .ok v
     | false => .error none
+  | .abs, [v] => match K.isInteger v with
+    | true => match K.isAhead v (.math (.int 0)) with
+      | .ok true => K.negative v
+      | .ok false => .ok v
+      | .error q => .error q
+    | false => .error none
+  | .modulo, [v, w] => match K.isInteger v && K.isInteger w with
+    | true => match K.isAhead v (.math (.int 0)), K.isAhead v w with
+      | .ok false, .ok true => .ok v
+      | .error q, _ | _, .error q => .error q
+      | _, _ => .error none
+    | false => .error none
   | _, _ => .error none
 
 /-- spec 025 FR4, FR6: what is said of integers that are unknown is what the primitive gives for the integers that they are. -/
@@ -629,6 +641,42 @@ theorem ofNumbers_sound (hF : F.Knows K) {p : Notation.Prim} {vs : List (Value M
     · cases h
   · split at h
     · next hi => cases h; obtain ⟨n, hn⟩ := isInteger_sound hF hi; rw [List.map_cons, List.map_nil, hn]; rfl
+    · cases h
+  · split at h
+    · next hi =>
+      obtain ⟨n, hn⟩ := isInteger_sound hF hi
+      have zero : F.val (.math (.int 0)) = .math (.int 0) := rfl
+      rw [List.map_cons, List.map_nil, hn]
+      split at h
+      · next hb =>
+        have := of_decide_eq_true (isAhead_sound hF hn zero hb)
+        rw [negative_sound hF hn h]
+        show Prim.pure (.math (.int n.natAbs)) τ = _
+        rw [show (n.natAbs : Int) = -n by omega]; rfl
+      · next hb =>
+        cases h
+        have := of_decide_eq_false (isAhead_sound hF hn zero hb)
+        rw [hn]
+        show Prim.pure (.math (.int n.natAbs)) τ = _
+        rw [show (n.natAbs : Int) = n by omega]; rfl
+      · cases h
+    · cases h
+  · split at h
+    · next hi =>
+      obtain ⟨n, m, hv, hw⟩ := both hi
+      have zero : F.val (.math (.int 0)) = .math (.int 0) := rfl
+      split at h
+      · next h₀ h₁ =>
+        cases h
+        have h₀ := of_decide_eq_false (isAhead_sound hF hv zero h₀)
+        have h₁ := of_decide_eq_true (isAhead_sound hF hv hw h₁)
+        rw [List.map_cons, List.map_cons, List.map_nil, hv, hw]
+        refine (defined (x := Math.modulo (.int n) (.int m)) ?_ hv).trans (by rw [hv])
+        show (if m = 0 then none else some (Math.int (Int.fmod n m))) = _
+        rw [ite_eq_right (by omega), Int.fmod_eq_emod_of_nonneg _ (by omega), Int.emod_eq_of_lt (by omega) h₁]
+      · cases h
+      · cases h
+      · cases h
     · cases h
   · cases h
 

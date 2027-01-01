@@ -237,6 +237,24 @@ theorem isSame_eq (hF : F.Knows K) (v w : Value M) (hv : K.clear v = true) (hw :
 /-- Whether an unknown of a shape is another value than one that has no unknowns in it. -/
 def Knowledge.differ {S : Sorts} (K : Knowledge S) (s : Shape) (w : Val S) : Bool := K.clear w && s.differs w
 
+/-- Whether a value is a closure, whatever is in it. -/
+def isClosure {S : Sorts} : Val S → Bool
+  | .closure _ _ => true
+  | _ => false
+
+theorem isClosure_val (hF : F.Knows K) {v : Value M} (h : K.of v = none) : isClosure (F.val v) = isClosure v := by
+  cases v with
+  | sym r => rw [hF.sym h]; rfl
+  | real x => rw [hF.real_none h]
+  | _ => rfl
+
+/-- A closure is no other kind of value. -/
+theorem isSame_closure {v w : Value M} (h : isClosure v ≠ isClosure w) : isSame v w = false := by
+  cases v <;> cases w <;> first
+    | exact absurd rfl h
+    | rfl
+    | (next k _ _ => cases k <;> rfl)
+
 /-- Whether two values are the same, when that is so whatever the unknowns are, and wherever the cells are. -/
 def Knowledge.same (K : Knowledge M.toSorts) (v w : Value M) : Option Bool :=
   match K.clear v && K.clear w && K.tellsApart v w with
@@ -244,7 +262,8 @@ def Knowledge.same (K : Knowledge M.toSorts) (v w : Value M) : Option Bool :=
   | false => match K.of v, K.of w with
     | some s, none => match K.differ s w with | true => some false | false => none
     | none, some s => match K.differ s v with | true => some false | false => none
-    | _, _ => none
+    | none, none => match isClosure v == isClosure w with | true => none | false => some false
+    | some _, some _ => none
 
 theorem Shape.differs_val (hF : F.Knows K) {s : Shape} {w : Value M} (h : K.differ s w = true) : s.differs (F.val w) = true := by
   simp only [Knowledge.differ, Bool.and_eq_true] at h
@@ -269,6 +288,10 @@ theorem Knowledge.same_sound (hF : F.Knows K) {v w : Value M} {b : Bool} (h : K.
       split at h
       · next hd => cases h; exact (Shape.differs_sound (hF.val_has hs) (Shape.differs_val hF hd)).2
       · cases h
+    · next hv hw =>
+      split at h
+      · cases h
+      · next hc => cases h; exact isSame_closure (by rw [isClosure_val hF hv, isClosure_val hF hw]; exact ne_of_beq_false hc)
     · cases h
 
 /-- The Symbol that stands for an unknown is no value that is known. -/
@@ -311,6 +334,9 @@ theorem Knowledge.same_here {v w : Value M} {b : Bool} (h : K.same v w = some b)
       split at h
       · next hd => cases h; exact (isSame_unknown hs (Bool.and_eq_true_iff.1 hd).1).2
       · cases h
+    · split at h
+      · cases h
+      · next hc => cases h; exact isSame_closure (ne_of_beq_false hc)
     · cases h
 
 theorem any_same (hF : F.Knows K) {v : Value M} (hv : K.clear v = true) (ha : K.alone v = true) : ∀ {vs : List (Value M)}, K.clears vs = true →

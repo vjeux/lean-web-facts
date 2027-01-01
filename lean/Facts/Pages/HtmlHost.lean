@@ -19,34 +19,32 @@ variable {M : Model} {F : Filling M.toSorts} {K : Knowledge M.toSorts} {R : M.St
 
 /-! ## What the page counts -/
 
-theorem numbersOf_page (s : Web.State M) (o : Outside) : numbersOf (F.page s o) = numbersOf s := by
-  unfold numbersOf
-  simp only [Filling.page, List.map_map, List.flatMap_map]
-  rfl
+theorem before_map (source : Ecma.Name) (n : Nat) (ts : List (Web.Task M)) : before source n (ts.map F.task) = before source n ts := by
+  unfold before
+  rw [List.filter_map, List.length_map]; rfl
 
-theorem oldest_page (s : Web.State M) (o : Outside) : oldest (F.page s o) = oldest s := by
-  unfold oldest
+theorem longest_page (s : Web.State M) (o : Outside) : longest (F.page s o) = longest s := by
+  unfold longest
   simp only [Filling.page, List.foldl_map]
   rfl
 
-theorem waitingAnew_map (f : Nat → Nat) (past : Nat) (ps : List (Web.Parallel M)) (w : Web.Waiting) : waitingAnew f past (ps.map F.parallel) w = waitingAnew f past ps w := by
+theorem waitingAnew_map (now clock : Nat) (ps : List (Web.Parallel M)) (w : Web.Waiting) : waitingAnew now clock (ps.map F.parallel) w = waitingAnew now clock ps w := by
   unfold waitingAnew
   split
-  · rw [isInUse_map]
+  · rw [List.zipIdx_map, List.find?_map, Option.map_map]; rfl
   · rfl
   · rfl
 
 theorem settled_alike {O : Outside → Outside → Prop} {s t : Web.State M} (hh : PageFilled F O s t) : PageFilled F O (settled s) (settled t) := by
   obtain ⟨o, rfl, hh⟩ := hh.to_page
-  have hn := numbersOf_page (F := F) s o
-  have hp := oldest_page (F := F) s o
+  have hp := longest_page (F := F) s o
   have tasks : (F.page s o).tasks = s.tasks.map F.task := rfl
   have parallel : (F.page s o).parallel = s.parallel.map F.parallel := rfl
   refine { hh with tasks := ?_, parallel := ?_, clock := ?_, made := ?_ }
-  · simp only [settled, hn, tasks, List.map_map]; rfl
-  · simp only [settled, hn, hp, parallel, List.map_map, Function.comp_def, waitingAnew_map]; rfl
-  · simp only [settled, hp]; rfl
-  · simp only [settled, hn]
+  · simp only [settled, tasks, List.map_map, Function.comp_def, before_map]; rfl
+  · simp only [settled, hp, tasks, parallel, List.zipIdx_map, List.length_map, List.map_map, Function.comp_def, waitingAnew_map, before_map]; rfl
+  · simp only [settled, hp]
+  · simp only [settled, tasks, parallel, List.length_map]
 
 /-! ## Timers that were cleared -/
 

@@ -58,7 +58,6 @@ or stops, so that it gets a line here or loses it. What many scripts could run i
 | `name-found-again-for-the-write` | V8, JavaScriptCore | an assignment in a `with` or behind an `eval` looks for its variable again when it has the value; JavaScriptCore does so for a pattern | it is found before |
 | `name-of-a-loop-in-its-next-round` | JavaScriptCore | in the pattern of a `for` over values, a default can read a name behind it, which has the value of the round before | it is a ReferenceError |
 | `normalize-replaces-lone-surrogates` | SpiderMonkey | `normalize` puts U+FFFD in the place of half a pair | it stays as it is |
-| `options-before-a-length-that-is-too-large` | V8 | `new ArrayBuffer` asks for its options although the length is above 2^53 - 1 | it throws before |
 | `parameter-of-a-pattern-without-a-value` | SpiderMonkey | a parameter in a pattern is undefined before its turn, when a function inside uses it | it is a ReferenceError |
 | `private-elements-of-a-fixed-object` | JavaScriptCore | an object that can't be extended gets no private elements, as a proposal has it | it gets them |
 | `properties-of-with-resolvers` | JavaScriptCore | `promise` is the last property of what `Promise.withResolvers` gives | it is the first |

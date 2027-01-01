@@ -32,7 +32,7 @@ lake exe facts-check same --page html before.html after.html
 
 The first one runs both scripts to their end and compares what they print and throw, in the engine of each of three browsers (V8, SpiderMonkey, JavaScriptCore). The second one is about a page with a button that waits for its visitor: a yes means that both scripts show the same **however often the visitor clicks**. `--page dom` is the same page on lean-web's DOM. Nobody has to say how the second script was made, and nothing is taken for granted of either of them.
 
-**The third one is about two whole pages**, each an HTML text with its scripts in it. lean-web's own parser reads the text and runs the scripts where they stand, and lean-web's event loop goes on from there. A yes means that the document looks the same whatever the visitor clicks, `load` and timers in any order with the clicks (`theorem Facts.Html.check_sound`). What the scripts are is not a part of what one sees. Three pages are in [tests/html](tests/html), each with others beside it. This is new: a page whose timer starts another one for ever gets no yes yet, a script with `src`, a style sheet, and a click on a link, a form or a field stop the run, and the text comes to the page in one piece.
+**The third one is about two whole pages**, each an HTML text with its scripts in it. lean-web's own parser reads the text and runs the scripts where they stand, and lean-web's event loop goes on from there. A yes means that the document looks the same whatever the visitor clicks, `load` and timers in any order with the clicks (`theorem Facts.Html.check_sound`). What the scripts are is not a part of what one sees. Six pages are in [tests/html](tests/html), each with others beside it: one is a stopwatch, and one saves some time after the last click. Until January 1, 2027 this page gave two wrong answers: it took a text that a timer runs for an error when it had a newer syntax, and it said that the page is in no frame and that nobody opened it. Now both stop the run. This is new: a page with two timers that both go on for ever gets no yes yet, a script with `src`, a style sheet, and a click on a link, a form or a field stop the run, and the text comes to the page in one piece.
 
 A page that waits never ends, so this goes like a proof by induction. The program looks for a list of states that the page can be in, and runs one click from each of them, with both scripts. They have to show the same, and to come to a state of the list. A state can have unknowns in it: for a counter, "the count is some number" is one state. A state can also be a place inside a loop, where a round begins. So a loop that goes round as often as the visitor has clicked is looked at for one round that stands for all, and a loop that never ends is the same as another one that doesn't. `theorem Facts.Pages.compare_sound` says what a yes means, and who made the list doesn't matter.
 
@@ -48,11 +48,11 @@ So it can say whether a compiler has broken a page. Here are five small apps, ea
 
 They are in [tests/click](tests/click), with what both compilers made of each. `lake exe facts-check named --page button tests/click/react-tea.js tests/click/react-tea/*.js` answers for the first one in 14 seconds.
 
-**The pages aren't browsers.** Where a script asks for something that a browser may have and the page doesn't know, the run stops, and the answer is no: a global that isn't there (`document`, `setTimeout`, `console`), what an engine has beside the standard, the message and the stack of an error that the engine throws, the time zone, the clock, random numbers. Which names browsers have comes from MDN's data, `@mdn/browser-compat-data` 8.1.14 ([lean/Facts/Pages/Names.lean](lean/Facts/Pages/Names.lean)), so the theorems speak of the browsers of December 2026. A name that none of them has is missing, as the standards say: `typeof setImmediate` is `"undefined"`, and so is `children.type` for an array.
+**The pages aren't browsers.** Where a script asks for something that a browser may have and the page doesn't know, the run stops, and the answer is no: a global that isn't there (`document`, `setTimeout`, `console`), what an engine has beside the standard, a text with an error, since newer engines may have a syntax for it, the message and the stack of an error that the engine throws, the time zone, the clock, random numbers, and whether the page is in a frame or was opened by another one. Which names browsers have comes from MDN's data, `@mdn/browser-compat-data` 8.1.14 ([lean/Facts/Pages/Names.lean](lean/Facts/Pages/Names.lean)), so the theorems speak of the browsers of December 2026. A name that none of them has is missing, as the standards say: `typeof setImmediate` is `"undefined"`, and so is `children.type` for an array.
 
 An error that nothing catches is compared as a console shows it: its class, its name, its message and its properties. So is a promise that is rejected and that nobody handles. What the engine says in an error of its own isn't compared, and neither is the place where an error was made.
 
-Where an engine doesn't do what ES2026 says, a yes can be wrong. [tests/engines.md](tests/engines.md) has a line for each case that is known: `lake exe facts-check engines` runs the 277 programs about such cases that lean-web has collected and that fit the page that prints, and compares with what the real engines print. Of 831 answers 233 are those of the engine, 509 runs stop, and 89 say something else, which are the ones in that table.
+Where an engine doesn't do what ES2026 says, a yes can be wrong. [tests/engines.md](tests/engines.md) has a line for each case that is known: `lake exe facts-check engines` runs the 277 programs about such cases that lean-web has collected and that fit the page that prints, and compares with what the real engines print. Of 831 answers 231 are those of the engine, 512 runs stop, and 88 say something else, which are the ones in that table.
 
 ## Ask whether an answer can break a page
 
@@ -95,7 +95,35 @@ That is meant for **every** text with a `length` of up to 16,777,216, in the eng
 
 **One thing is taken for granted, and the program says so each time:** that `JSON.parse` of any text either throws a SyntaxError or returns a new value of one of JSON's kinds. That is a hypothesis of the theorem (`Facts.Json.ParsesJson`), and isn't proved yet.
 
-For now the page gets its answers from a function `answer()`, and not from `fetch`. It doesn't know what to say when a page reads the elements of an array that has more than two, asks for all names of an object (`Object.keys`, `JSON.stringify`), or uses promises. Then it says that it doesn't know. The pages in [tests/answers](tests/answers) have one of each kind.
+A page can have several answers, and wait for them with `await`, `then` and what is made of these. A promise that is rejected without a handler counts as an error that nobody catches, since a browser reports it in the same way. This one breaks when the second answer has no `theme`:
+
+```js
+const read = (text) => { try { return JSON.parse(text); } catch { return null; } };
+async function load() {
+  const [user, settings] = (await Promise.all([answer(), answer()])).map(read);
+  print(typeof user?.name);
+  print(typeof settings?.theme.color);
+}
+load();
+```
+
+```
+some answers lead to an error that nobody catches
+  line 5, TypeError: reads "color" of undefined
+    {} and then {}
+    null and then {}
+    {"name":{}} and then {}
+    and 87 more like these
+  line 5, TypeError: reads "color" of null
+    {} and then {"theme":null}
+    null and then {"theme":null}
+    {"name":{}} and then {"theme":null}
+    and 12 more like these
+```
+
+With `settings?.theme?.color` no answer breaks it. That takes 330 cases in each engine, and 4 seconds: each form of the one answer is tried with each form of the other.
+
+For now the page gets its answers from a function `answer()`, and not from `fetch`. It doesn't know what to say when a page reads the elements of an array that has more than two, or asks for all names of an object (`Object.keys`, `JSON.stringify`), nor when there are too many cases. Then it says that it doesn't know. The pages in [tests/answers](tests/answers) have one of each kind.
 
 ## What is there
 
@@ -118,7 +146,7 @@ All of it is in [lean/Facts](lean/Facts).
 - **What a sort comes to** (`Sorting`, `Order`, `SortStep`): the standard leaves it to an engine which elements a sort compares. When the comparison, run once for each two elements, says one order and changes nothing, every engine that sorts as the standard asks ends with the same list ([lean/Example/Sorting.lean](lean/Example/Sorting.lean)). That an engine does so is a hypothesis of the theorem. It isn't proved for V8's steps, which lean-web has.
 - **What has changed** (`Changed`, `Ground`): a page has 23,000 cells before its first script, and a click changes a few. A check looks only at these.
 - **lean-web's page** (`Web/`): the operations that the web's standards ask of a host, with microtasks, tasks and timers.
-- **Pages** (`Pages/`): one that only prints, one with a button, and one on lean-web's DOM, with the three engines and what browsers have that the page hasn't (`Names`, `BuiltIns`), what a console says of an error (`Errors`), and the comparison of two scripts (`Behavior`, `Waiting`, `Certify`, `Compare`).
+- **Pages** (`Pages/`): one that only prints, one with a button, and one on lean-web's DOM, with the three engines and what browsers have that the page hasn't (`Names`, `BuiltIns`), what a console says of an error (`Errors`), the queue of promise jobs for any of them (`Jobs`), and the comparison of two scripts (`Behavior`, `Waiting`, `Certify`, `Compare`).
 - **Answers that can be anything** (`Json`, `JsonStore`, `JsonFill`, `JsonParse`, `Pages/Answer*`): the forms of a JSON value, the cells that stand for one in memory with its properties in any order, and the check of a page against every answer.
 - **Syntax** (`Syntax/`): a typed syntax tree for all of ES2026 with Annex B, read from lean-web's parse, and printed as the shortest text that means the same. It has no theorems: what was printed can be parsed again and compared.
 

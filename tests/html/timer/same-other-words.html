@@ -1,0 +1,10 @@
+<!doctype html><title>Timer</title><button id=b>Start</button><p id=t>0</p><script>
+(() => {
+  let count = 0, timer = null; const button = document.getElementById("b"), text = document.getElementById("t");
+  const tick = () => { count = count === 2 ? 0 : count + 1; text.textContent = String(count); timer = setTimeout(tick, 100); };
+  button.onclick = () => {
+    if (timer !== null) { clearTimeout(timer); timer = null; button.textContent = "Start"; return; }
+    timer = setTimeout(tick, 100); button.textContent = "Stop";
+  };
+})();
+</script>

@@ -14,9 +14,11 @@ What is ours is this list:
 - the elements that bring something from elsewhere, and a style sheet: a run stops when one comes into the document (`Html.StopsFor`);
 - the slot of a `PageTransitionEvent` for its one attribute;
 - what the console shows of an error (spec 010 FR10), and what one sees of the document (`Dom.written`);
-- while the page waits, its work is numbered anew, its clock goes by the oldest timer, and timers that were cleared are gone (`Html.Settle`): no script can tell, and so a page can come back
-  to where it was;
-- nobody is told the time: the steps that would say it to a script are left out, and those that only note it get 0.
+- while the page waits, its work is numbered anew, its clock goes by its timers, and timers that were cleared are gone (`Html.Settle`): neither a script nor the visitor can tell, and so a page
+  can come back to where it was;
+- the numbers of timers are at most 2147483647, and it isn't counted on how deep timers are nested when that doesn't matter any more (`Html.aNewTimerID`, `Html.atMostSix`);
+- nobody is told the time: the steps that would say it to a script are left out, and those that only note it get 0;
+- nobody is told how the page was opened, whether in a frame or by another page, and what name its window had then (`Dom.unknowable`).
 
 The text comes in one piece. A browser may get it in several, and then a timer of the first script can fire before the second script runs. That isn't here.
 -/
@@ -73,6 +75,22 @@ def stopsFor : Alg :=
     .if_ 5 (.and [has (v n%"element") u%"contenteditable", .not (.is (.call n%"AsciiLowercase" [.call n%"AttributeValue" [v n%"element", str u%"contenteditable"]]) (str u%"false"))]) [
       Page.stop 0x0501] [],
     .return_ 6 unused]
+
+/-- `ANewTimerID ( _global_ )`: “an implementation-defined integer that is greater than zero and does not already exist in _global_'s map of setTimeout and setInterval IDs” (§8.7). It is the
+one behind the last one. `setTimeout` returns a `long`, and no such number is greater than 2147483647, so behind that one comes 1. A browser comes there after 2147483647 timers, and what it
+does there isn't known here. -/
+def aNewTimerID : Alg :=
+  let last : Expr := .field (v n%"global") n%"last timer ID"
+  { operation n%"ANewTimerID" [n%"global"] [
+      .repeat_ 1 [
+        .if_ 0x0101 (.is last (.lit (.math 2147483647 1))) [.set 0x010101 last (.lit (.math 0 1))] [],
+        .set 0x0102 last (.prim .add [last, .lit (.math 1 1)]),
+        .if_ 0x0103 (.is (.call n%"MapHas" [.field (v n%"global") n%"map of setTimeout and setInterval IDs", last]) no) [.return_ 0x010301 last] []],
+      .return_ 2 unused] with quantities := true }
+
+/-- The steps with which `WithATimerNestingLevel` begins. How deep timers are nested matters up to 5 alone: “If _nestingLevel_ is greater than 5, and _timeout_ is less than 4, then set
+_timeout_ to 4” (§8.7). So nobody counts on behind 6. -/
+def atMostSix : List Notation.Step := [.if_ 0 (.compare .gt (v n%"nestingLevel") (.lit (.math 6 1))) [.set 0x0100 (v n%"nestingLevel") (.lit (.math 6 1))] []]
 
 /-- `Html.IsDisabled ( _element_ )`: “A form control that is disabled must prevent any `click` events that are queued on the user interaction task source from being dispatched on the
 element” (§4.10.19.5). A `fieldset` can disable all controls in it but for those in its first `legend`, and there a run stops. -/
@@ -159,6 +177,7 @@ def openAlg : Alg := operation n%"Html.Open" [] <| (Dom.ofAnAgent.mapIdx fun i a
   .act 4 .pushContext [v n%"context"],
   .perform 5 (.call n%"Dom.Guard" [v n%"realm"]),
   .set 6 toBeTold null,
+  Dom.forgetsTheName 0x0601 (.field (v n%"realm") n%"GlobalObject"),
   .act 7 .removeContext [v n%"context"],
   .return_ 8 (v n%"realm")]
 
@@ -195,10 +214,10 @@ def otherEvents : Cond :=
 /-- The program of the texts, as far as this page knows what it says. A script with `src` needs a file that this page doesn't have. -/
 def asFarAsKnown (P : Notation.Program) : Notation.Program :=
   let P := Page.asFarAsKnown (P.leave (Dom.unknowable ++ ofAnError ++ ofACanvas))
-  let other (a : Alg) (algs : NameMap Alg) := algs.modify (fun b => { b with body := a.body }) a.id
+  let other (a : Alg) (algs : NameMap Alg) := algs.modify (fun b => { b with body := a.body, quantities := a.quantities }) a.id
   let first (steps : List Notation.Step) (id : Name) (algs : NameMap Alg) := algs.modify (Dom.before steps) id
-  { P with algs := other Dom.createASimpleException <| other Dom.messageOfTheEngine <| first [.if_ 0 otherEvents [Page.stop 0x0100] []] n%"AddAnEventListener" <|
-      first notesWhatToTell n%"HostPromiseRejectionTracker" <| first saysWhatToTell n%"FireAnEvent" <| first noOnerror n%"TheEventHandlerProcessingAlgorithm" <|
+  { P with algs := other Dom.createASimpleException <| other Dom.messageOfTheEngine <| other aNewTimerID <| first atMostSix n%"WithATimerNestingLevel" <| first [.if_ 0 otherEvents [Page.stop 0x0100] []] n%"AddAnEventListener" <|
+      first Dom.asksForTheName n%"get Window.name" <| first notesWhatToTell n%"HostPromiseRejectionTracker" <| first saysWhatToTell n%"FireAnEvent" <| first noOnerror n%"TheEventHandlerProcessingAlgorithm" <|
       first [.if_ 0 (has (v n%"el") u%"src") [Page.stop 0x0100] []] n%"PrepareTheScriptElement" <|
       first [.perform 0 (.call n%"Html.StopsFor" [v n%"insertedNode"])] n%"insertion steps of html" <|
       first [.perform 0 (.call n%"Html.StopsFor" [v n%"element"])] n%"attribute change steps of html" P.algs }
@@ -249,37 +268,98 @@ def sourceOf (P : Option Notation.Program) : Web.Bindings.Source := Dom.sourceOf
 section
 variable {M : Model}
 
-/-- The numbers by which lean-web tells pieces of work apart, of all that waits. -/
-def numbersOf (s : Web.State M) : List Nat := s.tasks.map (·.made) ++ s.parallel.flatMap fun p => p.id :: p.since :: match p.waiting with
-  | .task (some n) => [n]
-  | _ => []
+/-- How many tasks of a source there were when there were `n` pieces of work, of those that wait. -/
+def before (source : Name) (n : Nat) (ts : List (Web.Task M)) : Nat := (ts.filter fun t => Nat.beq t.source source && Nat.blt t.made n).length
 
-/-- How many of some numbers are less. Who was first stays first. -/
-def place (numbers : List Nat) (n : Nat) : Nat := (numbers.filter fun m => Nat.blt m n).length
+/-- The delay of a timer. -/
+def delayOf : Web.Waiting → Nat
+  | .timer _ _ milliseconds => milliseconds
+  | _ => 0
+
+/-- The longest delay of the timers that wait. -/
+def longest (s : Web.State M) : Nat := s.parallel.foldl (fun most p => max most (delayOf p.waiting)) 0
+
+/-- When a timer was set, when the clock is counted anew and says `now` in place of `clock`. One whose time has come can fire from now on, however long ago that was, so it is as if its time had
+come just now. -/
+def setAnew (now clock start milliseconds : Nat) : Nat := now - min (clock - start) (1000000 * milliseconds)
+
+/-- Counting anew changes neither whether a timer's time has come nor how long that still takes. -/
+theorem due_settled {now clock start milliseconds : Nat} (hs : start ≤ clock) (hn : 1000000 * milliseconds ≤ now) :
+    Web.State.due (setAnew now clock start milliseconds) milliseconds - now = Web.State.due start milliseconds - clock ∧
+      (Web.State.due (setAnew now clock start milliseconds) milliseconds ≤ now ↔ Web.State.due start milliseconds ≤ clock) := by
+  unfold setAnew Web.State.due
+  constructor <;> omega
 
 /-- What a piece of work waits for, when its numbers and times are counted anew. A task that is queued after one that is gone waits for nothing any more. -/
-def waitingAnew (f : Nat → Nat) (past : Nat) (ps : List (Web.Parallel M)) : Web.Waiting → Web.Waiting
-  | .task (some n) => match Web.State.isInUse n ps with
-    | true => .task (some (f n))
-    | false => .task none
-  | .timer ordering start milliseconds => .timer ordering (start - past) milliseconds
+def waitingAnew (now clock : Nat) (ps : List (Web.Parallel M)) : Web.Waiting → Web.Waiting
+  | .task (some id) => .task ((ps.zipIdx.find? fun p => Nat.beq p.1.id id).map (·.2))
+  | .timer ordering start milliseconds => .timer ordering (setAnew now clock start milliseconds) milliseconds
   | w => w
 
-/-- When the oldest of the timers that wait was set, or now if there is none. -/
-def oldest (s : Web.State M) : Nat := s.parallel.foldl (fun least p => match p.waiting with | .timer _ start _ => min least start | _ => least) s.clock
+/-- The state of a page with its work and its time counted anew.
 
-/-- The state of a page with its work and its time counted anew. lean-web gives each piece of work the next number, for ever, and all that it ever asks of two of them is which one is less, or
-whether they are the same. Of the clock it asks how long ago a timer was set. So nobody can see these numbers, and here they are the places in the order in which the work began, and the time
-since the oldest timer was set. A choice names a timer by its place. -/
+lean-web gives each piece of work the next number, for ever. It asks two things of them: whether two are the same, and whether a task was there before some work began that wants to queue one of the
+same source (`Web.State.mayQueue`). So nobody can see these numbers, and here they say just that (`mayQueue_settled`).
+
+Of its clock it asks whether a timer's time has come, and how long that still takes, and here it says the same of both (`due_settled`). No script is told the time, but the visitor sees it pass:
+a page that saves some time after the last click isn't one that saves as long after the first. -/
 def settled (s : Web.State M) : Web.State M :=
-  let numbers := (numbersOf s).eraseDups
-  let f := place numbers
-  let past := oldest s
+  let now := 1000000 * longest s
   { s with
-    tasks := s.tasks.map fun t => { t with made := f t.made }
-    parallel := s.parallel.map fun p => { p with id := f p.id, since := f p.since, waiting := waitingAnew f past s.parallel p.waiting }
-    clock := s.clock - past
-    made := numbers.length }
+    tasks := s.tasks.map fun t => { t with made := before t.source t.made s.tasks }
+    parallel := s.parallel.zipIdx.map fun (p, i) => { p with id := i, since := before p.source p.since s.tasks, waiting := waitingAnew now s.clock s.parallel p.waiting }
+    clock := now
+    made := s.parallel.length + s.tasks.length }
+
+/-- More of a list are counted when each that was counted is, and one more. -/
+theorem counts_more {α : Type} {p q : α → Bool} (h : ∀ a, p a = true → q a = true) {a : α} (hp : p a = false) (hq : q a = true) : ∀ {as : List α}, a ∈ as → (as.filter p).length < (as.filter q).length
+  | b :: bs, ha => by
+    have le : (bs.filter p).length ≤ (bs.filter q).length := by
+      rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]; exact List.countP_mono_left fun u _ hu => h u hu
+    rw [List.filter_cons, List.filter_cons]
+    rcases List.mem_cons.1 ha with rfl | ha
+    · rw [hp, hq]; exact Nat.lt_succ_of_le le
+    · have lt := counts_more h hp hq ha
+      cases hb : p b with
+      | true => rw [h b hb]; exact Nat.succ_lt_succ lt
+      | false => cases q b <;> first | exact lt | exact Nat.lt_succ_of_lt lt
+
+/-- Counting anew changes nothing in the question whether a task was there before some work began. -/
+theorem mayQueue_settled (source : Name) (since : Nat) (ts : List (Web.Task M)) :
+    Web.State.mayQueue source (before source since ts) (ts.map fun t => { t with made := before t.source t.made ts }) = Web.State.mayQueue source since ts := by
+  have less (t : Web.Task M) (ht : t ∈ ts) (hs : Nat.beq t.source source = true) : Nat.blt (before t.source t.made ts) (before source since ts) = Nat.blt t.made since := by
+    obtain rfl := Nat.eq_of_beq_eq_true hs
+    unfold before
+    rw [Bool.eq_iff_iff, Nat.blt_eq, Nat.blt_eq]
+    constructor
+    · rw [← List.countP_eq_length_filter, ← List.countP_eq_length_filter]
+      intro h
+      refine Nat.lt_of_not_le fun hle => Nat.not_lt.2 (List.countP_mono_left fun u _ hu => ?_) h
+      rw [Bool.and_eq_true, Nat.blt_eq] at hu ⊢
+      exact ⟨hu.1, Nat.lt_of_lt_of_le hu.2 hle⟩
+    · intro h
+      refine counts_more (fun u hu => ?_) (a := t) (Bool.eq_false_iff.2 fun hu => ?_) (by rw [Nat.beq_refl, show Nat.blt t.made since = true by rw [Nat.blt_eq]; exact h]; rfl) ht
+      · rw [Bool.and_eq_true, Nat.blt_eq] at hu ⊢
+        exact ⟨hu.1, Nat.lt_trans hu.2 h⟩
+      · rw [Bool.and_eq_true, Nat.blt_eq] at hu
+        exact Nat.lt_irrefl _ hu.2
+  generalize hn : before source since ts = n at less
+  generalize hf : (fun t : Web.Task M => { t with made := before t.source t.made ts }) = f
+  have made (t : Web.Task M) : (f t).made = before t.source t.made ts ∧ (f t).source = t.source := by rw [← hf]; exact ⟨rfl, rfl⟩
+  clear hn hf
+  have all : ∀ us : List (Web.Task M), (∀ t ∈ us, t ∈ ts) → Web.State.mayQueue source n (us.map f) = Web.State.mayQueue source since us := by
+    intro us
+    induction us with
+    | nil => exact fun _ => rfl
+    | cons t us ih =>
+      intro h
+      rw [List.map_cons]
+      unfold Web.State.mayQueue
+      rw [(made t).1, (made t).2, ih fun u hu => h u (.tail _ hu)]
+      cases hs : Nat.beq t.source source with
+      | false => rfl
+      | true => rw [less t (h t (.head _)) hs]
+  exact all ts fun _ h => h
 
 /-- Whether a value is the Record at an address. -/
 def isRecord (key : Ref) : Value M → Bool

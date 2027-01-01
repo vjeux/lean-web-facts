@@ -105,7 +105,7 @@ def usage : String :=
   "       facts-check stops [--page html] <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>\n" ++
   "       facts-check axioms [library…]\n       facts-check specs [folder] [library…]"
 
-def main (args : List String) : IO UInt32 := do
+def run (args : List String) : IO UInt32 := do
   match args with
   | "same" :: "--page" :: page :: first :: others => compare page first others false
   | "same" :: first :: others => compare "print" first others false
@@ -122,3 +122,11 @@ def main (args : List String) : IO UInt32 := do
   | "specs" :: folder :: libraries => Check.Specs.check folder libraries
   | ["specs"] => Check.Specs.check "specs" []
   | _ => IO.eprintln usage; return 2
+
+/-- Where a check is answered by one task, others can still be at work, which nobody waits for. When `main` returns, Lean's runtime waits for all of them, and starts no worker any more: two that
+wait for tasks which have not begun would wait for ever. So the program ends by itself. -/
+def main (args : List String) : IO UInt32 := do
+  let code ← run args
+  (← IO.getStdout).flush
+  (← IO.getStderr).flush
+  IO.Process.exit code.toUInt8
