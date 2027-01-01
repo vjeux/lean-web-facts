@@ -1,0 +1,271 @@
+import EcmaEngine.Model
+import Facts.Operation
+import Facts.Source
+
+/-!
+# What React DOM 19.3.1 writes for a tree
+
+`html` is the text that `renderToString` returns for a tree of elements. Beside each rule stands where React has it: the line in `react-dom-server-legacy.browser.production.js` of
+version 19.3.1, as npm has it. `Tree.isDescribed` says which trees are spoken of. Of any other one nothing is said here.
+
+A tree that is too deep for the stack of an engine is another matter. There React leaves out elements and throws no error: in Node 26 that happens in a new process from some 350 elements
+on that are in each other. `html` has all of them. So whoever says that React returns `html t` has to say how deep `t` is.
+
+`lake exe react-dom-check` holds this against React itself with random trees, to find mistakes before anything is proved (spec 031 FR7).
+-/
+
+namespace ReactDom
+
+open EcmaEngine
+
+/-- A String of JavaScript: code units of UTF-16. -/
+abbrev Units := List Nat
+
+instance : Coe String Units := ⟨Facts.Source.ofString⟩
+
+/-! ## Trees -/
+
+/-- What an element can have under the name of an attribute. -/
+inductive Value where
+  /-- *null* or *undefined* -/
+  | nothing
+  | bool (b : Bool)
+  | text (s : Units)
+  | number (x : Binary64)
+  /-- a function, such as an event handler, or a Symbol -/
+  | code
+
+/-- What React can render. -/
+inductive Tree where
+  /-- *null*, *undefined*, *true* or *false* -/
+  | nothing
+  | text (s : Units)
+  | number (x : Binary64)
+  /-- `<tag name={value}…>{content}</tag>`. A key makes no difference to what is written. -/
+  | element (tag : Units) (key : Option Units) (attributes : List (Units × Value)) (content : Tree)
+  /-- `<>{content}</>` -/
+  | fragment (key : Option Units) (content : Tree)
+  /-- an Array -/
+  | list (items : List Tree)
+deriving Inhabited
+
+/-! ## Texts -/
+
+/-- The text of a Number, as `"" + x` has it. -/
+def numberText (x : Binary64) : Units := Facts.numberUnits (M := EcmaEngine.model .v8) x
+
+/-- `escapeTextForBrowser`, line 237 -/
+def escape (s : Units) : Units := s.flatMap fun
+  | 0x22 => "&quot;"
+  | 0x26 => "&amp;"
+  | 0x27 => "&#x27;"
+  | 0x3C => "&lt;"
+  | 0x3E => "&gt;"
+  | u => [u]
+
+def isUpper (u : Nat) : Bool := 0x41 ≤ u && u ≤ 0x5A
+def isLower (u : Nat) : Bool := 0x61 ≤ u && u ≤ 0x7A
+def isDigit (u : Nat) : Bool := 0x30 ≤ u && u ≤ 0x39
+
+/-- A letter from A to Z as the small one. -/
+def small (u : Nat) : Nat := if isUpper u then u + 32 else u
+
+/-! ## Attributes -/
+
+/-- What follows the letters of `javascript:` in a text, when a line break or a tab can stand behind each of them. -/
+def isScriptFrom : Units → Units → Bool
+  | [], _ => true
+  | _ :: _, [] => false
+  | l :: ls, u :: us => if small u == l then isScriptFrom ls (us.dropWhile fun u => u == 0x0D || u == 0x0A || u == 0x09) else false
+
+/-- `isJavaScriptProtocol`, line 280: whether a URL would run a script. -/
+def isScript (url : Units) : Bool := isScriptFrom "javascript:" (url.dropWhile (· ≤ 0x20))
+
+/-- `sanitizeURL`, line 282 -/
+def safeUrl (url : Units) : Units :=
+  if isScript url then "javascript:throw new Error('React has blocked a javascript: URL as a security precaution.')" else url
+
+/-- ` name="text"` -/
+def written (name s : Units) : Units := (" " : Units) ++ name ++ ("=\"" : Units) ++ escape s ++ ("\"" : Units)
+
+/-- The text of a value that an attribute can have, when it can be a text. -/
+def Value.text? : Value → Option Units
+  | .text s => some s
+  | .number x => some (numberText x)
+  | _ => none
+
+/-- The same, where a Boolean counts as a text, too. -/
+def Value.anyText? : Value → Option Units
+  | .bool b => some (if b then "true" else "false")
+  | v => v.text?
+
+/-- Whether `if (value)` says yes. -/
+def Value.isTrue : Value → Bool
+  | .bool b => b
+  | .text s => !s.isEmpty
+  | .number x => !(x == .nan || x == .zero false || x == .zero true)
+  | .code => true
+  | .nothing => false
+
+def isOneOf (name : Units) (names : List String) : Bool := names.any fun n => name == (n : Units)
+
+/-- The names of attributes that React writes in another way, line 155. -/
+def aliases : List (String × String) := [
+  ("acceptCharset", "accept-charset"), ("htmlFor", "for"), ("httpEquiv", "http-equiv"), ("crossOrigin", "crossorigin"), ("accentHeight", "accent-height"),
+  ("alignmentBaseline", "alignment-baseline"), ("arabicForm", "arabic-form"), ("baselineShift", "baseline-shift"), ("capHeight", "cap-height"), ("clipPath", "clip-path"),
+  ("clipRule", "clip-rule"), ("colorInterpolation", "color-interpolation"), ("colorInterpolationFilters", "color-interpolation-filters"), ("colorProfile", "color-profile"),
+  ("colorRendering", "color-rendering"), ("dominantBaseline", "dominant-baseline"), ("enableBackground", "enable-background"), ("fillOpacity", "fill-opacity"),
+  ("fillRule", "fill-rule"), ("floodColor", "flood-color"), ("floodOpacity", "flood-opacity"), ("fontFamily", "font-family"), ("fontSize", "font-size"),
+  ("fontSizeAdjust", "font-size-adjust"), ("fontStretch", "font-stretch"), ("fontStyle", "font-style"), ("fontVariant", "font-variant"), ("fontWeight", "font-weight"),
+  ("glyphName", "glyph-name"), ("glyphOrientationHorizontal", "glyph-orientation-horizontal"), ("glyphOrientationVertical", "glyph-orientation-vertical"),
+  ("horizAdvX", "horiz-adv-x"), ("horizOriginX", "horiz-origin-x"), ("imageRendering", "image-rendering"), ("letterSpacing", "letter-spacing"),
+  ("lightingColor", "lighting-color"), ("markerEnd", "marker-end"), ("markerMid", "marker-mid"), ("markerStart", "marker-start"), ("maskType", "mask-type"),
+  ("overlinePosition", "overline-position"), ("overlineThickness", "overline-thickness"), ("paintOrder", "paint-order"), ("panose-1", "panose-1"),
+  ("pointerEvents", "pointer-events"), ("renderingIntent", "rendering-intent"), ("shapeRendering", "shape-rendering"), ("stopColor", "stop-color"),
+  ("stopOpacity", "stop-opacity"), ("strikethroughPosition", "strikethrough-position"), ("strikethroughThickness", "strikethrough-thickness"),
+  ("strokeDasharray", "stroke-dasharray"), ("strokeDashoffset", "stroke-dashoffset"), ("strokeLinecap", "stroke-linecap"), ("strokeLinejoin", "stroke-linejoin"),
+  ("strokeMiterlimit", "stroke-miterlimit"), ("strokeOpacity", "stroke-opacity"), ("strokeWidth", "stroke-width"), ("textAnchor", "text-anchor"),
+  ("textDecoration", "text-decoration"), ("textRendering", "text-rendering"), ("transformOrigin", "transform-origin"), ("underlinePosition", "underline-position"),
+  ("underlineThickness", "underline-thickness"), ("unicodeBidi", "unicode-bidi"), ("unicodeRange", "unicode-range"), ("unitsPerEm", "units-per-em"),
+  ("vAlphabetic", "v-alphabetic"), ("vHanging", "v-hanging"), ("vIdeographic", "v-ideographic"), ("vMathematical", "v-mathematical"), ("vectorEffect", "vector-effect"),
+  ("vertAdvY", "vert-adv-y"), ("vertOriginX", "vert-origin-x"), ("vertOriginY", "vert-origin-y"), ("wordSpacing", "word-spacing"), ("writingMode", "writing-mode"),
+  ("xmlnsXlink", "xmlns:xlink"), ("xHeight", "x-height")]
+
+def aliasOf (name : Units) : Units := ((aliases.find? fun a => name == (a.1 : Units)).map fun a => (a.2 : Units)).getD name
+
+/-- The code units that a name can begin with, line 137. -/
+def beginsName (u : Nat) : Bool := u == 0x3A || isUpper u || u == 0x5F || isLower u ||
+  [(0xC0, 0xD6), (0xD8, 0xF6), (0xF8, 0x2FF), (0x370, 0x37D), (0x37F, 0x1FFF), (0x200C, 0x200D), (0x2070, 0x218F), (0x2C00, 0x2FEF), (0x3001, 0xD7FF), (0xF900, 0xFDCF),
+    (0xFDF0, 0xFFFD)].any fun (a, b) => a ≤ u && u ≤ b
+
+/-- And those that it can go on with. -/
+def continuesName (u : Nat) : Bool := beginsName u || u == 0x2D || u == 0x2E || isDigit u || u == 0xB7 || (0x300 ≤ u && u ≤ 0x36F) || (0x203F ≤ u && u ≤ 0x2040)
+
+/-- `isAttributeNameSafe`, line 141 -/
+def isSafeName : Units → Bool
+  | [] => false
+  | u :: us => beginsName u && us.all continuesName
+
+/-- Whether a name begins with `on`, as that of an event handler does, and has more letters, line 732. -/
+def isOfHandler : Units → Bool
+  | o :: n :: _ :: _ => small o == 0x6F && small n == 0x6E
+  | _ => false
+
+/-- `pushAttribute`, line 581: what is written for one property of an element. -/
+def attributeText (name : Units) (value : Value) : Units :=
+  let as (name : Units) : Option Units → Units
+    | some s => written name s
+    | none => []
+  let flag (name : Units) : Units := if value.isTrue && !(value matches .code) then written name [] else []
+  match value with
+  | .nothing => []
+  | _ =>
+    if name == ("className" : Units) then as "class" value.text?
+    else if name == ("tabIndex" : Units) then as "tabindex" value.text?
+    else if isOneOf name ["dir", "role", "viewBox", "width", "height"] then as name value.text?
+    else if isOneOf name ["src", "href"] && value matches .text [] then []
+    else if isOneOf name ["src", "href", "action", "formAction"] then as name (value.text?.map safeUrl)
+    else if isOneOf name ["defaultValue", "defaultChecked", "innerHTML", "suppressContentEditableWarning", "suppressHydrationWarning", "ref"] then []
+    else if isOneOf name ["autoFocus", "multiple", "muted"] then flag (name.map small)
+    else if name == ("xlinkHref" : Units) then as "xlink:href" (value.text?.map safeUrl)
+    else if isOneOf name ["contentEditable", "spellCheck", "draggable", "value", "autoReverse", "externalResourcesRequired", "focusable", "preserveAlpha"] then as name value.anyText?
+    else if isOneOf name ["inert", "allowFullScreen", "async", "autoPlay", "controls", "credentialless", "default", "defer", "disabled", "disablePictureInPicture",
+      "disableRemotePlayback", "formNoValidate", "hidden", "loop", "noModule", "noValidate", "open", "playsInline", "readOnly", "required", "reversed", "scoped", "seamless",
+      "itemScope"] then flag name
+    else if isOneOf name ["capture", "download"] then (match value with | .bool _ => flag name | _ => as name value.text?)
+    else if isOneOf name ["cols", "rows", "size", "span"] then (match value with | .number x => if Binary64.lt x (.ofRat 1) || x == .nan then [] else as name value.text? | _ => [])
+    else if isOneOf name ["rowSpan", "start"] then (match value with | .number x => if x == .nan then [] else as name value.text? | _ => [])
+    else if name == ("xlinkActuate" : Units) then as "xlink:actuate" value.text?
+    else if name == ("xlinkArcrole" : Units) then as "xlink:arcrole" value.text?
+    else if name == ("xlinkRole" : Units) then as "xlink:role" value.text?
+    else if name == ("xlinkShow" : Units) then as "xlink:show" value.text?
+    else if name == ("xlinkTitle" : Units) then as "xlink:title" value.text?
+    else if name == ("xlinkType" : Units) then as "xlink:type" value.text?
+    else if name == ("xmlBase" : Units) then as "xml:base" value.text?
+    else if name == ("xmlLang" : Units) then as "xml:lang" value.text?
+    else if name == ("xmlSpace" : Units) then as "xml:space" value.text?
+    else if isOfHandler name then []
+    else
+      let name := aliasOf name
+      if !isSafeName name then []
+      else if isOneOf ((name.map small).take 5) ["data-", "aria-"] then as name value.anyText?
+      else as name value.text?
+
+/-- Line 982: an empty `href` stays on a link, and nowhere else. -/
+def attributeOf (tag name : Units) (value : Value) : Units :=
+  match value with
+  | .text [] => if tag == ("a" : Units) && name == ("href" : Units) then written name [] else attributeText name value
+  | _ => attributeText name value
+
+/-! ## Elements -/
+
+/-- Elements that have no content and no end, line 1861 and 4548. -/
+def voidTags : List String := ["base", "area", "br", "col", "embed", "hr", "keygen", "param", "source", "track", "wbr"]
+
+/-- Whether a text begins with a line break. -/
+def beginsWithLine : Tree → Bool
+  | .text (u :: _) => u == 0x0A
+  | _ => false
+
+mutual
+/-- What a tree adds to the text, and whether that ends with a text. `afterText` says whether what was before it did. -/
+def piece (afterText : Bool) : Tree → Units × Bool
+  | .nothing => ([], afterText)
+  | .text s => textPiece afterText s
+  | .number x => textPiece afterText (numberText x)
+  | .fragment _ content => piece afterText content
+  | .list items => pieces afterText items
+  | .element tag _ attributes content =>
+    let start : Units := ("<" : Units) ++ tag ++ attributes.flatMap fun a => attributeOf tag a.1 a.2
+    if isOneOf tag voidTags then (start ++ ("/>" : Units), false)
+    else
+      -- line 1764: the parser takes the first line break away
+      let line : Units := if isOneOf tag ["pre", "listing"] && beginsWithLine content then "\n" else []
+      (start ++ (">" : Units) ++ line ++ (piece false content).1 ++ ("</" : Units) ++ tag ++ (">" : Units), false)
+/-- `pushTextInstance`, line 2951: a comment stands between two texts, so that they stay two. -/
+def textPiece (afterText : Bool) (s : Units) : Units × Bool :=
+  if s.isEmpty then ([], afterText) else ((if afterText then ("<!-- -->" : Units) else []) ++ escape s, true)
+def pieces (afterText : Bool) : List Tree → Units × Bool
+  | [] => ([], afterText)
+  | t :: ts =>
+    let first := piece afterText t
+    let rest := pieces first.2 ts
+    (first.1 ++ rest.1, rest.2)
+end
+
+/-- The text that `renderToString` returns for a tree. -/
+def html (t : Tree) : Units := (piece false t).1
+
+/-! ## Which trees are spoken of -/
+
+/-- `VALID_TAG_REGEX`, line 937: React throws an error for any other tag. -/
+def isValidTag : Units → Bool
+  | [] => false
+  | u :: us => (isUpper u || isLower u) && us.all fun u => isUpper u || isLower u || isDigit u || u == 0x3A || u == 0x5F || u == 0x2E || u == 0x2D
+
+/-- Tags that React treats in a way that isn't described yet: what belongs into the head, what loads something, and what a form keeps. -/
+def notYet : List String := ["title", "link", "script", "style", "meta", "img", "html", "head", "body", "select", "option", "textarea", "input", "button", "form", "object",
+  "menuitem", "noscript", "svg", "math", "foreignObject", "picture"]
+
+/-- No custom element either: React writes their attributes as they are, line 1946. -/
+def isPlainTag (tag : Units) : Bool := isValidTag tag && !isOneOf tag notYet && !tag.contains 0x2D
+
+/-- What isn't described yet of attributes: an object as the value of `style`, a text where React wants a number, and what stands for the content. -/
+def isPlainAttribute (name : Units) (value : Value) : Bool :=
+  !isOneOf name ["children", "dangerouslySetInnerHTML", "style"] &&
+    (!isOneOf name ["cols", "rows", "size", "span", "rowSpan", "start"] || value matches .nothing | .number _ | .code)
+
+mutual
+/-- Whether `html` speaks of a tree: of one without the tags and attributes that are missing here. -/
+def Tree.isDescribed : Tree → Bool
+  | .nothing | .text _ | .number _ => true
+  | .fragment _ content => content.isDescribed
+  | .list items => areDescribed items
+  | .element tag _ attributes content => isPlainTag tag && attributes.all (fun a => isPlainAttribute a.1 a.2) && decide (attributes.map (·.1)).Nodup &&
+    (!isOneOf tag voidTags || content matches .nothing) && content.isDescribed
+def areDescribed : List Tree → Bool
+  | [] => true
+  | t :: ts => t.isDescribed && areDescribed ts
+end
+
+end ReactDom

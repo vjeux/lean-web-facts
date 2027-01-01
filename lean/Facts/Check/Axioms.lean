@@ -7,7 +7,7 @@ import Std
 /-!
 # What the theorems rest on
 
-`facts-check axioms [library…]` loads every module of each library (`Facts` and `Example` when none is named), and looks at every theorem and definition there. It fails when one
+`facts-check axioms [library…]` loads every module of each library (`Facts`, `Example` and `ReactDom` when none is named), and looks at every theorem and definition there. It fails when one
 of them rests on an axiom other than `propext`, `Quot.sound` and `Classical.choice`, when a library declares an axiom, when a definition that a theorem's statement speaks of is
 `implemented_by`, `extern` or `partial`, and when a module of a library is not built.
 
@@ -166,11 +166,14 @@ def fail (lines : Array String) : IO UInt32 := do
   for line in lines do IO.eprintln line
   return 1
 
+/-- The libraries that are looked at when none is named. -/
+def ownLibraries : List String := ["Facts", "Example", "ReactDom"]
+
 /-- Modules of the libraries, or why they cannot be loaded. -/
 def load (libraries : List String) : IO (Except (Array String) (Array Name × Environment)) := do
   initSearchPath (← findSysroot)
   let src : System.FilePath := "lean"
-  let libraries := if libraries.isEmpty then ["Facts", "Example"] else libraries
+  let libraries := if libraries.isEmpty then ownLibraries else libraries
   let mut missing := #[]
   let mut mods := #[]
   for library in libraries do
@@ -224,7 +227,7 @@ def check (libraries : List String) : IO UInt32 := do
         unless bad.contains line do bad := bad.push line
     if !bad.isEmpty then return ← fail bad
     let seen := names.size
-    IO.println s!"{seen} theorems and definitions of {if libraries.isEmpty then ["Facts", "Example"] else libraries} rest only on propext, Quot.sound and Classical.choice"
+    IO.println s!"{seen} theorems and definitions of {if libraries.isEmpty then ownLibraries else libraries} rest only on propext, Quot.sound and Classical.choice"
     return 0
 
 end Facts.Check.Axioms
