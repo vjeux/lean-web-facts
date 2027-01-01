@@ -62,7 +62,7 @@ On the same day, with React 19.3.1 and React DOM 19.3.1 as npm has them, in Node
 | FR7 | `def ReactDom.html` is the description of what a server writes, with `def Facts.escapeUnits` for a text (`theorem Facts.escapeText_units`: the same on the text of Lean), `lake exe react-dom-check html` holds it against React with random trees; TODO the same for events and states | conformance |
 | FR8 | TODO | proof |
 | FR9 | TODO | proof |
-| FR10 | TODO a function that calls itself, and one that pushes to an Array, each with its theorem for every tree, in `lean/Example` | proof |
+| FR10 | `theorem Facts.Pieces.pieces_right`: when the check says yes to some plans, a real run gives for all data what the small program of these plans gives (DEC-3, DEC-4, without cells that change); TODO a function that calls itself, and one that pushes to an Array, each with its theorem for every tree, in `lean/Example` | proof |
 | FR11 | TODO | proof |
 | FR12 | TODO | proof |
 
