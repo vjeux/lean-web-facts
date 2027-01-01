@@ -1,6 +1,7 @@
 import EcmaEngine.KernelProgram
 import Facts.Cases
 import Facts.Evaluate
+import Facts.Given
 
 /-!
 A text that is as long as it can be, and one code unit more (spec 028 DEC-3). Nothing is known of the text but that the engine can have it. So a run asks how long it is, and whether one
@@ -19,7 +20,7 @@ instance : DecidableEq (Value Js) := inferInstanceAs (DecidableEq (Val EcmaEngin
 def limit : Nat := Js.limits.stringLength
 
 /-- The Symbol 7 is some String that the engine can have. -/
-def atFirst : Knowledge Js.toSorts := .free [(7, .string limit)]
+def atFirst : Knowledge Js.toSorts := Given.ofFree [(7, .string limit)]
 
 /-- That String, and one code unit more. -/
 def parts : List (Value Js) := [.sym 7, .str (Js.strLit u%"x")]

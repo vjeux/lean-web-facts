@@ -1,6 +1,7 @@
 import EcmaEngine.Returns
 import Facts.Cases
 import Facts.Follow
+import Facts.Given
 import Facts.Table
 import Facts.Zones
 import Facts.Pages.Logged
@@ -31,7 +32,7 @@ open Ecma Ecma.Machine EcmaEngine
 abbrev Unknowns := Ref → Option (LanguageValue sorts)
 
 /-- The values of some unknowns. -/
-abbrev Values := List (LanguageValue sorts)
+abbrev Values := List (Val sorts)
 
 instance (p : EcmaEngine.Profile) : DecidableEq (Value (Page.M p)) := inferInstanceAs (DecidableEq (Val sorts))
 
@@ -134,25 +135,15 @@ theorem State.closed_size {ground : Exact.Ground} {a : W.State} {K : Knowledge s
   exact Exact.withinSince_size h.1.1.1.1
 
 variable (p) in
-/-- What is known in a state: the shapes of its unknowns. -/
-def knownIn (us : List (Nat × Shape)) : Knowledge sorts := Knowledge.free (M := Page.M p) us
+/-- What is known in a state: the shapes of its unknowns, and which of them are computed of others. -/
+def knownIn (us : Given sorts) : Knowledge sorts := Given.known (M := Page.M p) us
 
 variable (p) in
-/-- What the unknowns of a state are. -/
-def unknowns (us : List (Nat × Shape)) (xs : Values) : Unknowns := unknownOf (M := Page.M p) us xs
+/-- Whether the unknowns of a state make sense, and none of them is a cell of the ground. -/
+def above (ground : Exact.Ground) (us : Given sorts) : Bool := Given.fits (M := Page.M p) us ground.store.size
 
-/-- Whether no cell of the ground is one of the unknowns. -/
-def above (ground : Exact.Ground) (us : List (Nat × Shape)) : Bool := us.all fun u => Nat.ble ground.store.size u.1
-
-theorem above_spec {ground : Exact.Ground} : ∀ {us : List (Nat × Shape)}, above ground us = true → ∀ (xs : Values) (r : Nat), r < ground.store.size → unknowns p us xs r = none
-  | [], _, _, _, _ => rfl
-  | _ :: _, _, [], _, _ => rfl
-  | u :: us, h, x :: xs, r, hr => by
-    simp only [above, List.all_cons, Bool.and_eq_true, Nat.ble_eq] at h
-    show (match Nat.beq u.1 r with | true => some x | false => unknowns p us xs r) = none
-    cases hu : Nat.beq u.1 r with
-    | true => have := Nat.eq_of_beq_eq_true hu; omega
-    | false => exact above_spec h.2 xs r hr
+theorem above_spec {ground : Exact.Ground} {us : Given sorts} (h : above p ground us = true) (xs : Values) (r : Nat) (hr : r < ground.store.size) : us.symbols xs r = none :=
+  Given.symbols_none (Given.spots_above (M := Page.M p) h hr)
 
 /-- The page `c` is in the state `a`, where the filling says what its unknowns are and where its cells are. It has logged `es` until now. -/
 structure Is (es : List Entry) (F : Filling sorts) (a : W.State) (c : W.Conf) : Prop where
@@ -192,9 +183,8 @@ theorem Is.agree {ground : Exact.Ground} {K : Knowledge sorts} {es : List Entry}
     host := W.agrees hA (.inr hs) h₅ h.host }
 
 /-- The page `c` is in the state `a`, where its unknowns `us` are `xs`. It has logged `es` until now. -/
-structure Placed (us : List (Nat × Shape)) (es : List Entry) (xs : Values) (a : W.State) (c : W.Conf) : Prop where
-  fit : Fit (M := Page.M p) us xs
-  is : ∃ F : Filling sorts, F.unknown = unknowns p us xs ∧ Is es F a c
+def Placed (us : Given sorts) (es : List Entry) (xs : Values) (a : W.State) (c : W.Conf) : Prop :=
+  ∃ F : Filling sorts, us.Are xs F ∧ Filling.Knows (M := Page.M p) F (knownIn p us) ∧ Is es F a c
 
 /-! ## What happens in a state -/
 
@@ -290,7 +280,7 @@ theorem goes_on (hK : Knowledge.Closed (M := Page.M p) K) (nb : F.both = false) 
 /-- An event leads any page in the state `a` to a page that is what the run with unknowns gives, with values in their place. -/
 theorem Is.goes (hK : Knowledge.Closed (M := Page.M p) K) {ground : Exact.Ground} {far : Far} {x : W.Event} {w : W.Small K a.agent} (ha : after ground far K a x = some w)
     {ch : W.page.H.Choice} (hx : W.isEvent F.unknown ch x) :
-    ∃ f c' w' G, step W.page.P W.page.H c = .needs c f ∧ f ch = some c' ∧ Comes W.page.P W.page.H c' w' ∧ (G.unknown = F.unknown ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧
+    ∃ f c' w' G, step W.page.P W.page.H c = .needs c f ∧ f ch = some c' ∧ Comes W.page.P W.page.H c' w' ∧ (F.Moved G ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧
       Filling.Knows (M := Page.M p) G K ∧
       Under (M := Page.M p) (H := W.host K a.agent) (H' := W.page.H) G (Exact.Filled G) (W.Beside es a.agent G) w w' := by
   have says := h.says
@@ -309,11 +299,11 @@ theorem Is.goes (hK : Knowledge.Closed (M := Page.M p) K) {ground : Exact.Ground
   · rw [hc₁] at h; cases h
   · rw [hc₁] at h; cases h
     obtain ⟨_, w', G, hw', hG, hGK, hu', -⟩ := goes_on (a := a) hF hK nb ha hu
-    exact ⟨f', d, w', G, hf', hd, hw'.comes, ⟨hG.unknown, fun r s => by rw [hG.unsaid]; exact says r s, fun r => by rw [hG.secret]; exact tells r, fun r => (hG.fixed r).trans (free r)⟩, hGK, hu'⟩
+    exact ⟨f', d, w', G, hf', hd, hw'.comes, ⟨hG, fun r s => by rw [hG.unsaid]; exact says r s, fun r => by rw [hG.secret]; exact tells r, fun r => (hG.fixed r).trans (free r)⟩, hGK, hu'⟩
 
 /-- A state on the way leads any page that is in it to a page that is what the run with unknowns gives, after a step at least. -/
 theorem Is.goesOn (hK : Knowledge.Closed (M := Page.M p) K) {ground : Exact.Ground} {far : Far} {w : W.Small K a.agent} (ha : onward ground far K a = some w) :
-    ∃ n w' G, ComesIn W.page.P W.page.H (n + 1) c w' ∧ (G.unknown = F.unknown ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧
+    ∃ n w' G, ComesIn W.page.P W.page.H (n + 1) c w' ∧ (F.Moved G ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧
       Filling.Knows (M := Page.M p) G K ∧
       Under (M := Page.M p) (H := W.host K a.agent) (H' := W.page.H) G (Exact.Filled G) (W.Beside es a.agent G) w w' := by
   unfold onward at ha
@@ -321,7 +311,7 @@ theorem Is.goesOn (hK : Knowledge.Closed (M := Page.M p) K) {ground : Exact.Grou
   case h_2 => cases ha
   next hn =>
   have go {far : Far} (ne : far ≠ .steps 0) (ha : goOn ground K far (a.small K) = some w) :
-      ∃ n w' G, ComesIn W.page.P W.page.H (n + 1) c w' ∧ (G.unknown = F.unknown ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧
+      ∃ n w' G, ComesIn W.page.P W.page.H (n + 1) c w' ∧ (F.Moved G ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧
         Filling.Knows (M := Page.M p) G K ∧
         Under (M := Page.M p) (H := W.host K a.agent) (H' := W.page.H) G (Exact.Filled G) (W.Beside es a.agent G) w w' := by
     obtain ⟨j, w', G, hw', hG, hGK, hu', hj⟩ := goes_on (a := a) hF hK h.both ha (h.under K)
@@ -331,7 +321,7 @@ theorem Is.goesOn (hK : Knowledge.Closed (M := Page.M p) K) {ground : Exact.Grou
       · exact absurd hj ne
       · rw [hn] at hj; cases hj
     obtain ⟨n, rfl⟩ : ∃ n, j = n + 1 := ⟨j - 1, by omega⟩
-    exact ⟨n, w', G, hw', ⟨hG.unknown, fun r s => by rw [hG.unsaid]; exact h.says r s, fun r => by rw [hG.secret]; exact h.tells r, fun r => (hG.fixed r).trans (h.free r)⟩, hGK, hu'⟩
+    exact ⟨n, w', G, hw', ⟨hG, fun r s => by rw [hG.unsaid]; exact h.says r s, fun r => by rw [hG.secret]; exact h.tells r, fun r => (hG.fixed r).trans (h.free r)⟩, hGK, hu'⟩
   cases far with
   | toWait budget => exact go (by intro e; cases e) ha
   | steps n =>
@@ -344,22 +334,34 @@ end
 /-! ## The next state -/
 
 /-- Whether an event led to the state `b`, with its own cells where the table says and `ys` for its unknowns. The cells of the ground are where they were. -/
-def lands (ground : Exact.Ground) {K : Knowledge sorts} {agent : Ref} (t : Exact.Table) (us : List (Nat × Shape)) (ys : Values) (b : W.State) (w : W.Small K agent) : Bool :=
+def lands (ground : Exact.Ground) {K : Knowledge sorts} {agent : Ref} (t : Exact.Table) (us : Given sorts) (ys : Values) (b : W.State) (w : W.Small K agent) : Bool :=
   let τ : EcmaEngine.Store := w.store
   let frames : List (Frame sorts) := w.frames
   if h : t.goesBack (τ.size - ground.itself.store.size) = true then
-    let F := ground.itself.fill t τ.size h (unknowns p us ys)
+    let F := ground.itself.fill t τ.size h (us.symbols ys) (us.marks ys)
     decide (b.store.size = ground.store.size + t.to.size) && ground.itself.fits F b.store τ && decide (frames = b.frames.map F.frame) &&
       decide (w.context = b.context.map F.addr) && decide (w.agent = F.addr b.agent) && decide (F.addr b.agent = agent) && W.fits F b.host w.host &&
-      Knowledge.valuesFit (M := Page.M p) K us ys && (List.range t.to.size).all fun i => (K.shape (F.addr (ground.store.size + i))).isNone
+      Given.arrives (M := Page.M p) us K F && (List.range t.to.size).all fun i => (K.shape (F.addr (ground.store.size + i))).isNone
   else false
 
-theorem lands_sound {ground : Exact.Ground} {K : Knowledge sorts} {agent : Ref} {t : Exact.Table} {us : List (Nat × Shape)} {ys : Values} {b : W.State} {w : W.Small K agent}
-    (h : lands ground t us ys b w = true) (hb : b.closed ground (knownIn p us) = true) (ha : above ground us = true) (hs : W.said b.host = []) {G : Filling sorts}
+/-- What a state says of its unknowns is what both of two runs say that come to it, when they say the same of the unknowns on the way. -/
+theorem lands_same {ground : Exact.Ground} {K : Knowledge sorts} {agent : Ref} {t : Exact.Table} {us : Given sorts} {ys : Values} {b : W.State} {w : W.Small K agent}
+    (h : lands ground t us ys b w = true) {G G' : Filling sorts} (hG : Filling.Knows (M := Page.M p) G K) (hu : G.unknown = G'.unknown)
+    (hm : ∀ r, (K.marks r).isKnown = true → G.marks r = G'.marks r) {H : Filling sorts} (hH : us.Are (ys.map G'.val) H) : us.Are (ys.map G.val) H := by
+  unfold lands at h
+  simp only at h
+  split at h
+  case isFalse => cases h
+  next hback =>
+  simp only [Bool.and_eq_true] at h
+  exact Given.Are.swap (M := Page.M p) hG (F := ground.itself.fill t _ hback (us.symbols ys) (us.marks ys)) ⟨rfl, fun _ _ _ => rfl⟩ h.1.2 hu hm hH
+
+theorem lands_sound {ground : Exact.Ground} {K : Knowledge sorts} {agent : Ref} {t : Exact.Table} {us : Given sorts} {ys : Values} {b : W.State} {w : W.Small K agent}
+    (h : lands ground t us ys b w = true) (hb : b.closed ground (knownIn p us) = true) (ha : above p ground us = true) (hs : W.said b.host = []) {G : Filling sorts}
     (hG : Filling.Knows (M := Page.M p) G K) (hground : ∀ r : Nat, r < ground.store.size → G.unknown r = none) (says : ∀ r s, G.unsaid r s = false)
     (tells : ∀ r, G.secret r = false) (free : ∀ r, G.fixed r = false) {es : List Entry} {w' : W.Conf}
     (hu : Under (M := Page.M p) (H := W.host K agent) (H' := W.page.H) G (Exact.Filled G) (W.Beside es agent G) w w') :
-    Placed us (es ++ (W.said w.host).map (Said.entry (M := Page.M p) G.unknown)) (ys.map G.lang) b w' := by
+    Placed us (es ++ (W.said w.host).map (Said.entry (M := Page.M p) G.unknown)) (ys.map G.val) b w' := by
   unfold lands at h
   simp only at h
   split at h
@@ -367,23 +369,17 @@ theorem lands_sound {ground : Exact.Ground} {K : Knowledge sorts} {agent : Ref} 
   next hback =>
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨hsize, hf⟩, hr⟩, hx⟩, hagent⟩, ha'⟩, hhost⟩, hv⟩, hno⟩ := h
-  have fit := valuesFit_sound (M := Page.M p) hG hv
-  refine ⟨fit, ?_⟩
-  generalize hF : ground.itself.fill t _ hback (unknowns p us ys) = F at hf hr hx hagent ha' hhost hno
-  have hFu : F.unknown = unknowns p us ys := by rw [← hF]; rfl
+  generalize hF : ground.itself.fill t _ hback (us.symbols ys) (us.marks ys) = F at hf hr hx hagent ha' hhost hv hno
   have filled : Exact.Filled F b.store w.store := by subst hF; exact Exact.Ground.Place.fits_sound (above_spec ha ys) hsize hback hf
   have still (r : Nat) (h : r < ground.store.size) : F.addr r = r := by rw [← hF]; exact ground.itself.addr_ground t _ h
-  -- the same addresses, and for the unknowns of the state what they are
-  let N : Filling sorts := {
-    addr := (G.comp F).addr
-    shared := (G.comp F).shared
-    stays := (G.comp F).stays
-    addr_inj := (G.comp F).addr_inj
-    unknown := unknowns p us (ys.map G.lang)
-    marks := (G.comp F).marks }
   have none_ : ∀ r, (G.comp F).fixed r = false := fun r => by rw [Filling.comp_fixed, free, ← hF]; rfl
-  have hN : ∀ r, N.unknown r = (F.unknown r).map G.lang := fun r => by rw [hFu]; exact unknownOf_map (M := Page.M p) G.lang us ys r
-  have knows : Filling.Knows (M := Page.M p) N (knownIn p us) := free_knows (M := Page.M p) rfl fit (alone := none_)
+  have says' : ∀ r s, (G.comp F).unsaid r s = false := fun r s => by rw [← hF]; exact says _ s
+  have tells' : ∀ r, (G.comp F).secret r = false := fun r => by rw [← hF]; exact tells _
+  -- the same addresses, and for the unknowns of the state what they are
+  obtain ⟨hN, are, knows⟩ := Given.comes (M := Page.M p) ha hG (vs := ys) (F := F) (by rw [← hF]; exact ⟨rfl, fun _ _ _ => rfl⟩) hv says' none_ tells'
+  let N : Filling sorts := (G.comp F).having us (ys.map G.val)
+  have hN : ∀ r, N.unknown r = (F.unknown r).map G.lang := hN
+  have knows : Filling.Knows (M := Page.M p) N (knownIn p us) := knows
   have same (r : Nat) (hr' : ((knownIn p us).shape r).isSome = true ∨ r < b.store.size) : (G.comp F).val (.sym r) = N.val (.sym r) := by
     cases hr : F.unknown r with
     | some v =>
@@ -401,19 +397,19 @@ theorem lands_sound {ground : Exact.Ground} {K : Knowledge sorts} {agent : Ref} 
           · have := List.all_eq_true.1 hno (r - ground.store.size) (List.mem_range.2 (by omega))
             rw [show ground.store.size + (r - ground.store.size) = r by omega] at this
             exact hG.known _ (Option.isNone_iff_eq_none.1 this)
-        rw [(G.comp F).val_sym h₁, N.val_sym h₂]
+        rw [(G.comp F).val_sym h₁, N.val_sym h₂]; rfl
   have is : Is (es ++ (W.said w.host).map (Said.entry (M := Page.M p) G.unknown)) (G.comp F) b w' := {
     both := by rw [← hF]; rfl
-    says r s := by rw [← hF]; exact says _ s
-    tells r := by rw [← hF]; exact tells _
+    says := says'
+    tells := tells'
     free := none_
     frames := (hu.frames.trans (congrArg (List.map G.frame) hr)).trans ((List.map_map ..).trans (List.map_congr_left fun f _ => (Filling.comp_frame G F f).symm))
     context := (hu.context.trans (congrArg (List.map G.addr) hx)).trans (List.map_map ..)
     agent := hu.agent.trans (congrArg G.addr hagent)
     store := filled.comp hu.store
     host := W.fits_sound hhost ha' hu.host }
-  exact ⟨N, rfl, is.agree hb hs ⟨fun _ _ => rfl, same, fun _ _ => rfl, fun r s h => (by rw [is.says] at h; cases h), fun r h => (by rw [is.tells] at h; cases h)⟩ rfl rfl
-    (fun _ _ => rfl) (fun _ => rfl) none_⟩
+  exact ⟨N, are, knows, is.agree hb hs ⟨fun _ _ => rfl, same, fun _ _ => rfl, fun r s h => (by rw [is.says] at h; cases h), fun r h => (by rw [is.tells] at h; cases h)⟩ rfl rfl
+    says' tells' none_⟩
 
 /-! ## The states of two scripts -/
 
@@ -436,13 +432,13 @@ inductive Next where
 variable (W) in
 /-- A state of the page with each of two scripts. `unknowns` are the values that are not known there, the same for both. -/
 structure Place where
-  unknowns : List (Nat × Shape)
+  unknowns : Given sorts
   one : W.State
   two : W.State
   next : Next W
 
-/-- Whether the terms are new to a state: their Symbols are none of its unknowns, and no cell of it is there. -/
-def newTo (us : List (Nat × Shape)) (ts : List (Term sorts)) (a : W.State) : Bool := ts.all fun t => us.all (fun u => !Nat.beq u.1 t.ref) && Nat.ble a.store.size t.ref
+/-- Whether the terms are new to a state: their numbers are none of its unknowns', and no cell of it is there. -/
+def newTo (us : Given sorts) (ts : List (Term sorts)) (a : W.State) : Bool := ts.all fun t => us.spots.all (fun u => !Nat.beq u.1 t.ref) && Nat.ble a.store.size t.ref
 
 /-- Two things, found at the same time. -/
 def sideBySide {α β : Type} (f : Unit → α) (g : Unit → β) : α × β :=
@@ -464,8 +460,7 @@ def arrives (ground : Exact.Ground) (places : Array W.Place) (a b : W.State) (x 
 theorem arrives_spec {ground : Exact.Ground} {places : Array W.Place} {a b : W.State} {x : Option W.Event} {K : Knowledge sorts} {t : Turn}
     (h : arrives ground places a b x K t = true) :
     ∃ y w v, places[t.next]? = some y ∧ leads ground t.farOne K a x = some w ∧ leads ground t.farTwo K b x = some v ∧ W.said w.host = W.said v.host ∧
-      lands ground t.tableOne y.unknowns t.values y.one w = true ∧ lands ground t.tableTwo y.unknowns t.values y.two v = true ∧
-      Knowledge.valuesFit (M := Page.M p) K y.unknowns t.values = true := by
+      lands ground t.tableOne y.unknowns t.values y.one w = true ∧ lands ground t.tableTwo y.unknowns t.values y.two v = true := by
   unfold arrives at h
   split at h
   case h_2 => cases h
@@ -473,13 +468,7 @@ theorem arrives_spec {ground : Exact.Ground} {places : Array W.Place} {a b : W.S
   have hw : leads ground t.farOne K a x = some w := congrArg Prod.fst hwv
   have hv : leads ground t.farTwo K b x = some v := congrArg Prod.snd hwv
   simp only [Bool.and_eq_true, decide_eq_true_eq] at h
-  refine ⟨y, w, v, hy, hw, hv, h.1.1, h.1.2, h.2, ?_⟩
-  have hl := h.1.2
-  unfold lands at hl
-  simp only at hl
-  split at hl
-  · simp only [Bool.and_eq_true] at hl; exact hl.1.2
-  · cases hl
+  exact ⟨y, w, v, hy, hw, hv, h.1.1, h.1.2, h.2⟩
 
 /-- Whether something is so for all of a list, asked of each at the same time. -/
 def allAtOnce {α : Type} (f : α → Bool) (xs : List α) : Bool := ((xs.map fun x => Task.spawn fun _ => f x).map Task.get).all id
@@ -496,7 +485,7 @@ def eachArrives (ground : Exact.Ground) (places : Array W.Place) (x : W.Place) (
 /-- Whether both copies of a state are whole, and all that can come next leads to a state of the list. Where the page waits, one has to see the same in both, and nothing else can happen. -/
 def turns (ground : Exact.Ground) (places : Array W.Place) (x : W.Place) : Bool :=
   let K := knownIn p x.unknowns
-  above ground x.unknowns && x.one.closed ground K && x.two.closed ground K && (W.said x.one.host).isEmpty && (W.said x.two.host).isEmpty && match x.next with
+  above p ground x.unknowns && x.one.closed ground K && x.two.closed ground K && (W.said x.one.host).isEmpty && (W.said x.two.host).isEmpty && match x.next with
   | .waits events =>
     let happening := events.map (·.1)
     (match W.sight K x.one.store x.one.host, W.sight K x.two.store x.two.host with | some s, some t => decide (s = t) | _, _ => false) &&
@@ -504,23 +493,18 @@ def turns (ground : Exact.Ground) (places : Array W.Place) (x : W.Place) : Bool 
   | .runs cases => eachArrives ground places x none cases
 
 /-- The values of the terms come beside what a state has. -/
-theorem goTo_agree {us : List (Nat × Shape)} {cs : Cases sorts Turn} {a : W.State} (hn : newTo us cs.terms a = true) (F : Filling sorts) (K : Knowledge sorts) :
-    Agree (knownIn p us) a.store.size F (cs.goTo (M := Page.M p) F K).filling where
+theorem goTo_agree {ground : Exact.Ground} {us : Given sorts} (ha : above p ground us = true) {cs : Cases sorts Turn} {a : W.State} (hn : newTo us cs.terms a = true) (F : Filling sorts)
+    (K : Knowledge sorts) : Agree (knownIn p us) a.store.size F (cs.goTo (M := Page.M p) F K).filling where
   addr r _ := congrFun (Cases.goTo_addr (M := Page.M p) cs F K).symm r
   sym r hr := by
     have hu : (cs.goTo (M := Page.M p) F K).filling.unknown r = F.unknown r := Cases.goTo_unknown (M := Page.M p) cs F K fun t ht e => by
       have h := List.all_eq_true.1 hn t ht
       simp only [Bool.and_eq_true, Nat.ble_eq] at h
       rcases hr with hr | hr
-      · have hr : ((us.find? fun u => Nat.beq u.1 r).map (·.2)).isSome = true := hr
-        cases hf : us.find? fun u => Nat.beq u.1 r with
-        | none => rw [hf] at hr; cases hr
-        | some u =>
-          have h₁ := List.find?_some hf
-          have h₂ := List.all_eq_true.1 h.1 u (List.mem_of_find?_eq_some hf)
-          simp only [Nat.beq_eq] at h₁
-          rw [h₁, e] at h₂
-          simp at h₂
+      · obtain ⟨u, hm, h₁, -⟩ := ((Given.known_lists (M := Page.M p) ha).shape r).1 hr
+        have h₂ := List.all_eq_true.1 h.1 u hm
+        rw [h₁, e] at h₂
+        simp at h₂
       · have h₂ : (a.store.size : Nat) ≤ t.ref := h.2
         have h₃ : (r : Nat) = t.ref := e
         exact absurd hr (Nat.not_lt.2 (h₃ ▸ h₂))
@@ -531,13 +515,22 @@ theorem goTo_agree {us : List (Nat × Shape)} {cs : Cases sorts Turn} {a : W.Sta
   marks r hr := (Cases.goTo_marks (M := Page.M p) cs F K fun t ht e => by
     have h := List.all_eq_true.1 hn t ht
     simp only [Bool.and_eq_true, Nat.ble_eq] at h
-    have hr : (r : Nat) < a.store.size := Nat.blt_eq.mp hr
-    exact absurd hr (Nat.not_lt.2 (e ▸ h.2))).symm
+    cases hk : (knownIn p us).marks r with
+    | unused => rw [hk] at hr; cases hr
+    | anything =>
+      rw [hk] at hr
+      have hr : (r : Nat) < a.store.size := Nat.blt_eq.mp hr
+      exact absurd hr (Nat.not_lt.2 (e ▸ h.2))
+    | integer l m =>
+      obtain ⟨u, hm, h₁, -⟩ := (Given.known_lists (M := Page.M p) ha).marks r (show ((knownIn p us).marks r).isKnown = true by rw [hk]; rfl)
+      have h₂ := List.all_eq_true.1 h.1 u hm
+      rw [h₁, e] at h₂
+      simp at h₂).symm
   unsaid r s h := by rw [Cases.goTo_unsaid (M := Page.M p) cs F K]; exact h
   secret r h := by rw [Cases.goTo_secret (M := Page.M p) cs F K]; exact h
 
 /-- No term is a cell of the ground. -/
-theorem goTo_ground {ground : Exact.Ground} {us : List (Nat × Shape)} {cs : Cases sorts Turn} {a : W.State} {F : Filling sorts} {K : Knowledge sorts}
+theorem goTo_ground {ground : Exact.Ground} {us : Given sorts} {cs : Cases sorts Turn} {a : W.State} {F : Filling sorts} {K : Knowledge sorts}
     (hn : newTo us cs.terms a = true) (hs : ground.store.size ≤ a.store.size) (hF : ∀ r : Nat, r < ground.store.size → F.unknown r = none) (r : Nat) (hr : r < ground.store.size) :
     (cs.goTo (M := Page.M p) F K).filling.unknown r = none :=
   (Cases.goTo_unknown (M := Page.M p) cs F K fun t ht e => by
@@ -555,7 +548,7 @@ section
 variable {ground : Exact.Ground} {places : Array W.Place}
 
 /-- What a state of the list has to be for the check. -/
-theorem turns_whole {x : W.Place} (hx : turns ground places x = true) : above ground x.unknowns = true ∧ x.one.closed ground (knownIn p x.unknowns) = true ∧
+theorem turns_whole {x : W.Place} (hx : turns ground places x = true) : above p ground x.unknowns = true ∧ x.one.closed ground (knownIn p x.unknowns) = true ∧
     x.two.closed ground (knownIn p x.unknowns) = true ∧ W.said x.one.host = [] ∧ W.said x.two.host = [] := by
   simp only [turns, Bool.and_eq_true, List.isEmpty_iff] at hx
   exact ⟨hx.1.1.1.1.1, hx.1.1.1.1.2, hx.1.1.1.2, hx.1.1.2, hx.1.2⟩
@@ -563,58 +556,55 @@ theorem turns_whole {x : W.Place} (hx : turns ground places x = true) : above gr
 /-- Where both scripts come from a state to the next one, two pages in this state come to the next one, too, wherever the values of their unknowns lead. `go₁` and `go₂` say of each script
 where a page comes to when a run with unknowns does, and `To` how it gets there. -/
 theorem eachArrives_sound (h : ∀ (i : Nat) (x : W.Place), places[i]? = some x → turns ground places x = true) {x : W.Place} (hx : turns ground places x = true) {o : Option W.Event}
-    {cases : Cases sorts Turn} (here : eachArrives ground places x o cases = true) {es : List Entry} {xs : Values} {c d : W.Conf} (fit : Fit (M := Page.M p) x.unknowns xs)
-    {F₁ F₂ : Filling sorts} (hF₁ : F₁.unknown = unknowns p x.unknowns xs) (is₁ : Is es F₁ x.one c) (hF₂ : F₂.unknown = unknowns p x.unknowns xs) (is₂ : Is es F₂ x.two d)
+    {cases : Cases sorts Turn} (here : eachArrives ground places x o cases = true) {es : List Entry} {xs : Values} {c d : W.Conf}
+    {F₁ F₂ : Filling sorts} (hF₁ : x.unknowns.Are xs F₁) (knows₁ : Filling.Knows (M := Page.M p) F₁ (knownIn p x.unknowns)) (is₁ : Is es F₁ x.one c)
+    (hF₂ : x.unknowns.Are xs F₂) (knows₂ : Filling.Knows (M := Page.M p) F₂ (knownIn p x.unknowns)) (is₂ : Is es F₂ x.two d)
     {To₁ To₂ : W.Conf → Prop}
     (go₁ : ∀ {K : Knowledge sorts} {F : Filling sorts} {far : Far} {w : W.Small K x.one.agent}, Is es F x.one c → Filling.Knows (M := Page.M p) F K → Knowledge.Closed (M := Page.M p) K →
       leads ground far K x.one o = some w →
-      ∃ w' G, To₁ w' ∧ (G.unknown = F.unknown ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧ Filling.Knows (M := Page.M p) G K ∧
+      ∃ w' G, To₁ w' ∧ (F.Moved G ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧ Filling.Knows (M := Page.M p) G K ∧
         Under (M := Page.M p) (H := W.host K x.one.agent) (H' := W.page.H) G (Exact.Filled G) (W.Beside es x.one.agent G) w w')
     (go₂ : ∀ {K : Knowledge sorts} {F : Filling sorts} {far : Far} {w : W.Small K x.two.agent}, Is es F x.two d → Filling.Knows (M := Page.M p) F K → Knowledge.Closed (M := Page.M p) K →
       leads ground far K x.two o = some w →
-      ∃ w' G, To₂ w' ∧ (G.unknown = F.unknown ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧ Filling.Knows (M := Page.M p) G K ∧
+      ∃ w' G, To₂ w' ∧ (F.Moved G ∧ (∀ r s, G.unsaid r s = false) ∧ (∀ r, G.secret r = false) ∧ ∀ r, G.fixed r = false) ∧ Filling.Knows (M := Page.M p) G K ∧
         Under (M := Page.M p) (H := W.host K x.two.agent) (H' := W.page.H) G (Exact.Filled G) (W.Beside es x.two.agent G) w w') :
     ∃ w v, To₁ w ∧ To₂ v ∧ Both places w v := by
   obtain ⟨above_, closed₁, closed₂, silent₁, silent₂⟩ := turns_whole hx
-  have knows₁ : Filling.Knows (M := Page.M p) F₁ (knownIn p x.unknowns) := free_knows (M := Page.M p) hF₁ fit is₁.both is₁.says is₁.free is₁.tells
-  have knows₂ : Filling.Knows (M := Page.M p) F₂ (knownIn p x.unknowns) := free_knows (M := Page.M p) hF₂ fit is₂.both is₂.says is₂.free is₂.tells
-  have free : Knowledge.Closed (M := Page.M p) (knownIn p x.unknowns) := free_closed _
-  have hu := hF₁.trans hF₂.symm
+  have free : Knowledge.Closed (M := Page.M p) (knownIn p x.unknowns) := (Given.known_lists (M := Page.M p) above_).closed
+  obtain ⟨hu, hm⟩ := Given.Are.same (M := Page.M p) above_ hF₁ hF₂
   simp only [eachArrives, Bool.and_eq_true] at here
   obtain ⟨⟨new₁, new₂⟩, hcheck⟩ := here
   -- the values of the unknowns lead both to the same leaf
   obtain ⟨k₁, closed, hleaf⟩ := Cases.goTo_sound (M := Page.M p) knows₁ is₁.both free hcheck
   obtain ⟨k₂, -, -⟩ := Cases.goTo_sound (M := Page.M p) knows₂ is₂.both free hcheck
-  obtain ⟨-, hknown, hunknown⟩ := Cases.goTo_same (M := Page.M p) knows₁ is₁.both free hcheck hu
-  have ground₁ := goTo_ground (K := knownIn p x.unknowns) new₁ (State.closed_size closed₁) (hF₁ ▸ above_spec above_ xs)
-  have ground₂ := goTo_ground (K := knownIn p x.unknowns) new₂ (State.closed_size closed₂) (hF₂ ▸ above_spec above_ xs)
+  obtain ⟨-, hknown, hunknown, hmarks⟩ := Cases.goTo_alike (M := Page.M p) knows₁ is₁.both free hcheck hu hm
+  have ground₁ := goTo_ground (K := knownIn p x.unknowns) new₁ (State.closed_size closed₁) (hF₁.symbols ▸ above_spec above_ xs)
+  have ground₂ := goTo_ground (K := knownIn p x.unknowns) new₂ (State.closed_size closed₂) (hF₂.symbols ▸ above_spec above_ xs)
   rw [← hknown] at k₂
-  have at₁ := is₁.agree closed₁ silent₁ (goTo_agree new₁ F₁ (knownIn p x.unknowns)) (Cases.goTo_addr (M := Page.M p) cases F₁ _).symm
+  have at₁ := is₁.agree closed₁ silent₁ (goTo_agree above_ new₁ F₁ (knownIn p x.unknowns)) (Cases.goTo_addr (M := Page.M p) cases F₁ _).symm
     (Cases.goTo_both (M := Page.M p) cases F₁ _ is₁.both) (fun r s => (congrFun (congrFun (Cases.goTo_unsaid (M := Page.M p) cases F₁ _) r) s).trans (is₁.says r s))
     (fun r => (congrFun (Cases.goTo_secret (M := Page.M p) cases F₁ _) r).trans (is₁.tells r)) fun r => (congrFun (Cases.goTo_fixed (M := Page.M p) cases F₁ _) r).trans (is₁.free r)
-  have at₂ := is₂.agree closed₂ silent₂ (goTo_agree new₂ F₂ (knownIn p x.unknowns)) (Cases.goTo_addr (M := Page.M p) cases F₂ _).symm
+  have at₂ := is₂.agree closed₂ silent₂ (goTo_agree above_ new₂ F₂ (knownIn p x.unknowns)) (Cases.goTo_addr (M := Page.M p) cases F₂ _).symm
     (Cases.goTo_both (M := Page.M p) cases F₂ _ is₂.both) (fun r s => (congrFun (congrFun (Cases.goTo_unsaid (M := Page.M p) cases F₂ _) r) s).trans (is₂.says r s))
     (fun r => (congrFun (Cases.goTo_secret (M := Page.M p) cases F₂ _) r).trans (is₂.tells r)) fun r => (congrFun (Cases.goTo_fixed (M := Page.M p) cases F₂ _) r).trans (is₂.free r)
-  generalize (cases.goTo (M := Page.M p) F₁ (knownIn p x.unknowns)).known = K at k₁ k₂ closed hleaf
+  generalize (cases.goTo (M := Page.M p) F₁ (knownIn p x.unknowns)).known = K at k₁ k₂ closed hleaf hmarks
   generalize (cases.goTo (M := Page.M p) F₁ (knownIn p x.unknowns)).leaf = turn at hleaf
-  obtain ⟨y, w₁, v₁, hy, hw₁, hv₁, said, lands₁, lands₂, hv⟩ := arrives_spec hleaf
+  obtain ⟨y, w₁, v₁, hy, hw₁, hv₁, said, lands₁, lands₂⟩ := arrives_spec hleaf
   obtain ⟨w', G₁, to₁, ⟨hG₁, says₁, tells₁, free₁⟩, hGK₁, under₁⟩ := go₁ at₁ k₁ closed hw₁
   obtain ⟨v', G₂, to₂, ⟨hG₂, says₂, tells₂, free₂⟩, hGK₂, under₂⟩ := go₂ at₂ k₂ closed hv₁
   obtain ⟨above', closed₁', closed₂', silent₁', silent₂'⟩ := turns_whole (h _ _ hy)
-  have hG : G₁.unknown = G₂.unknown := hG₁.trans (hunknown.trans hG₂.symm)
-  have hvalues := values_same (M := Page.M p) hGK₁ hG hv
-  have p₂ := lands_sound lands₂ closed₂' above' silent₂' hGK₂ (hG₂ ▸ ground₂) says₂ tells₂ free₂ under₂
-  rw [← said, ← hG] at p₂
-  exact ⟨w', v', to₁, to₂, _, y, _, _, hy, lands_sound lands₁ closed₁' above' silent₁' hGK₁ (hG₁ ▸ ground₁) says₁ tells₁ free₁ under₁, Eq.symm hvalues ▸ p₂⟩
+  have hG : G₁.unknown = G₂.unknown := hG₁.unknown.trans (hunknown.trans hG₂.unknown.symm)
+  have hGm (r : Nat) (hr : (K.marks r).isKnown = true) : G₁.marks r = G₂.marks r := by rw [hG₁.marks, hG₂.marks]; exact hmarks r hr
+  obtain ⟨H, are, knows, is⟩ := lands_sound lands₂ closed₂' above' silent₂' hGK₂ (hG₂.unknown ▸ ground₂) says₂ tells₂ free₂ under₂
+  rw [← said, ← hG] at is
+  exact ⟨w', v', to₁, to₂, _, y, _, _, hy, lands_sound lands₁ closed₁' above' silent₁' hGK₁ (hG₁.unknown ▸ ground₁) says₁ tells₁ free₁ under₁, H, lands_same lands₁ hGK₁ hG hGm are, knows, is⟩
 
 /-- spec 030 FR13, spec 028 DEC-4: two pages that are in the same state have logged the same. Where the page waits, both show the same, and each event leads both to the same state, or can
 happen in neither. On the way, both come to the same state again. -/
 theorem turns_sound (h : ∀ (i : Nat) (x : W.Place), places[i]? = some x → turns ground places x = true) : W.page.Rounds (Both places) := by
-  rintro c d ⟨i, x, es, xs, hi, ⟨fit, F₁, hF₁, is₁⟩, ⟨-, F₂, hF₂, is₂⟩⟩
+  rintro c d ⟨i, x, es, xs, hi, ⟨F₁, hF₁, knows₁, is₁⟩, ⟨F₂, hF₂, knows₂, is₂⟩⟩
   have hx := h i x hi
   obtain ⟨above_, closed₁, closed₂, silent₁, silent₂⟩ := turns_whole hx
-  have knows₁ : Filling.Knows (M := Page.M p) F₁ (knownIn p x.unknowns) := free_knows (M := Page.M p) hF₁ fit is₁.both is₁.says is₁.free is₁.tells
-  have knows₂ : Filling.Knows (M := Page.M p) F₂ (knownIn p x.unknowns) := free_knows (M := Page.M p) hF₂ fit is₂.both is₂.says is₂.free is₂.tells
   have next := hx
   simp only [turns, Bool.and_eq_true] at next
   replace next := next.2
@@ -623,7 +613,7 @@ theorem turns_sound (h : ∀ (i : Nat) (x : W.Place), places[i]? = some x → tu
   · next events _ =>
     simp only [Bool.and_eq_true, allAtOnce_eq] at next
     obtain ⟨⟨⟨seen, covers₁⟩, covers₂⟩, each⟩ := next
-    have hu := hF₁.trans hF₂.symm
+    have hu := hF₁.symbols.trans hF₂.symbols.symm
     obtain ⟨f, hf, no₁⟩ := is₁.covered knows₁ covers₁
     obtain ⟨g, hg, no₂⟩ := is₂.covered knows₂ covers₂
     refine .inl ⟨f, g, hf, hg, ?_, fun ch => ?_⟩
@@ -635,7 +625,7 @@ theorem turns_sound (h : ∀ (i : Nat) (x : W.Place), places[i]? = some x → tu
     · obtain ⟨e, he⟩ := W.total ch
       by_cases hm : e ∈ events.map (·.1)
       · obtain ⟨⟨e, cases⟩, listed, rfl⟩ := List.mem_map.1 hm
-        obtain ⟨w, v, ⟨c', hc', hw⟩, ⟨d', hd', hv⟩, both⟩ := eachArrives_sound h hx (List.all_eq_true.1 each _ listed) fit hF₁ is₁ hF₂ is₂
+        obtain ⟨w, v, ⟨c', hc', hw⟩, ⟨d', hd', hv⟩, both⟩ := eachArrives_sound h hx (List.all_eq_true.1 each _ listed) hF₁ knows₁ is₁ hF₂ knows₂ is₂
           (To₁ := fun w => ∃ c', f ch = some c' ∧ Comes W.page.P W.page.H c' w) (To₂ := fun v => ∃ d', g ch = some d' ∧ Comes W.page.P W.page.H d' v)
           (fun is hK closed hw => by
             obtain ⟨f', c', w', G, hf', hc', hcw, hG, hGK, under⟩ := is.goes hK closed hw (he _)
@@ -648,7 +638,7 @@ theorem turns_sound (h : ∀ (i : Nat) (x : W.Place), places[i]? = some x → tu
         exact .inr ⟨c', d', w, v, hc', hd', hw, hv, both⟩
       · exact .inl ⟨no₁ ch e (he _) hm, no₂ ch e (he _) hm⟩
   · next cases _ =>
-    obtain ⟨w, v, ⟨n, hw⟩, ⟨m, hv⟩, both⟩ := eachArrives_sound h hx next fit hF₁ is₁ hF₂ is₂ (To₁ := fun w => ∃ n, ComesIn W.page.P W.page.H (n + 1) c w)
+    obtain ⟨w, v, ⟨n, hw⟩, ⟨m, hv⟩, both⟩ := eachArrives_sound h hx next hF₁ knows₁ is₁ hF₂ knows₂ is₂ (To₁ := fun w => ∃ n, ComesIn W.page.P W.page.H (n + 1) c w)
       (To₂ := fun v => ∃ m, ComesIn W.page.P W.page.H (m + 1) d v)
       (fun is hK closed hw => by obtain ⟨n, w', G, hw', hG, hGK, under⟩ := is.goesOn hK closed hw; exact ⟨w', G, ⟨n, hw'⟩, hG, hGK, under⟩)
       (fun is hK closed hw => by obtain ⟨n, w', G, hw', hG, hGK, under⟩ := is.goesOn hK closed hw; exact ⟨w', G, ⟨n, hw'⟩, hG, hGK, under⟩)
@@ -659,18 +649,18 @@ end
 /-! ## The first state -/
 
 /-- What the page has logged, if it waits in the state `a` with `xs` for its unknowns. The cells of the ground are where `P` says, and its other cells where the table says. -/
-def starts {ground : Exact.Ground} (P : ground.Place) (t : Exact.Table) (us : List (Nat × Shape)) (xs : Values) (a : W.State) (c : W.Conf) : Option (List Entry) :=
+def starts {ground : Exact.Ground} (P : ground.Place) (t : Exact.Table) (us : Given sorts) (xs : Values) (a : W.State) (c : W.Conf) : Option (List Entry) :=
   let τ : EcmaEngine.Store := c.store
   let frames : List (Frame sorts) := c.frames
   if h : t.goesBack (τ.size - P.store.size) = true then
-    let F := P.fill t τ.size h (unknowns p us xs)
-    match above ground us && decide (a.store.size = ground.store.size + t.to.size) && P.fits F a.store τ && decide (frames = a.frames.map F.frame) &&
-        decide (c.context = a.context.map F.addr) && decide (c.agent = F.addr a.agent) && Knowledge.valuesFit (M := Page.M p) Knowledge.nothing us xs with
+    let F := P.fill t τ.size h (us.symbols xs) (us.marks xs)
+    match above p ground us && decide (a.store.size = ground.store.size + t.to.size) && P.fits F a.store τ && decide (frames = a.frames.map F.frame) &&
+        decide (c.context = a.context.map F.addr) && decide (c.agent = F.addr a.agent) && Given.arrives (M := Page.M p) us Knowledge.nothing F with
     | true => W.begins a.agent F a.host c.host c.steps
     | false => none
   else none
 
-theorem starts_sound {ground : Exact.Ground} {P : ground.Place} {t : Exact.Table} {us : List (Nat × Shape)} {xs : Values} {a : W.State} {c : W.Conf} {es : List Entry}
+theorem starts_sound {ground : Exact.Ground} {P : ground.Place} {t : Exact.Table} {us : Given sorts} {xs : Values} {a : W.State} {c : W.Conf} {es : List Entry}
     (h : starts P t us xs a c = some es) : Placed us es xs a c := by
   unfold starts at h
   simp only at h
@@ -682,7 +672,7 @@ theorem starts_sound {ground : Exact.Ground} {P : ground.Place} {t : Exact.Table
   next hc =>
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
   obtain ⟨⟨⟨⟨⟨⟨hu, hs⟩, hf⟩, hr⟩, hx⟩, ha⟩, hv⟩ := hc
-  exact ⟨valuesFit_nothing (M := Page.M p) hv, P.fill t _ hb (unknowns p us xs), rfl,
+  exact ⟨P.fill t _ hb (us.symbols xs) (us.marks xs), ⟨rfl, fun _ _ _ => rfl⟩, (Given.arrives_here (M := Page.M p) hv).knows hu (fun _ _ => rfl) (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl),
     { both := rfl, says := fun _ _ => rfl, tells := fun _ => rfl, free := fun _ => rfl, frames := hr, context := hx, agent := ha, store := Exact.Ground.Place.fits_sound (above_spec hu xs) hs hb hf, host := W.begins_sound h }⟩
 
 /-! ## The check -/

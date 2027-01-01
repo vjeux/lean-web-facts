@@ -1,0 +1,11 @@
+<!doctype html>
+<title>Stopwatch</title>
+<p id=time>0 s</p><button id=go>Start</button>
+<script>
+  var seconds = 0, timer = null, go = document.getElementById("go"), time = document.getElementById("time");
+  function tick() { seconds++; time.textContent = seconds + " s"; }
+  go.onclick = function () {
+    if (timer === null) { timer = setInterval(tick, 1000); go.textContent = "Stop"; }
+    else { clearInterval(timer); timer = null; go.textContent = "Start"; }
+  };
+</script>

@@ -128,9 +128,12 @@ def Knowledge.runPrim (K : Knowledge M.toSorts) (p : Notation.Prim) (E : Env M) 
 /-- Whether the Numbers among the arguments of a primitive count by their value (`Prim.runByValue`). -/
 def countsByValue (p : Notation.Prim) (vs : List (Value M)) : Bool := isOfMathematicalValues p || isArithmetic p && vs.any isMathematical
 
-/-- A primitive of evaluated arguments, by value. What an unknown counts for depends on which one it is. -/
+/-- Whether it is known what a value counts for. An unknown integer counts for itself. What an unknown Number counts for depends on which one it is. -/
+def Knowledge.counts (K : Knowledge M.toSorts) (v : Value M) : Bool := K.clear v || K.isInteger v
+
+/-- A primitive of evaluated arguments, by value. -/
 def Knowledge.runPrimByValue (K : Knowledge M.toSorts) (p : Notation.Prim) (E : Env M) : Res M (List (Value M)) → Res M (Value M)
-  | .ok vs σ => match !countsByValue p vs || K.clears vs with
+  | .ok vs σ => match !countsByValue p vs || vs.all K.counts with
     | true => K.runPrim p E (.ok (operands p vs) σ)
     | false => .fail unknownFault σ
   | .fail why σ => .fail why σ
@@ -207,12 +210,15 @@ def Knowledge.firstIsAmong (K : Knowledge M.toSorts) (vs : List (Value M)) (_ : 
   | v :: ws => orRefuse (K.isOneOf v ws).toOption
   | _ => badTest
 
-/-- Whether a value is another one by value, when that is known. A Number that isn't known can have any mathematical value, and nobody asks which. -/
+/-- Whether a value is another one by value, when that is known. Of two mathematical values it is asked whether they are equal. A Number that isn't known can have any mathematical value, and
+nobody asks which. -/
 def Knowledge.isItByValue (K : Knowledge M.toSorts) (v w : Value M) : Told M.toSorts Bool :=
   match K.sameIn true v w, isMathematical v || isMathematical w with
   | some b, _ => .ok b
   | none, false => K.isIt v w
-  | none, true => .error none
+  | none, true => match K.isQuantity v && K.isQuantity w with
+    | true => K.coincide v w
+    | false => .error none
 
 def Knowledge.isOneOfByValue (K : Knowledge M.toSorts) (v : Value M) : List (Value M) → Told M.toSorts Bool
   | [] => .ok false
@@ -740,12 +746,22 @@ theorem runPrim_alike (h : Fills M F R) (hF : F.Knows K) {p : Notation.Prim} {x 
       · exact (carried M _).proof h hF hR vs
     · exact (carried M _).proof h hF hR vs
 
-theorem countsByValue_eq (hF : F.Knows K) {p : Notation.Prim} {vs : List (Value M)} (hc : (!countsByValue p vs || K.clears vs) = true) : countsByValue p (vs.map F.val) = countsByValue p vs := by
-  have clear : ∀ {vs : List (Value M)}, K.clears vs = true → (vs.map F.val).any isMathematical = vs.any isMathematical := by
+theorem counts_eq (hF : F.Knows K) {v : Value M} (h : K.counts v = true) : isMathematical (F.val v) = isMathematical v ∧ asQuantity (F.val v) = F.val (asQuantity v) := by
+  rcases Bool.or_eq_true_iff.1 h with h | h
+  · exact ⟨isMathematical_eq hF (of_clear h), asQuantity_eq hF (of_clear h)⟩
+  · obtain ⟨n, hn⟩ := isInteger_sound hF h
+    cases v with
+    | math m => exact ⟨rfl, rfl⟩
+    | real x => exact ⟨by rw [hn]; rfl, by rw [show asQuantity (.real x : Value M) = .real x from rfl, hn]; rfl⟩
+    | _ => cases h
+
+theorem countsByValue_eq (hF : F.Knows K) {p : Notation.Prim} {vs : List (Value M)} (hc : (!countsByValue p vs || vs.all K.counts) = true) :
+    countsByValue p (vs.map F.val) = countsByValue p vs := by
+  have clear : ∀ {vs : List (Value M)}, vs.all K.counts = true → (vs.map F.val).any isMathematical = vs.any isMathematical := by
     intro vs
     induction vs with
     | nil => exact fun _ => rfl
-    | cons v vs ih => intro h; have h := K.clears_cons h; simp only [List.map_cons, List.any_cons, isMathematical_eq hF (of_clear h.1), ih h.2]
+    | cons v vs ih => intro h; rw [List.all_cons, Bool.and_eq_true] at h; simp only [List.map_cons, List.any_cons, (counts_eq hF h.1).1, ih h.2]
   rcases Bool.or_eq_true_iff.1 hc with hc | hc
   · rw [Bool.not_eq_true'] at hc
     rw [hc]
@@ -758,11 +774,18 @@ theorem countsByValue_eq (hF : F.Knows K) {p : Notation.Prim} {vs : List (Value 
     rw [Bool.not_eq_true]; exact isMathematical_false (Bool.not_eq_true _ ▸ h v hv)
   · simp only [countsByValue, clear hc]
 
-theorem quantities_eq (hF : F.Knows K) : ∀ {vs : List (Value M)}, K.clears vs = true → (vs.map F.val).map asQuantity = (vs.map asQuantity).map F.val
+theorem quantities_eq (hF : F.Knows K) : ∀ {vs : List (Value M)}, vs.all K.counts = true → (vs.map F.val).map asQuantity = (vs.map asQuantity).map F.val
   | [], _ => rfl
   | v :: vs, h => by
-    have h := K.clears_cons h
-    simp only [List.map_cons, asQuantity_eq hF (of_clear h.1), quantities_eq hF h.2]
+    rw [List.all_cons, Bool.and_eq_true] at h
+    simp only [List.map_cons, (counts_eq hF h.1).2, quantities_eq hF h.2]
+
+theorem counts_none (vs : List (Value M)) : vs.all (Knowledge.nothing : Knowledge M.toSorts).counts = true := by
+  refine List.all_eq_true.2 fun v _ => ?_
+  have := clears_none [v]
+  unfold Knowledge.clears at this
+  unfold Knowledge.counts
+  rw [(Bool.and_eq_true_iff.1 this).1]; rfl
 
 theorem runPrimByValue_alike (h : Fills M F R) (hF : F.Knows K) {p : Notation.Prim} {x y : Res M (List (Value M))} (hx : Alike F R (List.map F.val) x y) :
     Alike F R F.val (K.runPrimByValue p E x) (Machine.runPrimByValue p (F.env E) y) := by
@@ -782,7 +805,7 @@ theorem runPrimByValue_alike (h : Fills M F R) (hF : F.Knows K) {p : Notation.Pr
       show Alike F R F.val _ (Machine.runPrim p (F.env E) (.ok (operands p (vs.map F.val)) τ))
       rw [ho]
       exact runPrim_alike h hF (.ok hR)
-    · next hn => exact .fail fun both => by rw [hF.both both, clears_none, Bool.or_true] at hn; cases hn
+    · next hn => exact .fail fun both => by rw [hF.both both, counts_none, Bool.or_true] at hn; cases hn
 
 /-! ## Comparisons of §7.2 -/
 
@@ -1207,7 +1230,13 @@ theorem isItByValue_sound (hF : F.Knows K) {v w : Value M} {b : Bool} (h : K.isI
   · next hm =>
     obtain ⟨hv, hw⟩ := Bool.or_eq_false_iff.1 hm
     exact (isSameByValue_other (isMathematical_false hv) (isMathematical_false hw)).trans (isIt_sound hF h)
-  · cases h
+  · split at h
+    · next hq =>
+      rw [Bool.and_eq_true] at hq
+      obtain ⟨a, ha⟩ := isQuantity_sound hF hq.1
+      obtain ⟨b, hb⟩ := isQuantity_sound hF hq.2
+      rw [← coincide_sound hF ha hb h, ha, hb]; rfl
+    · cases h
 
 theorem isOneOfByValue_sound (hF : F.Knows K) {v : Value M} : ∀ {ws : List (Value M)} {b : Bool}, K.isOneOfByValue v ws = .ok b →
     isAmongByValue (F.val v) (ws.map F.val) = b

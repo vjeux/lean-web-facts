@@ -206,7 +206,13 @@ def Copy.own (x : Copy W) (ground : Exact.Ground) : Array Nat := x.changed ++ Ar
 
 /-! ## What is in a state -/
 
-/-- What is in some states: their Numbers and Strings, known or not, in their order; the values that are compared as they are; and a number that stands for everything else. -/
+/-- The unknown that a value is, by the number of its Symbol or of its mark. -/
+def unknownNumber? : Val sorts → Option Nat
+  | .sym r => some r
+  | .real x => marked x
+  | _ => none
+
+/-- What is in some states: their Numbers, Strings and integers, known or not, in their order; the values that are compared as they are; and a number that stands for everything else. -/
 structure Content where
   scalars : Array (Val sorts) := #[]
   fixed : Array (Val sorts) := #[]
@@ -235,6 +241,8 @@ partial def add (isText : Ref → Bool) (c : Content) : Val sorts → Content
   | .rest vs => vs.foldl (add isText) ((c.tag 15).tag vs.length)
   | .node t n => ((c.tag 16).tag t).tag (match n with | .node id .. => id | _ => 0)
   | .absent => c.tag 17
+  | v@(.math (.int _)) => { c.tag 19 with scalars := c.scalars.push v }
+  | v@(.real x) => if (marked x).isSome then { c.tag 19 with scalars := c.scalars.push v } else { c.tag 18 with fixed := c.fixed.push v }
   | v => { c.tag 18 with fixed := c.fixed.push v }
 
 def addFrame (isText : Ref → Bool) (c : Content) : Frame sorts → Content
@@ -276,11 +284,11 @@ def addCopy (C : Copies W) (ground : Exact.Ground) (isText : Ref → Bool) (c : 
 
 end Content
 
-/-! ## Other Numbers and Strings in a state
+/-! ## Other Numbers, Strings and integers in a state
 
-The same walk as that of `Content.addCopy`, with the place of the next Number or String. -/
+The same walk as that of `Content.addCopy`, with the place of the next one of them. -/
 
-/-- What takes the place of the Numbers and Strings, by their places. -/
+/-- What takes the place of the Numbers, Strings and integers, by their places. -/
 abbrev Put := StateM Nat
 
 section
@@ -289,7 +297,8 @@ variable (g : Nat → Option (Val sorts))
 def putScalar (v : Val sorts) : Put (Val sorts) := modifyGet fun i => ((g i).getD v, i + 1)
 
 partial def putVal : Val sorts → Put (Val sorts)
-  | v@(.num _) | v@(.str _) => putScalar g v
+  | v@(.num _) | v@(.str _) | v@(.math (.int _)) => putScalar g v
+  | v@(.real x) => if (marked x).isSome then putScalar g v else pure v
   | v@(.sym r) => if (r : Nat) < base then pure v else putScalar g v
   | .completion t v w => return .completion t (← putVal v) (← putVal w)
   | .closure a vs => return .closure a (← vs.mapM putVal)

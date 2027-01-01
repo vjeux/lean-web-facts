@@ -665,7 +665,7 @@ theorem comesTo_sound {H : HostOps (Page.M p)} : ∀ {n : Nat} {c w : Config (Pa
     · cases h
 
 /-- Nothing is known at the beginning, since nothing is unknown. -/
-def nothingYet : Knowledge sorts := Knowledge.free (M := Page.M .v8) []
+def nothingYet : Knowledge sorts := Given.ofFree (M := Page.M .v8) []
 
 /-- The page where it is, as a run with unknowns, when it has logged no error and nothing waits. -/
 def smallOf (d : Config (Page.M p) (hostOps (Page.M p))) : Option Small :=
@@ -704,8 +704,9 @@ theorem smallOf_at {d : Config (Page.M p) (hostOps (Page.M p))} {a : Small} (h :
       show Frame.alg f pc ⟨L.toList.map asItIs.val⟩ dst = _
       rw [show asItIs.val = fun v => v from funext asItIs_val, List.map_id']
     | resumed => rfl
-  have knows : Filling.Knows (M := Page.M p) asItIs nothingYet := free_knows (M := Page.M p) (us := []) (vs := []) rfl .nil rfl (fun _ _ => rfl) (fun _ => rfl) (fun _ => rfl)
-  have closed : Knowledge.Closed (M := Page.M p) nothingYet := free_closed (M := Page.M p) []
+  have knows : Filling.Knows (M := Page.M p) asItIs nothingYet :=
+    { known := fun _ _ => rfl, has := fun _ _ h => (by cases h), made := fun _ _ _ _ h => (by cases h), unsaid := fun _ _ h => (by cases h) }
+  have closed : Knowledge.Closed (M := Page.M p) nothingYet := (Given.ofFree_lists (M := Page.M p) []).closed
   have below (r : Nat) (h : (nothingYet.shape r).isSome = true) : r < firstUnknown := Bool.noConfusion h
   have frames : d.frames = List.map asItIs.frame d.frames := ((List.map_congr_left fun f _ => frame f).trans (List.map_id' _)).symm
   have context : d.context = List.map asItIs.addr d.context := (List.map_id' _).symm

@@ -1,0 +1,12 @@
+<!doctype html>
+<title>Draft</title>
+<button id=edit>Edit</button><p id=state>saved</p>
+<script>
+  const state = document.getElementById("state");
+  let timer = null;
+  document.getElementById("edit").addEventListener("click", () => {
+    if (timer !== null) clearTimeout(timer);
+    state.textContent = "changed";
+    timer = setTimeout(() => { timer = null; state.textContent = "saved"; }, 300);
+  });
+</script>

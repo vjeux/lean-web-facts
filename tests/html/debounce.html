@@ -1,0 +1,8 @@
+<!doctype html>
+<title>Draft</title>
+<button id=edit>Edit</button><p id=state>saved</p>
+<script>
+  var timer, edit = document.getElementById("edit"), state = document.getElementById("state");
+  function save() { state.textContent = "saved"; }
+  edit.onclick = function () { state.textContent = "changed"; clearTimeout(timer); timer = setTimeout(save, 300); };
+</script>
