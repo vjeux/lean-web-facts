@@ -1,3 +1,4 @@
+import Facts.Check.Answers
 import Facts.Check.Engines
 import Facts.Check.Names
 import Facts.Pages.Waits
@@ -9,6 +10,9 @@ import Facts.Pages.Waits
 on a page that waits whatever the visitor clicks and however often. It says so for each, and ends with 1 when the answer is no for one of them. It can say no although they do the same.
 
 `lake exe facts-check named [--page print|button|dom] <script.js> <other.js>…` is for the tests. The answer has to be yes for a file whose name begins with `same`, and no for the others.
+
+`lake exe facts-check answers <page.js>…` asks of a page that gets texts from `answer()`, as from a server, whether some text leads to an error that nobody catches. It says that none does, or
+shows the texts that do, or says that it doesn't know (spec 027 FR6). With `--test` the name of a file begins with what it has to say: `never`, `breaks` or `unknown`.
 
 `lake exe facts-check stops <file.js>…` asks whether the run of each script stops, as it has to where a browser may have something that the page doesn't know (spec 010 FR9), and says why.
 
@@ -70,7 +74,7 @@ def compare (page first : String) (others : List String) (isTest : Bool) : IO UI
 
 def usage : String :=
   "usage: facts-check same [--page print|button|dom] <before.js> <after.js>…\n       facts-check named [--page print|button|dom] <script.js> <other.js>…\n" ++
-  "       facts-check stops <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>"
+  "       facts-check answers [--test] <page.js>…\n       facts-check stops <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>"
 
 def main (args : List String) : IO UInt32 := do
   match args with
@@ -78,6 +82,8 @@ def main (args : List String) : IO UInt32 := do
   | "same" :: first :: others => compare "print" first others false
   | "named" :: "--page" :: page :: first :: others => compare page first others true
   | "named" :: first :: others => compare "print" first others true
+  | "answers" :: "--test" :: files => Answers.answers budget files true
+  | "answers" :: files => Answers.answers budget files false
   | "stops" :: files => Engines.checkBrowser budget files
   | ["engines", table, folder, prelude] => Engines.check table folder prelude budget false
   | ["engines", "--long", table, folder, prelude] => Engines.check table folder prelude budget true

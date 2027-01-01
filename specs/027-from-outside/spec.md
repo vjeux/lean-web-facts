@@ -34,6 +34,6 @@ And of the answers of a server: "This is the exciting part, parsing bugs is the 
 | FR1 | TODO a page in `tests/` that is an HTML text; TODO the list of what is written by hand | conformance |
 | FR2, FR3 | `theorem Facts.needs_calls` (what can happen where a run waits); TODO a page with a timer and a button, where each comes first | proof, conformance |
 | FR4 | TODO a page that shows how long something took | conformance |
-| FR5 | TODO `theorem Facts.Json.parse_has`; TODO a page with an answer, and one that reads a field of a field | proof, conformance |
-| FR6 | TODO `theorem Facts.Answers.never_throws`; TODO pages with a mistake, each with the answer that shows it | proof, conformance |
+| FR5 | `theorem Facts.Json.covers` (no JSON value is left out, whatever is asked and in which order), `theorem Facts.Json.small_stands` (what stands for a form is each value that has it), `theorem Facts.Answers.At.parse` (a run past `JSON.parse`); TODO a proof of `Facts.Json.ParsesJson`, which is a hypothesis until then; `tests/answers`, `lean/Example/Forms.lean` | proof, conformance |
+| FR6 | `theorem Facts.Answers.never_throws`, with `ParsesJson` as a hypothesis that the program names each time; `facts-check answers --test tests/answers/*.js`, where each answer that is shown is run without unknowns; TODO which exceptions count is an option; TODO a page with `fetch` | proof, conformance |
 | FR7 | TODO | proof |

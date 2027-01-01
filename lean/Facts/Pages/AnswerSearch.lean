@@ -1,0 +1,377 @@
+import Facts.Lacking
+import Facts.Pages.AnswerCheck
+import Facts.Pages.Certify
+
+/-!
+# Looking for a plan, or for an answer that breaks the page
+
+Makes the plans that `check` looks at, and the examples. Nothing here is trusted: a plan is checked, and an example is run without unknowns before anybody sees it (spec
+027 FR6).
+
+The search begins with an answer of which nothing is said. Where a step has to know something of it, its form is taken apart, and the run begins again behind `JSON.parse`
+for each of the new forms, the smallest ones first. A run that comes to an error that nobody catches is an example: its form says what the answer has to be.
+-/
+
+namespace Facts.Answers
+
+open Ecma Ecma.Machine EcmaEngine Facts.Json
+
+/-! ## Where the parts of an answer are -/
+
+/-- The cells and the unknowns that stand for a form, each with the path to its part. -/
+structure Parts where
+  cells : List (Nat × Path) := []
+  unknowns : List (Nat × Path) := []
+deriving Inhabited
+
+partial def partsOf (B : Base) (n k : Nat) (path : Path) : Answer → Parts
+  | .any | .number | .string => { unknowns := [(k, path)] }
+  | .null | .bool _ => {}
+  | .list | .longer => { cells := [(n, path)], unknowns := [(k, path)] }
+  | .array es => inside (es.map some) n k
+  | .object fs => inside (fs.map (·.2)) n k
+where
+  inside (es : List (Option Answer)) (n k : Nat) : Parts := Id.run do
+    let mut parts : Parts := { cells := [(n, path)] }
+    let mut at_ := n + 2
+    let mut free := k
+    for (e, i) in es.zipIdx do
+      if let some e := e then
+        let s := Json.small B at_ free e
+        let p := partsOf B at_ free (path ++ [i]) e
+        parts := { cells := parts.cells ++ p.cells, unknowns := parts.unknowns ++ p.unknowns }
+        at_ := at_ + s.cells.length
+        free := free + s.shapes.length
+    return parts
+
+partial def partAt : Answer → Path → Option Answer
+  | f, [] => some f
+  | .array es, i :: path => es[i]?.bind (partAt · path)
+  | .object fs, i :: path => fs[i]?.bind fun f => f.2.bind (partAt · path)
+  | _, _ => none
+
+/-- How many parts of a form something is said of. -/
+partial def sizeOf : Answer → Nat
+  | .any => 0
+  | .array es => es.foldl (fun n e => n + sizeOf e) 1
+  | .object fs => fs.foldl (fun n f => n + (f.2.map sizeOf).getD 0) 1
+  | _ => 1
+
+/-! ## What a step has to know -/
+
+/-- An answer that `JSON.parse` has read on the way. -/
+structure Read where
+  text : Ref
+  form : Option Answer
+  parts : Parts := {}
+
+partial def expsIn : Exp → List Exp
+  | e => e :: match e with
+    | .list es | .record _ _ es | .prim _ es | .childNodes es | .byValue _ es => es.flatMap expsIn
+    | .field e _ | .elements e | .asCompletion e | .earlyErrors e => expsIn e
+    | .index a b | .same _ a b | .parse a b => expsIn a ++ expsIn b
+    | _ => []
+
+partial def expsOfTest : Test → List Exp
+  | .is a b | .contains a b | .compare _ a b | .compareByValue _ a b | .containsByValue a b => expsIn a ++ expsIn b
+  | .isOneOf a bs | .isByValue a bs => (a :: bs).flatMap expsIn
+  | .isA e _ | .isPresent e | .hasField e _ | .hasSlot e _ | .hasInternalMethod e _ | .isInstanceOf e _ | .isAByValue e _ => expsIn e
+  | .not c => expsOfTest c
+  | .and cs | .or cs => cs.flatMap expsOfTest
+  | .implies c d => expsOfTest c ++ expsOfTest d
+  | .pred _ es => es.flatMap expsIn
+
+def expsOf : Instr → List Exp
+  | .eval _ e | .ret e | .returnIfAbrupt _ e | .mustBeNormal _ e => expsIn e
+  | .setField r _ e => expsIn r ++ expsIn e
+  | .setElem l i e => expsIn l ++ expsIn i ++ expsIn e
+  | .act _ es | .call _ _ es => es.flatMap expsIn
+  | .branch c _ | .assert c | .nextSuch _ _ c _ => expsOfTest c
+  | .first _ _ xs c _ | .search _ _ _ xs c => expsIn xs ++ expsOfTest c
+  | .resume _ a b => expsIn a ++ expsIn b
+  | .suspend _ a b c => expsIn a ++ expsIn b ++ expsIn c
+  | _ => []
+
+/-- What the search gives for a case. -/
+inductive Need where
+  /-- Something has to be known of an answer that was read: which one, and the question. -/
+  | of (read : Nat) (path : Path) (q : Json.Question)
+  | term (op : Op) (args : List (Val sorts))
+  | nothing (why : String)
+deriving Inhabited
+
+section
+variable {p : EcmaEngine.Profile}
+
+abbrev Running (p : EcmaEngine.Profile) (K : Knowledge sorts) := Config (Page.M p) (unknownHost (Page.M p) K)
+
+/-- The values that the next step looks at, and those in the elements of a List among them. -/
+def valuesAt (P : Machine.Program) (K : Knowledge sorts) (c : Running p K) : List (Val sorts) :=
+  match c with
+  | ⟨.alg f pc L _ :: fs, cx, ag, σ, _, _⟩ => match fetch P f pc with
+    | some ⟨_, i⟩ =>
+      let E : Env (Page.M p) := ⟨P, fs, cx, ag⟩
+      let vs := (expsOf i).filterMap fun e => match Knowledge.eval (M := Page.M p) K E L e σ with | .ok v _ => some v | _ => none
+      let bound := match i with | .nextSuch x .. | .first x .. | .search _ _ x _ _ => [local? L x] | _ => []
+      (vs ++ bound).flatMap fun v => v :: match v with
+        | .list r => ((Page.M p).elems σ r).take 8
+        | .prop o k => [.obj o, k]
+        | _ => []
+    | none => []
+  | _ => []
+
+/-- What of an answer would have to be known for the next step: what kind of value a part is, or whether an object has a name. -/
+def needOfAnswer (reads : List Read) (vs : List (Val sorts)) : Option Need := Id.run do
+  let names := vs.filterMap fun | .str s => some s | _ => none
+  for (read, i) in reads.zipIdx do
+    let some form := read.form | continue
+    for v in vs do
+      if let .sym r := v then
+        if let some (_, path) := read.parts.unknowns.find? fun u => u.1 == (r : Nat) then
+          if let some .any := partAt form path then return some (.of i path .kind)
+  for (read, i) in reads.zipIdx do
+    let some form := read.form | continue
+    for v in vs do
+      if let .obj r := v then
+        if let some (_, path) := read.parts.cells.find? fun u => u.1 == (r : Nat) then
+          match partAt form path with
+          | some (.object fs) =>
+            if let some s := names.find? fun s => !says fs s then return some (.of i path (.name s))
+            if names.isEmpty then return some (.nothing "it asks for all names of an object of the answer")
+          | some .list => if names.isEmpty || names.any ofElements then return some (.of i path .size)
+          | some .longer => if names.isEmpty || names.any ofElements then return some (.nothing s!"an Array of the answer has more than {mostElements} elements")
+          | _ => pure ()
+  return none
+
+/-- Where a run comes to in the search: as in the check, or to a step that has to know more. -/
+inductive Place (C : Type) where
+  | halts (h : Halt C)
+  | needs (n : Need)
+deriving Inhabited
+
+/-- What an operation lacks: it is a term or a question, unless it is about a part of an answer of which nothing is known. -/
+def needOf (reads : List Read) (op : Op) (args : List (Val sorts)) : Need := (needOfAnswer reads args).getD (.term op args)
+
+partial def goFrom (P : Machine.Program) (K : Knowledge sorts) (reads : List Read) (steps : Nat) (c : Running p K) : Place (Running p K) :=
+  if steps = 0 then .needs (.nothing "it takes too many steps") else
+  if callsParse P c then .halts (.sees c) else
+  match Knowledge.call (M := Page.M p) K Summary.all P c with
+  | some c => goFrom P K reads (steps - 1) c
+  | none => match Knowledge.lacksToCall (M := Page.M p) K Summary.all P c with
+    | some (op, args) => .needs (needOf reads op args)
+    | none => match Knowledge.step (M := Page.M p) K P (unknownHost (Page.M p) K) c with
+      | .next c => goFrom P K reads (steps - 1) c
+      | .needs c _ => .halts (.waits c)
+      | .done _ c => .halts (.ends c)
+      | .stop why c => match needOfAnswer reads (valuesAt P K c) with
+        | some n => .needs n
+        | none => match Knowledge.lacksToStep (M := Page.M p) K P c with
+          | some (op, args) => .needs (needOf reads op args)
+          | none => .needs (.nothing s!"{Certify.describe why} {Certify.whereIs c.frames}")
+
+/-! ## Examples -/
+
+/-- What an answer is in an example. -/
+inductive Reply where
+  /-- It is never read as JSON. -/
+  | any
+  | notJson
+  | json (f : Answer)
+deriving Inhabited
+
+abbrev Example := List Reply
+
+def replies (texts : List Ref) (reads : List Read) : Example := texts.map fun t => match reads.find? fun r => (r.text : Nat) == t with
+  | some { form := some f, .. } => .json f
+  | some { form := none, .. } => .notJson
+  | none => .any
+
+/-- A text in quotes, as JSON has it. -/
+def quoted (s : Text) : String :=
+  let digits := "0123456789abcdef".toList
+  let unit (u : Nat) : String :=
+    if u = 34 then "\\\"" else if u = 92 then "\\\\" else if 32 ≤ u ∧ u < 127 then (Char.ofNat u).toString
+    else "\\u" ++ String.ofList ([12, 8, 4, 0].map fun n => digits.getD (u / 2 ^ n % 16) '0')
+  "\"" ++ String.join (s.units.map unit) ++ "\""
+
+/-- The smallest text that has a form, with these Numbers and Strings for its unknowns. -/
+partial def textOf : Answer → StateM (List String × List String) String
+  | .any | .null => return "null"
+  | .bool b => return toString b
+  | .number => modifyGet fun (ns, ss) => (ns.headD "0", (ns.drop 1, ss))
+  | .string => modifyGet fun (ns, ss) => (ss.headD "\"\"", (ns, ss.drop 1))
+  | .list => return "[]"
+  | .longer => return s!"[{",".intercalate (List.replicate (mostElements + 1) "null")}]"
+  | .array es => return s!"[{",".intercalate (← es.mapM textOf)}]"
+  | .object fs => do
+    let parts ← fs.reverse.filterMapM fun (s, f) => match f with
+      | some f => return some s!"{quoted s}:{← textOf f}"
+      | none => return none
+    return s!"\{{",".intercalate parts}}"
+
+/-- A form as a text in which nothing is left out. -/
+partial def shapeText : Answer → String
+  | .any => "?"
+  | .null => "null"
+  | .bool b => toString b
+  | .number => "number"
+  | .string => "string"
+  | .list => "list"
+  | .longer => "longer"
+  | .array es => s!"[{",".intercalate (es.map shapeText)}]"
+  | .object fs => s!"\{{",".intercalate (fs.map fun (s, f) => s!"{quoted s}:{(f.map shapeText).getD "-"}")}}"
+
+partial def unknownsIn : Answer → Nat × Nat
+  | .number => (1, 0)
+  | .string => (0, 1)
+  | .array es => es.foldl (fun n e => let m := unknownsIn e; (n.1 + m.1, n.2 + m.2)) (0, 0)
+  | .object fs => fs.foldl (fun n f => match f.2 with | some f => let m := unknownsIn f; (n.1 + m.1, n.2 + m.2) | none => n) (0, 0)
+  | _ => (0, 0)
+
+/-- All lists of this length with these values, up to some number of them. -/
+def choices (values : List String) : Nat → List (List String)
+  | 0 => [[]]
+  | n + 1 => ((choices values n).flatMap fun vs => values.map (· :: vs)).take 400
+
+/-- What an example can be as texts, the simplest ones first. -/
+def textsOf (e : Example) : List (List String) :=
+  let count := e.foldl (fun n r => match r with | .json f => let m := unknownsIn f; (n.1 + m.1, n.2 + m.2) | _ => n) (0, 0)
+  let tries := (choices ["0", "1", "-1", "0.5", "1000000", "-0"] count.1).flatMap fun ns => (choices ["\"\"", "\"a\"", "\"1\"", "\"2020-01-01\"", "\" \""] count.2).map fun ss => (ns, ss)
+  let text : Reply → StateM (List String × List String) String
+    | .any => return ""
+    | .notJson => return "{"
+    | .json f => textOf f
+  (tries.take 400).map fun s => ((e.mapM text).run s).1
+
+/-- The errors that nobody catches when the page gets these answers, in a run without unknowns. -/
+def errorsWith (P : Machine.Program) (budget : Nat) (src : Source) (answers : List String) : List String :=
+  let S := page p P
+  let r := Machine.run budget S.P S.H (S.start src) (answers.map sends)
+  (shown (S.observe (last r))).log.filterMap fun | .error _ _ m => some m | _ => none
+
+/-! ## The search -/
+
+/-- What the search needs all the time. -/
+structure Setting (p : EcmaEngine.Profile) where
+  P : Machine.Program
+  budget : Nat
+  /-- how many forms of one answer it looks at -/
+  most : Nat
+
+/-- What comes of a case. -/
+structure Found where
+  plan : Option Plan := none
+  /-- answers that lead to an error -/
+  examples : List Example := []
+  /-- cases about which nothing is known, and why -/
+  unclear : List (Example × String) := []
+  /-- how many runs came to an end -/
+  cases : Nat := 0
+deriving Inhabited
+
+def Found.and (a b : Found) : Found := { plan := none, examples := a.examples ++ b.examples, unclear := a.unclear ++ b.unclear, cases := a.cases + b.cases }
+
+/-- A case, or a question about an earlier answer. -/
+abbrev Outcome := Except (Nat × Path × Json.Question) Found
+
+instance : Inhabited Outcome := ⟨.ok {}⟩
+
+mutual
+/-- What comes of a page from here on. -/
+partial def find (S : Setting p) (texts : List Ref) (reads : List Read) (K : Knowledge sorts) (k : Nat) (a : Small) (questions : Nat) : Outcome :=
+  let unclear (why : String) : Outcome := .ok { unclear := [(replies texts reads, why)], cases := 1 }
+  let breaks : Outcome := .ok { examples := [replies texts reads], cases := 1 }
+  match goFrom S.P K reads S.budget (a.conf (p := p) K k) with
+  | .needs (.of i path q) => .error (i, path, q)
+  | .needs (.nothing why) => unclear why
+  | .needs (.term op args) => match Knowledge.shapesOf (M := Page.M p) K args with
+    | none => unclear "something is unknown that nothing is known of"
+    | some shapes =>
+      if questions = 0 then unclear "there are too many questions" else
+      if op.asks shapes then do
+        let yes ← find S texts reads (Knowledge.assume (M := Page.M p) K op args true) k a (questions - 1)
+        let no ← find S texts reads (Knowledge.assume (M := Page.M p) K op args false) k a (questions - 1)
+        return { yes.and no with plan := match yes.plan, no.plan with | some y, some n => some (.ask op args y n) | _, _ => none }
+      else match op.shape shapes with
+        | none => unclear s!"nothing is known of {repr op}"
+        | some shape => do
+          let t : Term sorts := ⟨k, op, args, shape⟩
+          unless t.fits (M := Page.M p) K do return ← unclear s!"no term fits for {repr op}"
+          let rest ← find S texts reads (Knowledge.also (M := Page.M p) K t) (k + 1) a (questions - 1)
+          return { rest with plan := rest.plan.map (.term t) }
+  | .halts (.ends c) => if (ofConf c).isQuiet then .ok { plan := some .ends, cases := 1 } else breaks
+  | .halts (.waits c) =>
+    let b := ofConf c
+    if !b.isQuiet then breaks else
+    let K' := withText p K b.store.size k
+    match Knowledge.step (M := Page.M p) K' S.P (unknownHost (Page.M p) K') (b.conf K' k) with
+    | .needs _ g => match g true with
+      | some c => do
+        let rest ← find S (texts ++ [k]) reads K' (k + 1) (ofConf c) questions
+        return { rest with plan := rest.plan.map .answer }
+      | none => unclear "it waits for something else"
+    | _ => unclear "it doesn't wait"
+  | .halts (.sees c) =>
+    let b := ofConf c
+    match callOf p S.P K b with
+    | none => unclear "the text that it reads is too long, or the page has other prototypes"
+    | some call =>
+      let n := b.store.size
+      let K₁ := K.more n k (errorCells call.error n) []
+      let error := find S texts (reads ++ [{ text := call.text, form := none }]) K₁ k (call.after b (.throw (.obj n)) (errorCells call.error n)) questions
+      match error with
+      | .error q => .error q
+      | .ok error => parse S texts reads K k b call questions error
+
+/-- The forms of an answer, one after the other, the smallest ones first. -/
+partial def parse (S : Setting p) (texts : List Ref) (reads : List Read) (K : Knowledge sorts) (k : Nat) (b : Small) (call : Call) (questions : Nat) (error : Found) : Outcome := do
+  let n := b.store.size
+  let run (f : Answer) : Outcome :=
+    let s := Json.small call.protos (n + 1) k f
+    find S texts (reads ++ [{ text := call.text, form := some f, parts := partsOf call.protos (n + 1) k [] f }]) (K.more n k (valueCells call.protos n k f) s.shapes) (k + s.shapes.length)
+      (call.after b (.normal (.record n)) (valueCells call.protos n k f)) questions
+  let mut asked : List Asked := []
+  let mut forms : List Answer := [.any]
+  let mut found : List (Option Found) := [none]
+  let mut looked := 0
+  repeat
+    let open_ := (forms.zip found).filterMap fun (f, r) => match r with | none => some f | some _ => none
+    if open_.isEmpty || looked ≥ S.most then break
+    -- the smallest forms that are left, side by side
+    let least := (open_.map sizeOf).foldl min 1000000
+    let now := (open_.filter fun f => sizeOf f == least).take 32
+    looked := looked + now.length
+    let outcomes := (now.map fun f => (f, Task.spawn fun _ => run f)).map fun (f, t) => (f, t.get)
+    for (f, outcome) in outcomes do
+      let here := shapeText f
+      let some i := (forms.zip found).findIdx? fun (g, r) => r.isNone && shapeText g == here | continue
+      match outcome with
+      | .ok r => found := found.set i (some r)
+      | .error (j, path, q) =>
+        if j < reads.length then return ← .error (j, path, q)
+        let parts := f.ask q path
+        if parts.length ≤ 1 then
+          found := found.set i (some { unclear := [(replies texts (reads ++ [{ text := call.text, form := some f }]), "a question without an answer")], cases := 1 })
+        else
+          asked := asked ++ [⟨i, path, q⟩]
+          forms := forms.eraseIdx i ++ parts
+          found := found.eraseIdx i ++ parts.map fun _ => none
+  let results := (forms.zip found).map fun (f, r) => r.getD { unclear := [(replies texts (reads ++ [{ text := call.text, form := some f }]), "it was not looked at")], cases := 0 }
+  let all := results.foldl Found.and error
+  let plans := results.mapM (·.plan)
+  return { all with plan := match error.plan, plans with | some e, some each => some (.parse asked e each) | _, _ => none }
+end
+
+/-- What the search finds for a page. -/
+def search (S : Setting p) (src : Source) : Except String Found :=
+  match comesTo S.P S.budget ((page p S.P).start src) with
+  | none => .error "the page never asks for an answer"
+  | some d => match smallOf d with
+    | none => .error "the page has logged an error before it asks for an answer"
+    | some a => match find S [] [] nothingYet firstUnknown a 200 with
+      | .ok r => .ok r
+      | .error _ => .error "a question about an answer that was never read"
+
+end
+
+end Facts.Answers

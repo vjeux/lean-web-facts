@@ -3,11 +3,11 @@ import Facts.JsonFill
 /-!
 # What `JSON.parse` gives for a text that nobody knows
 
-`ParsesJson` says what ParseJSON (§25.5.2.1) does for every text: it returns a JSON value that is made of new objects, or it throws a new SyntaxError, and nothing that was there changes.
-That isn't proved yet. So whoever needs it has it as a hypothesis, and has to say so.
+`ParsesJson` says what ParseJSON (§25.5.2.1) does for every text: it returns a JSON value that is made of new objects, or it throws a new SyntaxError, and nothing that
+was there changes. That isn't proved yet. So whoever needs it has it as a hypothesis, and has to say so.
 
-`parsed_goes`: where a run with unknowns calls ParseJSON with a text that it doesn't know, the real run gets past the call, and is then where the run with unknowns is after one of these: the
-error, or the cells of a form that the value has (spec 027 FR5).
+`parsed_goes`: where a run with unknowns calls ParseJSON with a text that it doesn't know, the real run gets past the call, and is then where the run with unknowns is
+after one of these: the error, or the cells of a form that the value has (spec 027 FR5).
 -/
 
 namespace Facts.Json
@@ -36,8 +36,8 @@ variable {p : Profile} {answers : Answers}
 def protoIs (cx : List Ref) (σ : Store) (name : Name) (r : Ref) : Prop :=
   Prim.intrinsic (M := withAnswers p answers) ⟨{ parser := ⟨fun _ _ _ _ => .error .limit⟩ }, [], cx, 0⟩ name σ = some (.obj r)
 
-/-- ParseJSON of any text that leaves room for three code units more either returns a JSON value, whose Strings are no longer than the text, or throws a SyntaxError. All of it is new, and
-nothing that was there is changed. This is taken for granted until it is proved. -/
+/-- ParseJSON of any text that leaves room for three code units more either returns a JSON value, whose Strings are no longer than the text, or throws a SyntaxError. All
+of it is new, and nothing that was there is changed. This is taken for granted until it is proved. -/
 def ParsesJson (P : Machine.Program) (H : HostOps (withAnswers p answers)) : Prop :=
   ∀ (cx : List Ref) (ag : Ref) (σ : Store) (s : Text) (object array error : Ref), s.length + 3 ≤ (withAnswers p answers).limits.stringLength →
     protoIs (p := p) (answers := answers) cx σ n%"Object.prototype" object → protoIs (p := p) (answers := answers) cx σ n%"Array.prototype" array →
@@ -51,7 +51,7 @@ theorem IsAt.more {τ : Store} {object array : Ref} {n m : Nat} (h : n ≤ m) {v
   | bool b => exact .bool b
   | number x => exact .number x
   | string s hs => subst hB; exact .string s (Nat.le_trans hs h)
-  | array is size owned _ ih => subst hB; exact .array is size owned fun i v w rs h₁ h₂ h₃ => ih i v w rs h₁ h₂ h₃
+  | array is few size owned _ ih => subst hB; exact .array is few size owned fun i v w rs h₁ h₂ h₃ => ih i v w rs h₁ h₂ h₃
   | object is size owned _ ih => subst hB; exact .object is size owned fun i s v w rs h₁ h₂ h₃ => ih i s v w rs h₁ h₂ h₃
 
 /-! ## The cells that stand for it -/

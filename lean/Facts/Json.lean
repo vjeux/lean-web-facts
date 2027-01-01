@@ -3,12 +3,12 @@ import Facts.Said
 /-!
 # Answers that can be anything
 
-What `JSON.parse` returns for a text that nobody knows gets a form only where a step asks: first the kind of value, then for an object whether it has a property of some name. What is
-there is such an unknown again (spec 027 FR5). An `Answer` is such a form, and stands for all JSON values that have it. Each `Question` takes one of the forms apart, and `covers` says
-that no JSON value gets lost on the way, whatever is asked and in whatever order. Who asks is not trusted.
+What `JSON.parse` returns for a text that nobody knows gets a form only where a step asks: first the kind of value, then for an object whether it has a property of some
+name. What is there is such an unknown again (spec 027 FR5). An `Answer` is such a form, and stands for all JSON values that have it. Each `Question` takes one of the
+forms apart, and `covers` says that no JSON value gets lost on the way, whatever is asked and in whatever order. Who asks is not trusted.
 
-Of an Array, too, only what is asked costs a case: it never has a property `user`, whatever its elements are. Where a step asks for its length or for an element, it has a form for each
-length up to `mostElements`. All longer ones are one form, `longer`, so that whoever says nothing of them has to say so.
+Of an Array, too, only what is asked costs a case: it never has a property `user`, whatever its elements are, and its length is a whole number that nobody knows. Where a
+step asks for an element, it has a form for each length up to `mostElements`. All longer ones are one form, `longer`, so that whoever says nothing of them has to say so.
 -/
 
 namespace Facts.Json

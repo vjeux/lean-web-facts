@@ -5,8 +5,9 @@ import Facts.Pages.AnswerHost
 /-!
 # No answer breaks a page
 
-A `Plan` says how a page with unknown answers goes on: where an answer comes, where `JSON.parse` reads one, which questions are asked of it there, and which terms and questions about Numbers
-and Strings there are. `check` runs the page once for each case, with unknowns. Whoever makes the plan is not trusted (`check_sound`, spec 027 FR6).
+A `Plan` says how a page with unknown answers goes on: where an answer comes, where `JSON.parse` reads one, which questions are asked of it there, and which terms and
+questions about Numbers and Strings there are. `check` runs the page once for each case, with unknowns. Whoever makes the plan is not trusted (`check_sound`, spec 027
+FR6).
 -/
 
 namespace Facts.Answers
@@ -194,7 +195,8 @@ def callsParse (P : Machine.Program) {K : Knowledge sorts} (c : Config (Page.M p
     | _ => false
   | _ => false
 
-/-- A call of ParseJSON with a text that nobody knows: where it is, to which local its result goes, the Symbol of the text, and where the prototypes are that new objects get. -/
+/-- A call of ParseJSON with a text that nobody knows: where it is, to which local its result goes, the Symbol of the text, and where the prototypes are that new objects
+get. -/
 structure Call where
   alg : AlgId
   pc : Nat
@@ -349,7 +351,8 @@ def Small.isQuiet (a : Small) : Bool := !a.log.any Noted.isError
 def withText (p : EcmaEngine.Profile) (K : Knowledge sorts) (n k : Nat) : Knowledge sorts := K.more n k [] [.string (mostUnits (Page.M p))]
 
 mutual
-/-- Whether the plan is one for the page from here on, and no case of it comes to an error that nobody catches. The numbers from `k` on are free for unknowns, and no cell may get one. -/
+/-- Whether the plan is one for the page from here on, and no case of it comes to an error that nobody catches. The numbers from `k` on are free for unknowns, and no cell
+may get one. -/
 def check (P : Machine.Program) (budget : Nat) : Plan → Knowledge sorts → Nat → Small → Bool
   | .ends, K, k, a => match runs (p := p) P budget K k a with
     | some (.ends c) => (ofConf c).isQuiet
@@ -552,8 +555,8 @@ theorem At.waits {P : Machine.Program} (h : At (p := p) K k a F d) (hw : Whole K
     obtain rfl : f' = f := by rw [hf] at hf'; injection hf' with _ e; exact e.symm
     exact ⟨G, hG, all ch true (by unfold standsFor; rw [ht]; exact ⟨rfl, hu t rfl⟩)⟩
 
-/-- spec 027 FR6: where the check says yes to a plan, no list of choices leads to an error that nobody catches, and no run ends because the model gives up. What `JSON.parse` does is taken
-for granted (`ParsesJson`). -/
+/-- spec 027 FR6: where the check says yes to a plan, no list of choices leads to an error that nobody catches, and no run ends because the model gives up. What
+`JSON.parse` does is taken for granted (`ParsesJson`). -/
 theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (json : ParsesJson (p := p) (answers := Intl.Zones.answers p) P (hostOps (Page.M p))) {budget : Nat} :
     ∀ (plan : Plan) {K : Knowledge sorts} {k : Nat} {a : Small} {F : Filling sorts} {d : Config (Page.M p) (hostOps (Page.M p))}, check (p := p) P budget plan K k a = true →
       At (p := p) K k a F d → Whole K a → Safe (page p P) d
@@ -730,6 +733,20 @@ theorem checkPage_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M 
   simp only [Bool.and_eq_true] at h
   obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, hc⟩ := h
   exact .before (comesTo_sound hd) (check_sound right json plan hc (smallOf_at ha).1 ⟨h₁, h₂, h₃, Nat.blt_eq.mp h₄⟩)
+
+
+/-! ## In every browser -/
+
+/-- In the engine of each browser, whatever texts the answers are: no error is reported that nobody catches, and no run ends because the model gives up. -/
+def NoAnswerBreaks (src : Source) : Prop := ∀ p ∈ Page.browsers, Safe (page p) ((page p).start src)
+
+/-- What is taken for granted of `JSON.parse` on this page, in each engine. -/
+def JsonIsParsed : Prop := ∀ p ∈ Page.browsers, ParsesJson (p := p) (answers := Intl.Zones.answers p) (program p).plain (hostOps (Page.M p))
+
+/-- spec 027 FR6: no answer breaks a page that has a plan which the check says yes to, in each engine. -/
+theorem never_throws (json : JsonIsParsed) {budget : Nat} {src : Source} {plan : EcmaEngine.Profile → Plan}
+    (h : ∀ p ∈ Page.browsers, checkPage (p := p) (program p).plain budget src (plan p) = true) : NoAnswerBreaks src := fun p hp =>
+  checkPage_sound (Summary.all_right (has_steps p) (Click.has_room p hp) (Click.has_bits p hp)) (json p hp) (h p hp)
 
 
 end
