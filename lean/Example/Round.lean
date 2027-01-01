@@ -17,13 +17,15 @@ abbrev Js : Model := EcmaEngine.model .v8
 
 /-- `for (; index < text.length; index++) html += text.charCodeAt(index) === 60 ? "&lt;" : text.slice(index, index + 1)`
 
-The values are `index` and `html`, and then the text, which is the same in every round. What is computed in a round follows them. -/
+The values are `index` and `html`, and then the text, which is the same in every round. -/
 def escape : Facts.Round :=
-  .term .length [.at 2] <| .ask .less [.at 0, .at 3]
-    (.term .sum [.at 0, .int 1] <| .term .unit [.at 2, .at 0] <| .term .toNumber [.at 5] <| .ask (.same .strict) [.at 6, .num 60]
-      (.term .concat [.at 1, .text (u%"&lt;").units] <| .again [.at 4, .at 7])
-      (.term .part [.at 2, .at 0, .at 4] <| .term .concat [.at 1, .at 7] <| .again [.at 4, .at 8]))
-    (.leave [.at 0, .at 1])
+  let gives (op : Op) (args : List Atom) : Atom := .app op (.of args)
+  let next := gives .sum [.at 0, .int 1]
+  .ask .less (.of [.at 0, gives .length [.at 2]])
+    (.ask (.same .strict) (.of [gives .toNumber [gives .unit [.at 2, .at 0]], .num 60])
+      (.again (.of [next, gives .concat [.at 1, .text (u%"&lt;").units]]))
+      (.again (.of [next, gives .concat [.at 1, gives .part [.at 2, .at 0, next]]])))
+    (.leave (.of [.at 0, .at 1]))
 
 def text (s : Utf16) : Value Js := .str (Js.strLit s)
 
@@ -32,6 +34,6 @@ example : (Op.rounds escape 2 1).value [.math (.int 0), text u%"", text u%"a<b<"
   Op.rounds_value (n := 5) (ws := [.math (.int 4), text u%"a&lt;b&lt;"]) (by decide +kernel)
 
 /-- A loop that does something else is another operation. -/
-example : Op.rounds escape 2 1 ≠ Op.rounds (.leave [.at 0, .at 1]) 2 1 := by decide
+example : Op.rounds escape 2 1 ≠ Op.rounds (.leave (.of [.at 0, .at 1])) 2 1 := by decide
 
 end Example.Round

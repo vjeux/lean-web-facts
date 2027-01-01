@@ -28,17 +28,6 @@ inductive Side where
   | start | stop | both
 deriving DecidableEq, Repr
 
-/-- What a round of a loop works with: one of the values that it has, or a text or a number that is always the same. Its values are those that the round begins with, then those that are the same in
-every round, and then what was computed in this round, by their places. So two loops that do the same are equal, whatever their variables are called. -/
-inductive Atom where
-  | at (i : Nat)
-  | text (units : List Nat)
-  /-- an integer that is a mathematical value -/
-  | int (n : Int)
-  /-- the Number of an integer -/
-  | num (n : Int)
-deriving DecidableEq, Repr
-
 mutual
 /-- An operation on values of the language, or on integers that are mathematical values. -/
 inductive Op where
@@ -91,18 +80,37 @@ inductive Op where
   | truth
   /-- what a loop leaves at a place, when it begins with the first `vars` of the arguments. The others are the same in every round -/
   | rounds (round : Round) (vars i : Nat)
-/-- One round of a loop: what is computed in it, one after the other, and which questions are asked, until it leaves the loop or the next round begins, with these values. -/
+/-- What a round of a loop works with: one of the values that it has, a text or a number that is always the same, or what an operation gives for some of these. The values are those that the
+round begins with, and then those that are the same in every round, by their places. So two loops that do the same are equal, whatever their variables are called, in which order they
+compute, and what else they compute on the way. -/
+inductive Atom where
+  | at (i : Nat)
+  | text (units : List Nat)
+  /-- an integer that is a mathematical value -/
+  | int (n : Int)
+  /-- the Number of an integer -/
+  | num (n : Int)
+  | bool (b : Bool)
+  | app (op : Op) (args : Atoms)
+/-- Some of them, one after the other. -/
+inductive Atoms where
+  | nil
+  | cons (a : Atom) (as : Atoms)
+/-- One round of a loop: which questions are asked, until it leaves the loop or the next round begins, with these values. -/
 inductive Round where
-  | leave (to : List Atom)
-  | again (to : List Atom)
-  | term (op : Op) (args : List Atom) (rest : Round)
-  | ask (op : Op) (args : List Atom) (yes no : Round)
+  | leave (to : Atoms)
+  | again (to : Atoms)
+  | ask (op : Op) (args : Atoms) (yes no : Round)
 end
 
-deriving instance DecidableEq for Op, Round
-deriving instance Repr for Op, Round
+deriving instance DecidableEq for Op, Atom, Atoms, Round
+deriving instance Repr for Op, Atom, Atoms, Round
+
+def Atoms.of : List Atom → Atoms
+  | [] => .nil
+  | a :: as => .cons a (.of as)
 instance : Inhabited Op := ⟨.sum⟩
-instance : Inhabited Round := ⟨.leave []⟩
+instance : Inhabited Round := ⟨.leave .nil⟩
 
 variable {M : Model}
 
@@ -232,19 +240,6 @@ def rootOf (x : M.Number) : M.Number :=
 
 /-! ## What a loop gives -/
 
-/-- What an atom is among these values. -/
-def Atom.value (vs : List (Value M)) : Atom → Option (Value M)
-  | .at i => vs[i]?
-  | .text us => some (.str (M.strOfUnits us))
-  | .int n => some (.math (.int n))
-  | .num n => some (.num (M.numOf (.int n)))
-
-def Atom.values (vs : List (Value M)) : List Atom → Option (List (Value M))
-  | [] => some []
-  | a :: as => match a.value vs, Atom.values vs as with
-    | some w, some ws => some (w :: ws)
-    | _, _ => none
-
 /-- Where a round comes to: out of the loop, or to the next round, with these values. -/
 inductive Went (M : Model) where
   | left (vs : List (Value M))
@@ -317,17 +312,31 @@ noncomputable def Op.value : Op → List (Value M) → Option (Value M)
   | .truth, [.str s] => some (.bool (!(M.strUnits s).isEmpty))
   | .rounds round vars i, vs => (leaves (fun ws => round.goes (ws ++ vs.drop vars)) (vs.take vars)).bind (·[i]?)
   | _, _ => none
+/-- What an atom is, when the round has these values. -/
+noncomputable def Atom.value (vs : List (Value M)) : Atom → Option (Value M)
+  | .at i => vs[i]?
+  | .text us => some (.str (M.strOfUnits us))
+  | .int n => some (.math (.int n))
+  | .num n => some (.num (M.numOf (.int n)))
+  | .bool b => some (.bool b)
+  | .app op args => match args.values vs with
+    | some ws => op.value ws
+    | none => none
+noncomputable def Atoms.values (vs : List (Value M)) : Atoms → Option (List (Value M))
+  | .nil => some []
+  | .cons a as => match a.value vs, as.values vs with
+    | some w, some ws => some (w :: ws)
+    | _, _ => none
 /-- Where a round comes to with these values. -/
 noncomputable def Round.goes : Round → List (Value M) → Option (Went M)
-  | .leave to, vs => (Atom.values vs to).map .left
-  | .again to, vs => (Atom.values vs to).map .again
-  | .term op args rest, vs => match (Atom.values vs args).bind op.value with
-    | some w => rest.goes (vs ++ [w])
+  | .leave to, vs => (to.values vs).map .left
+  | .again to, vs => (to.values vs).map .again
+  | .ask op args yes no, vs => match args.values vs with
+    | some ws => match op.value ws with
+      | some (.bool true) => yes.goes vs
+      | some (.bool false) => no.goes vs
+      | _ => none
     | none => none
-  | .ask op args yes no, vs => match (Atom.values vs args).bind op.value with
-    | some (.bool true) => yes.goes vs
-    | some (.bool false) => no.goes vs
-    | _ => none
 end
 
 /-- What a loop gives is what it has when it leaves, in whatever number of rounds. -/
