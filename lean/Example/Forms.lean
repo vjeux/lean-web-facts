@@ -26,19 +26,21 @@ def hasSomeUser : Option Answer → Bool
   | _ => false
 
 def kind : List Asked := [⟨0, [], .kind⟩]
-def whetherUser : List Asked := kind ++ [⟨5, [], .name user⟩]
-def kindOfUser : List Asked := whetherUser ++ [⟨10, [0], .kind⟩]
+def whetherUser : List Asked := kind ++ [⟨6, [], .name user⟩]
+def kindOfUser : List Asked := whetherUser ++ [⟨7, [0], .kind⟩]
 
--- null, true, false, a Number, a String, an object, Arrays with no, one and two elements, and all longer ones
-#guard (forms kind).length == 10
-#guard isEmptyObject (forms kind)[5]?
+-- null, true, false, a Number, a String, an Array and an object
+#guard (forms kind).length == 7
+#guard isEmptyObject (forms kind)[6]?
 -- only the object is taken apart
-#guard (forms whetherUser).length == 11
-#guard hasNoUser (forms whetherUser)[9]?
-#guard hasSomeUser (forms whetherUser)[10]?
-#guard (forms kindOfUser).length == 20
+#guard (forms whetherUser).length == 8
+#guard hasNoUser (forms whetherUser)[6]?
+#guard hasSomeUser (forms whetherUser)[7]?
+#guard (forms kindOfUser).length == 14
+-- an Array with no, one and two elements, and all longer ones, but only where somebody asks for the length
+#guard (forms (kind ++ [⟨5, [], .size⟩])).length == 10
 
-/-- Every answer that is JSON has one of these twenty forms. -/
+/-- Every answer that is JSON has one of these fourteen forms. -/
 example (v : Value) : ∃ f ∈ forms kindOfUser, Has f v := covers _ v
 
 end Example.Forms

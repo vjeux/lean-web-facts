@@ -7,7 +7,8 @@ What `JSON.parse` returns for a text that nobody knows gets a form only where a 
 there is such an unknown again (spec 027 FR5). An `Answer` is such a form, and stands for all JSON values that have it. Each `Question` takes one of the forms apart, and `covers` says
 that no JSON value gets lost on the way, whatever is asked and in whatever order. Who asks is not trusted.
 
-An Array has a form of its own for each length up to `mostElements`. All longer ones are one form, `longer`, so that whoever says nothing of them has to say so.
+Of an Array, too, only what is asked costs a case: it never has a property `user`, whatever its elements are. Where a step asks for its length or for an element, it has a form for each
+length up to `mostElements`. All longer ones are one form, `longer`, so that whoever says nothing of them has to say so.
 -/
 
 namespace Facts.Json
@@ -30,6 +31,9 @@ inductive Answer where
   | bool (b : Bool)
   | number
   | string
+  /-- an Array with any number of elements -/
+  | list
+  /-- an Array with these elements -/
   | array (es : List Answer)
   /-- an Array with more elements than are looked at -/
   | longer
@@ -46,6 +50,7 @@ inductive Has : Answer → Value → Prop where
   | bool (b : Bool) : Has (.bool b) (.bool b)
   | number (x : sorts.Number) : Has .number (.number x)
   | string (s : Text) : Has .string (.string s)
+  | list (vs : List Value) : Has .list (.array vs)
   | array {es : List Answer} {vs : List Value} (size : vs.length = es.length) (each : ∀ (i : Nat) (e : Answer) (v : Value), es[i]? = some e → vs[i]? = some v → Has e v) :
       Has (.array es) (.array vs)
   | longer {vs : List Value} (h : mostElements < vs.length) : Has .longer (.array vs)
@@ -59,6 +64,8 @@ inductive Has : Answer → Value → Prop where
 inductive Question where
   /-- What kind of value is it? -/
   | kind
+  /-- How many elements has the Array? -/
+  | size
   /-- Has the object a property of this name? -/
   | name (s : Text)
 deriving DecidableEq
@@ -67,11 +74,15 @@ deriving DecidableEq
 abbrev Path := List Nat
 
 /-- All kinds of values. -/
-def kinds : List Answer := [.null, .bool true, .bool false, .number, .string, .object []] ++ (List.range (mostElements + 1)).map (fun n => .array (.replicate n .any)) ++ [.longer]
+def kinds : List Answer := [.null, .bool true, .bool false, .number, .string, .list, .object []]
+
+/-- An Array of each length. -/
+def sizes : List Answer := (List.range (mostElements + 1)).map (fun n => .array (.replicate n .any)) ++ [.longer]
 
 /-- The forms that a form is taken apart to. Where a question doesn't fit, the form stays. -/
 def Question.split : Question → Answer → List Answer
   | .kind, .any => kinds
+  | .size, .list => sizes
   | .name s, .object fs => [.object ((s, none) :: fs), .object ((s, some .any) :: fs)]
   | _, f => [f]
 
@@ -96,12 +107,16 @@ theorem split_covers {q : Question} {f : Answer} {v : Value} (h : Has f v) : ∃
     | number x => exact ⟨.number, by simp [Question.split, kinds], .number x⟩
     | string s => exact ⟨.string, by simp [Question.split, kinds], .string s⟩
     | object ps => exact ⟨.object [], by simp [Question.split, kinds], .object nofun nofun nofun⟩
-    | array vs =>
+    | array vs => exact ⟨.list, by simp [Question.split, kinds], .list vs⟩
+  | size =>
+    cases f <;> try exact ⟨_, List.mem_singleton_self _, h⟩
+    cases h with
+    | list vs =>
       by_cases hl : mostElements < vs.length
-      · exact ⟨.longer, by simp [Question.split, kinds], .longer hl⟩
+      · exact ⟨.longer, by simp [Question.split, sizes], .longer hl⟩
       · refine ⟨.array (.replicate vs.length .any), ?_, .array (by simp) fun i e w he hw => ?_⟩
-        · simp only [Question.split, kinds, List.mem_append, List.mem_map, List.mem_range]
-          exact .inl (.inr ⟨vs.length, by omega, rfl⟩)
+        · simp only [Question.split, sizes, List.mem_append, List.mem_map, List.mem_range]
+          exact .inl ⟨vs.length, by omega, rfl⟩
         · obtain rfl := (List.mem_replicate.1 (List.mem_of_getElem? he)).2
           exact .any _
   | name s =>
@@ -174,6 +189,7 @@ theorem ask_covers {q : Question} : ∀ {path : Path} {f : Answer} {v : Value}, 
     | bool => exact ⟨_, List.mem_singleton_self _, .bool _⟩
     | number => exact ⟨_, List.mem_singleton_self _, .number _⟩
     | string => exact ⟨_, List.mem_singleton_self _, .string _⟩
+    | list => exact ⟨_, List.mem_singleton_self _, .list _⟩
     | longer hl => exact ⟨_, List.mem_singleton_self _, .longer hl⟩
 
 /-! ## One question after the other -/
