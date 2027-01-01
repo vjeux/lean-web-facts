@@ -42,6 +42,8 @@ def answerOf (l : Pages.Loaded) (out : Source) : Bool × String := match l.compa
   | .ok n => (true, s!"the same in {n} states")
   | .error (.different what) => (false, s!"another {what}")
   | .error (.stopped why) => (false, s!"no certificate: {why}")
+  | .error (.goesOn ..) => (false, "no certificate: a loop goes on and on")
+  | .error .goesOnAlone => (false, "no certificate: a loop goes on and on in one of the scripts")
 
 /-- Why the check says no to a script on the page that prints: one of the two stops, or there is a first line that is another one. -/
 def whyNot (first out : Source) : String :=

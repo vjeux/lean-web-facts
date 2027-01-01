@@ -19,20 +19,118 @@ open Ecma Ecma.Machine EcmaEngine
 
 variable {p : EcmaEngine.Profile} {W : Watch p}
 
+/-! ## Loops
+
+A click can lead into a loop that goes round as often as the visitor has clicked, or that never ends. Then the place where a round begins is a state, too (`Watch.Next.runs`). Which
+loops need that is found by trying: one with a question in more than one of its rounds, when there are more questions than there can be, and one that goes round very often. -/
+
+/-- A loop: the algorithm that it is in, the step that each round begins with, and the node of the script's text that it belongs to, where there is one. -/
+structure Loop where
+  alg : AlgId
+  pc : Nat
+  node : Nat
+deriving DecidableEq, Repr
+
+/-- The loops of each of the two scripts whose rounds begin with a state. -/
+structure Loops where
+  one : List Loop := []
+  two : List Loop := []
+  /-- Whether a loop that asks nothing is left to itself. -/
+  isPatient : Bool := false
+deriving DecidableEq, Repr
+
+/-- The node of the text that the innermost activations work on, as a number. For a loop of the script it is a part of the loop, and for one of a built-in function the call. -/
+def nodeOf {S : Sorts} : List (Frame S) → Nat
+  | [] => 0
+  | .alg _ _ L _ :: fs => match L.toList.findSome? fun
+      | .node _ (.node id ..) => some (id + 1)
+      | _ => none with
+    | some n => n
+    | none => nodeOf fs
+  | _ :: fs => nodeOf fs
+
+/-- Whether a round of one of these loops begins here. -/
+def isRound {S : Sorts} : List Loop → List (Frame S) → Bool
+  | [], _ => false
+  | ls, fs@(.alg id pc _ _ :: _) => ls.any fun l => Nat.beq l.pc pc && Nat.beq l.alg id && Nat.beq l.node (nodeOf fs)
+  | _, _ => false
+
+/-- The loops in the code of an algorithm: where a round begins, and where the code goes back to that. -/
+def loopsIn (P : Machine.Program) (alg : AlgId) : List (Nat × Nat) := match P.def? alg with
+  | some (.proc q) => q.code.toList.zipIdx.filterMap fun (l, i) => match l.instr with
+    | .loop back => some (i - back, i)
+    | _ => none
+  | _ => []
+
+/-- A loop that a run is in: how many activations there are down from that of the loop, where its code goes back, and how many rounds have begun. -/
+structure Going where
+  loop : Loop
+  depth : Nat
+  last : Nat
+  rounds : Nat
+
+/-- The loops that a run is in where it stops, or after so many steps, the innermost one first. -/
+def goingOf {M : Model} {H : HostOps M} (K : Knowledge M.toSorts) (ss : List (Summary M)) (P : Machine.Program) :
+    (budget : Nat) → (code : Std.HashMap Nat (List (Nat × Nat))) → List Going → Config M H → List Going
+  | 0, _, gs, _ => gs
+  | budget + 1, code, gs, c =>
+    let (gs, code) := match c.frames with
+      | .alg id pc _ _ :: _ =>
+        let (here, code) := match code[id]? with
+          | some here => (here, code)
+          | none => let here := loopsIn P id; (here, code.insert id here)
+        let depth := c.frames.length
+        -- without those that it has left
+        let gs := gs.dropWhile fun g => depth < g.depth || (depth == g.depth && (!Nat.beq g.loop.alg id || pc < g.loop.pc || g.last < pc))
+        match here.find? (·.1 == pc), gs with
+        | none, _ => (gs, code)
+        | some (_, last), g :: gs =>
+          if g.depth == depth && g.loop.pc == pc then ({ g with rounds := g.rounds + 1 } :: gs, code) else (⟨⟨id, pc, nodeOf c.frames⟩, depth, last, 1⟩ :: g :: gs, code)
+        | some (_, last), [] => ([⟨⟨id, pc, nodeOf c.frames⟩, depth, last, 1⟩], code)
+      | _ => (gs, code)
+    match K.call ss P c with
+    | some c => goingOf K ss P budget code gs c
+    | none => match K.step P H c with
+      | .next c => goingOf K ss P budget code gs c
+      | _ => gs
+
+/-- The loop that there are too many questions in: the one with a question in the most of its rounds, if these are two at least, and of several the outermost one. `asked` are the loops that
+a run was in at each of its questions. -/
+def loopOf (asked : List (List Going)) : Option Loop :=
+  let each := asked.flatMap List.reverse
+  let rounds := fun (g : Going) => ((each.filter fun h => decide (h.loop = g.loop) && h.depth == g.depth).map (·.rounds)).eraseDups.length
+  let most := (each.map rounds).foldl max 0
+  if most < 2 then none else (each.filter fun g => rounds g == most).foldl (fun best g => match best with
+    | some b => if g.depth < b.depth then some g else best
+    | none => some g) none |>.map (·.loop)
+
 /-- Why there is no certificate. -/
 inductive Failure where
   /-- The two scripts show different things, when the unknowns can be anything. -/
   | different (what : String)
   /-- The search doesn't know how to go on. -/
   | stopped (why : String)
+  /-- A loop of either script goes on and on, with a question in each round or without one. -/
+  | goesOn (one two : Loop)
+  /-- A loop goes on and on in one of the scripts alone. -/
+  | goesOnAlone
 deriving Inhabited
+
+/-- How many steps a run can have until somebody looks at how often its loops have gone round. Where a loop is left to itself, the run can have 20 times as many. -/
+def patience : Nat := 1000000
+
+/-- The outermost loop that has gone round very often. -/
+def longLoopOf (going : List Going) : Option Loop := (going.reverse.find? fun g => decide (1000 < g.rounds)).map (·.loop)
 
 /-! ## One event -/
 
-/-- Where a run stops: where the page waits again, or where something would have to be known. -/
+/-- Where a run stops: where the page waits again, where a round of a loop begins, where it has had `patience` steps, or where something would have to be known. `n` is how many steps there
+were until then. -/
 inductive Halt (W : Watch p) (K : Knowledge sorts) (agent : Ref) where
   | waits (c : W.Small K agent)
-  | lacks (c : W.Small K agent) (op : Op) (args : List (Val sorts))
+  | round (n : Nat) (c : W.Small K agent)
+  | long (n : Nat) (c : W.Small K agent)
+  | lacks (n : Nat) (c : W.Small K agent) (op : Op) (args : List (Val sorts))
   | fails (why : String)
 
 def describe : Stop → String
@@ -49,37 +147,46 @@ def whereIs {S : Sorts} (fs : List (Frame S)) : String :=
     | .resumed .. => "…"
   s!"at {" < ".intercalate steps}"
 
-/-- The same for any model and any host. They are arguments of this function, so what they can do is made once for a run, and not for every step. -/
-def haltOf {M : Model} {H : HostOps M} {α : Type} (K : Knowledge M.toSorts) (ss : List (Summary M)) (P : Machine.Program) (waits : Config M H → α)
-    (lacks : Config M H → Op → List (Value M) → α) (fails : String → α) : (budget : Nat) → Config M H → α
-  | 0, _ => fails "too many steps"
-  | n + 1, c => match K.call ss P c with
-    | some c => haltOf K ss P waits lacks fails n c
-    | none => match K.lacksToCall ss P c with
-      | some (op, args) => lacks c op args
-      | none => match K.step P H c with
-        | .next c => haltOf K ss P waits lacks fails n c
-        -- The configuration that comes back is where the run is. Nobody has the one from before then, so its store is changed in place.
-        | .needs c _ => waits c
-        | .done _ _ => fails "the page ends"
-        | .stop why c => match K.lacksToStep P c with
-          | some (op, args) => lacks c op args
-          | none => fails s!"{describe why} {whereIs c.frames}"
+/-- The same for any model and any host. They are arguments of this function, so what they can do is made once for a run, and not for every step. `n` is how many steps there were. -/
+def haltOf {M : Model} {H : HostOps M} {α : Type} (K : Knowledge M.toSorts) (ss : List (Summary M)) (P : Machine.Program) (loops : List Loop) (waits : Config M H → α)
+    (round long : Nat → Config M H → α) (lacks : Nat → Config M H → Op → List (Value M) → α) (fails : String → α) : (budget n : Nat) → Config M H → α
+  | 0, _, _ => fails "too many steps"
+  | budget + 1, n, c => match !Nat.beq n 0 && isRound loops c.frames, Nat.beq n patience with
+    | true, _ => round n c
+    | false, true => long n c
+    | false, false => match K.call ss P c with
+      | some c => haltOf K ss P loops waits round long lacks fails budget (n + 1) c
+      | none => match K.lacksToCall ss P c with
+        | some (op, args) => lacks n c op args
+        | none => match K.step P H c with
+          | .next c => haltOf K ss P loops waits round long lacks fails budget (n + 1) c
+          -- The configuration that comes back is where the run is. Nobody has the one from before then, so its store is changed in place.
+          | .needs c _ => waits c
+          | .done _ _ => fails "the page ends"
+          | .stop why c => match K.lacksToStep P c with
+            | some (op, args) => lacks n c op args
+            | none => fails s!"{describe why} {whereIs c.frames}"
 
-def runUntil {K : Knowledge sorts} {agent : Ref} (budget : Nat) (c : W.Small K agent) : Halt W K agent :=
-  haltOf (M := Page.M p) K Summary.all W.page.P .waits .lacks .fails budget c
+def runUntil {K : Knowledge sorts} {agent : Ref} (loops : List Loop) (budget n : Nat) (c : W.Small K agent) : Halt W K agent :=
+  haltOf (M := Page.M p) K Summary.all W.page.P loops .waits .round .long .lacks .fails budget n c
 
-/-- A run where an event has just happened in a state. -/
-def begun (K : Knowledge sorts) (a : W.State) (x : W.Event) : Option (W.Small K a.agent) :=
-  match Knowledge.step (M := Page.M p) K W.page.P (W.host K a.agent) (a.small K) with
-  | .needs _ f => f x
-  | _ => none
+/-- A run where an event has just happened in a state, or from a state on the way, where none happens. -/
+def begun (K : Knowledge sorts) (a : W.State) : Option W.Event → Option (W.Small K a.agent)
+  | some x => match Knowledge.step (M := Page.M p) K W.page.P (W.host K a.agent) (a.small K) with
+    | .needs _ f => f x
+    | _ => none
+  | none => some (a.small K)
 
 /-- All that can happen in a state. -/
 def happening (K : Knowledge sorts) (a : W.State) : List W.Event :=
   match Knowledge.calls (M := Page.M p) K W.page.P (a.small K) with
   | some (alg, args, σ) => W.events alg args σ a.host
   | none => []
+
+/-- Whether the page waits in a state. -/
+def isWaiting (K : Knowledge sorts) (a : W.State) : Bool := match Knowledge.step (M := Page.M p) K W.page.P (W.host K a.agent) (a.small K) with
+  | .needs _ _ => true
+  | _ => false
 
 /-- The same run, for which something else is known. -/
 def knowing {K : Knowledge sorts} {agent : Ref} (K' : Knowledge sorts) (c : W.Small K agent) : W.Small K' agent := ⟨c.frames, c.context, c.agent, c.store, c.host, c.steps⟩
@@ -112,40 +219,77 @@ def Setting.two (S : Setting W) (here : S.ground.Place) (K : Knowledge sorts) (a
   let two := copy S.copies here b
   { one, two, content := (({} : Content).addCopy S.copies S.ground (isString K) one).addCopy S.copies S.ground (isString K) two }
 
+/-- Where a script comes to: the state, what it has logged on the way, how far that is, and whether the page waits there. -/
+structure Came (W : Watch p) where
+  state : W.State
+  said : List (Said sorts)
+  far : Watch.Far
+  waits : Bool
+
+/-- Where both scripts come to in one case, how far that is for either, and what is known there. -/
+structure Leaf (W : Watch p) where
+  two : Two W
+  farOne : Watch.Far
+  farTwo : Watch.Far
+  known : Knowledge sorts
+
 /-- A run from where an event has just happened in a state, on its own, while others go on. -/
-def runFrom (S : Setting W) (K : Knowledge sorts) (a : W.State) (x : W.Event) : Task (Option (Halt W K a.agent)) := Task.spawn fun _ => (begun K a x).map (runUntil S.budget)
+def runFrom (S : Setting W) (loops : List Loop) (K : Knowledge sorts) (a : W.State) (x : Option W.Event) : Task (Option (Halt W K a.agent)) :=
+  Task.spawn fun _ => (begun K a x).map (runUntil loops S.budget 0)
+
+/-- How a loop goes on that a run from a state is in. -/
+def goingFrom (budget : Nat) (K : Knowledge sorts) (a : W.State) (x : Option W.Event) : List Going := match begun K a x with
+  | some c => goingOf (M := Page.M p) K Summary.all W.page.P budget {} [] c
+  | none => []
+
+/-- There are too many questions after an event in the states `a` and `b` of the two scripts. `asked` is what was known at each of them. Both go through their loops side by side, so the
+loop of the second script is the one that it is in when it knows as much. -/
+def tooMany (S : Setting W) (a b : W.State) (x : Option W.Event) (asked : List (Knowledge sorts)) : Failure :=
+  match loopOf (asked.map fun K => goingFrom S.budget K a x), loopOf (asked.map fun K => goingFrom S.budget K b x) with
+  | some l, some l' => .goesOn l l'
+  | _, _ => .stopped "too many questions"
 
 /-- The cases of an event in the states `a` and `b` of the two scripts, with the states that it leads to and what is known there. `first` is where the first script came to, when it is
-the second one's turn. `n` is the number of the next term, and `depth` how many more questions there can be. With an answer both scripts begin again, since what they made before it can look
-another way with it: where the answer says that a count is 3, its text is "3". The check goes the same way, with all answers from the beginning. `second` is a run of the second script
-that began together with the first one. It counts when the first one comes to its end with what is known at the beginning. -/
-partial def casesOf (S : Setting W) (a b : W.State) (x : W.Event) (K : Knowledge sorts) (n depth : Nat) (first : Option (W.State × List (Said sorts)))
-    (second : Option (Task (Option (Halt W K b.agent)))) {agent : Ref} (run : Halt W K agent) : Except Failure (Cases sorts (Two W × Knowledge sorts)) := do
+the second one's turn. `n` is the number of the next term, and `depth` how many more questions there can be. `asked` is what was known at each question until now, the last one first. With an
+answer both scripts begin again, since what they made before it can look another way with it: where the answer says that a count is 3, its text is "3". The check goes the same way, with all
+answers from the beginning. `second` is a run of the second script that began together with the first one. It counts when the first one comes to its end with what is known at the beginning. -/
+partial def casesOf (S : Setting W) (L : Loops) (a b : W.State) (x : Option W.Event) (K : Knowledge sorts) (n depth : Nat) (asked : List (Knowledge sorts)) (first : Option (Came W))
+    (second : Option (Task (Option (Halt W K b.agent)))) {agent : Ref} (run : Halt W K agent) : Except Failure (Cases sorts (Leaf W)) := do
+  let came (c : Came W) : Except Failure (Cases sorts (Leaf W)) := match first with
+    | none => do
+      let some run := (second.getD (runFrom S L.two K b x)).get | throw (.stopped "the second script doesn't wait")
+      casesOf S L a b x K n depth asked (some c) none run
+    | some c' => do
+      if c'.waits ≠ c.waits then throw (.stopped "one script goes round a loop where the other one doesn't")
+      if c'.said ≠ c.said then throw (.different "log")
+      return .leaf { two := S.two S.ground.itself K c'.state c.state, farOne := c'.far, farTwo := c.far, known := K }
   match run with
   | .fails why => throw (.stopped why)
-  | .waits w => match first with
-    | none =>
-      let some run := (second.getD (runFrom S K b x)).get | throw (.stopped "the second script doesn't wait")
-      casesOf S a b x K n depth (some (ofSmall w, W.said w.host)) none run
-    | some (one, said) =>
-      if said ≠ W.said w.host then throw (.different "log")
-      return .leaf (S.two S.ground.itself K one (ofSmall w), K)
-  | .lacks c op args =>
+  | .waits w => came { state := ofSmall w, said := W.said w.host, far := .toWait S.budget, waits := true }
+  | .long steps c =>
+    match L.isPatient, longLoopOf (goingFrom patience K a x), longLoopOf (goingFrom patience K b x) with
+    | false, some l, some l' => throw (.goesOn l l')
+    | false, some _, none | false, none, some _ => throw .goesOnAlone
+    -- one step more, and nobody looks at it again
+    | _, _, _ => casesOf S L a b x K n depth asked first second (runUntil (if first.isNone then L.one else L.two) (if L.isPatient then 20 * patience else S.budget) (steps + 1) c)
+  | .round steps w => came { state := ofSmall w, said := W.said w.host, far := .steps steps, waits := false }
+  | .lacks steps c op args =>
     let some shapes := Knowledge.shapesOf (M := Page.M p) K args | throw (.stopped "something is unknown that nothing is known of")
     if op.asks shapes then
-      if depth = 0 then throw (.stopped "too many questions")
+      let asked := K :: asked
+      if depth = 0 then throw (tooMany S a b x asked)
       let branch := fun (answer : Bool) => do
         let K' := Knowledge.assume (M := Page.M p) K op args answer
         let some c := begun K' a x | throw (.stopped "the first script doesn't wait")
-        let second := runFrom S K' b x
-        casesOf S a b x K' n (depth - 1) none (some second) (runUntil S.budget c)
+        let second := runFrom S L.two K' b x
+        casesOf S L a b x K' n (depth - 1) asked none (some second) (runUntil L.one S.budget 0 c)
       return .ask op args (← branch true) (← branch false)
     else match Knowledge.shapeOfTerm (M := Page.M p) K op args with
       | none => throw (.stopped s!"nothing is known of {repr op}")
       | some shape =>
         let t : Term sorts := ⟨termBase + n, op, args, shape⟩
         let K' := Knowledge.also (M := Page.M p) K t
-        return .term t (← casesOf S a b x K' (n + 1) depth first none (runUntil S.budget (knowing K' c)))
+        return .term t (← casesOf S L a b x K' (n + 1) depth asked first none (runUntil (if first.isNone then L.one else L.two) S.budget steps (knowing K' c)))
 
 /-! ## States with unknowns -/
 
@@ -283,86 +427,119 @@ structure Way where
   limit : Nat
 
 /-- Where the page is when it comes to a state: one of the list, or a new one at its end. -/
-def settle (budget : Nat) (C : Copies W) (ground : Exact.Ground) (opened : Opened) (way : Way) : Two W × Knowledge sorts → StateT (Array (Draft W)) (Except Gap) Watch.Turn := fun (t, K) => do
+def settle (C : Copies W) (ground : Exact.Ground) (opened : Opened) (way : Way) : Leaf W → StateT (Array (Draft W)) (Except Gap) Watch.Turn := fun ⟨t, farOne, farTwo, K⟩ => do
   let list ← get
+  let turn := fun next values => { farOne, farTwo, next, tableOne := t.one.table, tableTwo := t.two.table, values : Watch.Turn }
   for d in list, i in [0:list.size] do
-    if let some values := d.values K t.content then return { farOne := .toWait budget, farTwo := .toWait budget, next := i, tableOne := t.one.table, tableTwo := t.two.table, values }
+    if let some values := d.values K t.content then return turn i values
   let u := opened.unknownIn t.content
   if let some c := u.wider (p := p) way.isApart way.limit (list.toList.map (·.content)) K t.content then throw (.wider t.content.rest c)
   let d := draft C ground u t
   let some values := d.values K t.content | throw (.failed (.stopped "a state that isn't itself"))
   set (list.push d)
-  return { farOne := .toWait budget, farTwo := .toWait budget, next := list.size, tableOne := t.one.table, tableTwo := t.two.table, values }
+  return turn list.size values
 
-/-- How many questions there can be after one event. -/
+/-- How many questions there can be after one event, or in one round of a loop that begins with a state. -/
 def mostQuestions : Nat := 8
 
-/-- What can happen in a state of the list, and where it leads. Nothing of that depends on the other states, so it is done once for each. -/
-abbrev Tried (W : Watch p) := List (W.Event × Cases sorts (Two W × Knowledge sorts))
+/-- What comes next in a state of the list, and where it leads: each event, or the run itself where the page is on its way. Nothing of that depends on the other states, so it is done once
+for each. -/
+inductive Tried (W : Watch p) where
+  | waits (events : List (W.Event × Cases sorts (Leaf W)))
+  | runs (cases : Cases sorts (Leaf W))
 
-def tryAll (S : Setting W) (d : Draft W) : Except Failure (Tried W) := do
+def tryAll (S : Setting W) (L : Loops) (d : Draft W) : Except Failure (Tried W) := do
   let K := Watch.knownIn p d.unknowns
+  let one := fun (x : Option W.Event) =>
+    let second := runFrom S L.two K d.two x
+    match begun K d.one x with
+    | some c => casesOf S L d.one d.two x K 0 mostQuestions [] none (some second) (runUntil L.one S.budget 0 c)
+    | none => throw (.stopped "the first script doesn't wait")
+  if !isWaiting K d.one then return .runs (← one none)
   match W.sight K d.one.store d.one.host, W.sight K d.two.store d.two.host with
   | some s, some s' => if s ≠ s' then throw (.different "document")
   | _, _ => throw (.stopped "nobody knows what one sees")
   let first := happening K d.one
   let second := happening K d.two
   unless first.all second.contains && second.all first.contains do throw (.different "choice of what can happen")
-  let tried := first.map fun x => (x, Task.spawn fun _ =>
-    let second := runFrom S K d.two x
-    match begun K d.one x with
-    | some c => casesOf S d.one d.two x K 0 mostQuestions none (some second) (runUntil S.budget c)
-    | none => throw (.stopped "the first script doesn't wait"))
-  tried.mapM fun (x, cases) => return (x, ← cases.get)
+  let tried := first.map fun x => (x, Task.spawn fun _ => one (some x))
+  return .waits (← tried.mapM fun (x, cases) => return (x, ← cases.get))
 
-/-- What was tried until now, or is being tried. -/
-abbrev Cache (W : Watch p) := Array (Draft W × Task (Except Failure (Tried W)))
+/-- What was tried until now, or is being tried, each with the loops whose rounds began with a state. -/
+abbrev Cache (W : Watch p) := Array (Loops × Draft W × Task (Except Failure (Tried W)))
 
 /-- Begins to try some states, those that nobody has tried yet, side by side. -/
-def begins (S : Setting W) (ds : List (Draft W)) : StateM (Cache W) Unit := do
+def begins (S : Setting W) (L : Loops) (ds : List (Draft W)) : StateM (Cache W) Unit := do
   for d in ds do
-    unless (← get).any fun e => d.isSame e.1 do modify (·.push (d, Task.spawn fun _ => tryAll S d))
+    unless (← get).any fun e => decide (L = e.1) && d.isSame e.2.1 do modify (·.push (L, d, Task.spawn fun _ => tryAll S L d))
 
 def lifted {ε σ α : Type} : Except ε α → ExceptT ε (StateM σ) α
   | .ok a => return a
   | .error e => throw e
 
-/-- All states that the page comes to from the first one, if there are `most` at most, and the cases of their events. What was tried before is kept. -/
-def close (S : Setting W) (way : Way) (most : Nat) (opened : Opened) (t : Two W) : ExceptT Gap (StateM (Cache W)) W.Certificate := do
+/-- All states that the page comes to from the first one, if there are `most` at most, and the cases of what comes next in each. What was tried before is kept. -/
+def close (S : Setting W) (L : Loops) (way : Way) (most : Nat) (opened : Opened) (t : Two W) : ExceptT Gap (StateM (Cache W)) W.Certificate := do
   let first := draft S.copies S.ground (opened.unknownIn t.content) t
   let some values := first.values Knowledge.nothing t.content | throw (.failed (.stopped "a first state that isn't itself"))
   let mut list := #[first]
   let mut places : Array W.Place := #[]
   for i in [0:most] do
     let some d := list[i]? | break
-    begins S (list.toList.drop i |>.take (most - i))
-    let tried := (((← get).find? fun e => d.isSame e.1).map fun e => e.2.get).getD (tryAll S d)
-    let mut events := []
-    for (x, cases) in ← lifted (tried.mapError .failed) do
-      let (cases, list') ← lifted ((mapCases (settle S.budget S.copies S.ground opened way) cases).run list)
-      list := list'
-      events := events ++ [(x, cases)]
-    places := places.push { unknowns := d.unknowns, one := d.one, two := d.two, next := .waits events }
+    begins S L (list.toList.drop i |>.take (most - i))
+    let tried := (((← get).find? fun e => decide (L = e.1) && d.isSame e.2.1).map fun e => e.2.2.get).getD (tryAll S L d)
+    let settled := fun cases list => (mapCases (settle S.copies S.ground opened way) cases).run list
+    let next ← match ← lifted (tried.mapError .failed) with
+      | .runs cases => do
+        let (cases, list') ← lifted (settled cases list)
+        list := list'
+        pure (.runs cases)
+      | .waits each => do
+        let mut events := []
+        for (x, cases) in each do
+          let (cases, list') ← lifted (settled cases list)
+          list := list'
+          events := events ++ [(x, cases)]
+        pure (.waits events)
+    places := places.push { unknowns := d.unknowns, one := d.one, two := d.two, next }
   if places.size < list.size then throw (.failed (.stopped s!"more than {most} states"))
   return { places, first := 0, tableOne := t.one.table, tableTwo := t.two.table, values }
 
 /-- The same, with as much unknown as it takes. -/
-def closeWith (S : Setting W) (way : Way) (most : Nat) (t : Two W) : (rounds : Nat) → Opened → ExceptT Failure (StateM (Cache W)) W.Certificate
+def closeWith (S : Setting W) (L : Loops) (way : Way) (most : Nat) (t : Two W) : (rounds : Nat) → Opened → ExceptT Failure (StateM (Cache W)) W.Certificate
   | 0, _ => throw (.stopped "there is always more that has to be unknown")
   | n + 1, opened => do
-    match ← (close S way most opened t).run with
+    match ← (close S L way most opened t).run with
     | .ok cert => return cert
     | .error (.failed why) => throw why
-    | .error (.wider rest c) => closeWith S way most t n (opened.insert rest (c :: (opened.getD rest []).filter fun d => !d.isIn c))
+    | .error (.wider rest c) => closeWith S L way most t n (opened.insert rest (c :: (opened.getD rest []).filter fun d => !d.isIn c))
+
+/-- The same, where the rounds of a loop begin with a state when it has too many questions, for `n` loops of a script at most. At first each state is a place where the page waits. -/
+def closeLoops (S : Setting W) (way : Way) (most : Nat) (t : Two W) : (n : Nat) → Loops → ExceptT Failure (StateM (Cache W)) W.Certificate
+  | 0, _ => throw (.stopped "a loop goes on and on")
+  | n + 1, L => do
+    let found : Except Failure W.Certificate ← ExceptT.lift (closeWith S L way most t 32 {}).run
+    -- a loop of a known length can go round very often, too
+    let alone := fun (why : Failure) => if L.isPatient then throw why else tryCatch (closeLoops S way most t n { L with isPatient := true }) fun _ => throw why
+    match found with
+    | .ok cert => return cert
+    | .error (.goesOn l l') =>
+      if L.one.contains l && L.two.contains l' then throw (.stopped "too many questions in one round of a loop") else
+        tryCatch (closeLoops S way most t n { L with one := L.one.insert l, two := L.two.insert l' }) fun why => if L.one.isEmpty then alone why else throw why
+    | .error .goesOnAlone => alone .goesOnAlone
+    | .error why => throw why
 
 /-- How many values are few, one after the other. A page can have a count that comes back and a number that grows for ever, such as that of its last timer, and the second one has more values. -/
 def limits : List Nat := [2, 3, 5, 8]
 
+/-- How many loops of a script can begin their rounds with a state. -/
+def mostLoops : Nat := 8
+
 /-- A certificate for two scripts from where the page waits for the first time. If a Number with few values is taken for any Number, something can look possible that isn't. So the
-search tries again with classes of states that are kept apart, and with more values. -/
+search tries again with classes of states that are kept apart, and with more values. At last no Number is taken for any other one. Then a loop that goes round as often as a page counts has
+no end, so no state is in one. -/
 def certify (S : Setting W) (most : Nat) (c d : W.Conf) : Except Failure W.Certificate :=
   let t := S.two S.inPage Knowledge.nothing (ofConf S.copies c) (ofConf S.copies d)
-  let try_ := fun isApart limit => closeWith S ⟨isApart, limit⟩ most t 32 {}
+  let try_ := fun isApart limit => closeLoops S ⟨isApart, limit⟩ most t (if limit < most then mostLoops else 1) {}
   ((limits.foldr (fun limit rest => tryCatch (try_ false limit) fun _ => tryCatch (try_ true limit) fun _ => rest) (try_ false most)).run.run #[]).1
 
 end Facts.Certify

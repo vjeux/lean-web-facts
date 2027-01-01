@@ -1,0 +1,2 @@
+// The same with names for one round each.
+var n=0,b=document.getElementById("button");b.addEventListener("click",()=>{n++;let c=0;for(let i=0;i<n;i++)for(let j=0;j<i;j++)c++;b.textContent=`${c} pairs`});
