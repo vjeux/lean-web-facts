@@ -1,4 +1,5 @@
 import EcmaEngine.Model
+import Facts.Escape
 import Facts.Operation
 import Facts.Source
 
@@ -54,14 +55,8 @@ deriving Inhabited
 /-- The text of a Number, as `"" + x` has it. -/
 def numberText (x : Binary64) : Units := Facts.numberUnits (M := EcmaEngine.model .v8) x
 
-/-- `escapeTextForBrowser`, line 237 -/
-def escape (s : Units) : Units := s.flatMap fun
-  | 0x22 => "&quot;"
-  | 0x26 => "&amp;"
-  | 0x27 => "&#x27;"
-  | 0x3C => "&lt;"
-  | 0x3E => "&gt;"
-  | u => [u]
+/-- `escapeTextForBrowser`, line 237: `&quot;`, `&amp;`, `&#x27;`, `&lt;` and `&gt;` stand in the place of five characters. -/
+def escape (s : Units) : Units := Facts.escapeUnits s
 
 def isUpper (u : Nat) : Bool := 0x41 ≤ u && u ≤ 0x5A
 def isLower (u : Nat) : Bool := 0x61 ≤ u && u ≤ 0x7A

@@ -59,7 +59,7 @@ On the same day, with React 19.3.1 and React DOM 19.3.1 as npm has them, in Node
 | FR4 | `theorem Facts.Exact.later_call` says it for a call that changes nothing; `def Facts.Exact.Skips` is the place where it is used; TODO a fact about `jsx` of React 19.3.1, and a page whose check uses it | proof, conformance |
 | FR5 | TODO | conformance |
 | FR6 | TODO a check that refuses a fact about another version | conformance |
-| FR7 | `def ReactDom.html` is the description of what a server writes, `lake exe react-dom-check html` holds it against React with random trees; TODO the same for events and states | conformance |
+| FR7 | `def ReactDom.html` is the description of what a server writes, with `def Facts.escapeUnits` for a text (`theorem Facts.escapeText_units`: the same on the text of Lean), `lake exe react-dom-check html` holds it against React with random trees; TODO the same for events and states | conformance |
 | FR8 | TODO | proof |
 | FR9 | TODO | proof |
 | FR10 | TODO a function that calls itself, and one that pushes to an Array, each with its theorem for every tree, in `lean/Example` | proof |
