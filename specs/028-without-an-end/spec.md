@@ -44,3 +44,19 @@ Proposed by the agent that builds it, Jan 1 2027.
 ### DEC-2 — The loop comes with the list
 
 A list of known length is run element by element, as before. So the induction over the elements (FR3) is made for these lists and not before them.
+
+### DEC-3 — A text that grows without an end comes to the engine's limit
+
+A String can't be longer than an engine allows. So a page that makes a text longer with each click comes to that limit, and a theorem about *however often* has to say what it does there. Where two texts are put together and it isn't known that they fit, the run MUST ask whether they do. Then it goes on once with a text that is not longer than the limit, and once with what the engine does when a text is too long.
+
+What the engines do in lean-web's model, run with their own limits on a page that doubles a text with each click:
+
+| Engine | Longest String, in code units | The last click that fits | The click after it |
+|---|---|---|---|
+| V8 | 536,870,888 | 28 | a *RangeError*, and the page goes on |
+| SpiderMonkey | 1,073,741,822 | 29 | the run stops: the model has no error there |
+| JavaScriptCore | 2,147,483,647 | 30 | a *RangeError*, and the page goes on |
+
+SpiderMonkey throws an *InternalError* there, which the standard doesn't have, and lean-web's model of it has none yet. A run that stops so says nothing about the script (spec 010 FR4), so no page with such a text can be *the same* in all three engines until the model has that error. Until then the check says *no certificate* for SpiderMonkey. Two runs that stop at the same limit don't count as the same: the statement would be weaker, and it's what everybody reads.
+
+Decided by the coordinator, Jan 1 2027: the model gets the error, the statement isn't weakened.
