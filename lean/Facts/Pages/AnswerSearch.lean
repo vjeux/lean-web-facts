@@ -265,11 +265,13 @@ structure Found where
   examples : List Example := []
   /-- cases about which nothing is known, and why -/
   unclear : List (Example × String) := []
+  /-- how many forms of an answer it didn't look at -/
+  left : Nat := 0
   /-- how many runs came to an end -/
   cases : Nat := 0
 deriving Inhabited
 
-def Found.and (a b : Found) : Found := { plan := none, examples := a.examples ++ b.examples, unclear := a.unclear ++ b.unclear, cases := a.cases + b.cases }
+def Found.and (a b : Found) : Found := { plan := none, examples := a.examples ++ b.examples, unclear := a.unclear ++ b.unclear, left := a.left + b.left, cases := a.cases + b.cases }
 
 /-- A case, or a question about an earlier answer. -/
 abbrev Outcome := Except (Nat × Path × Json.Question) Found
@@ -356,14 +358,14 @@ partial def parse (S : Setting p) (texts : List Ref) (reads : List Read) (K : Kn
           asked := asked ++ [⟨i, path, q⟩]
           forms := forms.eraseIdx i ++ parts
           found := found.eraseIdx i ++ parts.map fun _ => none
-  let results := (forms.zip found).map fun (f, r) => r.getD { unclear := [(replies texts (reads ++ [{ text := call.text, form := some f }]), "it was not looked at")], cases := 0 }
+  let results := (forms.zip found).map fun (_, r) => r.getD { left := 1 }
   let all := results.foldl Found.and error
   let plans := results.mapM (·.plan)
   return { all with plan := match error.plan, plans with | some e, some each => some (.parse asked e each) | _, _ => none }
 end
 
-/-- What the search finds for a page. -/
-def search (S : Setting p) (src : Source) : Except String Found :=
+/-- What one search finds for a page. -/
+def searchOnce (S : Setting p) (src : Source) : Except String Found :=
   match comesTo S.P S.budget ((page p S.P).start src) with
   | none => .error "the page never asks for an answer"
   | some d => match smallOf d with
@@ -371,6 +373,15 @@ def search (S : Setting p) (src : Source) : Except String Found :=
     | some a => match find S [] [] nothingYet firstUnknown a 200 with
       | .ok r => .ok r
       | .error _ => .error "a question about an answer that was never read"
+
+/-- What the search finds for a page. It goes in rounds, and each one looks at twice as many forms of every answer: a page with two answers has as many cases as there are
+pairs of forms. It ends with a plan, or when nothing is left to look at. When it is clear that there is no plan, one round with some hundred cases is enough for the
+examples. -/
+partial def search (S : Setting p) (src : Source) (most : Nat := 16) : Except String Found := do
+  let found ← searchOnce (p := p) { S with most } src
+  let enough := if found.examples.isEmpty && found.unclear.isEmpty then 20000 else 400
+  if found.plan.isSome || found.left = 0 || most ≥ S.most || found.cases ≥ enough then return found
+  search S src (2 * most)
 
 end
 

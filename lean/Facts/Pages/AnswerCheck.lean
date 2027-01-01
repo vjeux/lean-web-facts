@@ -13,7 +13,6 @@ FR6).
 namespace Facts.Answers
 
 open Ecma Ecma.Machine EcmaEngine Facts.Exact Facts.Json
-open Facts.Click (Quiet)
 
 section
 variable {M : Model} [DecidableEq (Value M)] {K : Knowledge M.toSorts} {F : Filling M.toSorts}
@@ -69,19 +68,21 @@ structure Small where
   agent : Ref
   store : EcmaEngine.Store
   log : List (Noted sorts)
+  jobs : Jobs sorts
 
 section
 variable {p : EcmaEngine.Profile}
 
 /-- As something that can run, where `text` is the Symbol for the next answer. -/
 def Small.conf (a : Small) (K : Knowledge sorts) (text : Ref) : Config (Page.M p) (unknownHost (Page.M p) K) :=
-  ⟨a.frames, a.context, a.agent, a.store, { log := a.log, text }, 0⟩
+  ⟨a.frames, a.context, a.agent, a.store, { log := a.log, jobs := a.jobs, text }, 0⟩
 
-def ofConf {K : Knowledge sorts} (c : Config (Page.M p) (unknownHost (Page.M p) K)) : Small := ⟨c.frames, c.context, c.agent, c.store, c.host.log⟩
+def ofConf {K : Knowledge sorts} (c : Config (Page.M p) (unknownHost (Page.M p) K)) : Small := ⟨c.frames, c.context, c.agent, c.store, c.host.log, c.host.jobs⟩
 
 /-- Whether no address leads out of it, when none leads out of an earlier store. -/
 def Small.whole (a : Small) (K : Knowledge sorts) (seen : EcmaEngine.Store) : Bool :=
-  withinSince K seen a.store && a.frames.all (K.withinFrame a.store.size) && a.context.all (fun r => Nat.blt r a.store.size) && Nat.blt a.agent a.store.size
+  withinSince K seen a.store && a.frames.all (K.withinFrame a.store.size) && a.context.all (fun r => Nat.blt r a.store.size) && Nat.blt a.agent a.store.size &&
+    K.withinJobs a.store.size a.jobs
 
 /-- What is right between two nodes of a plan: the page is the run with unknowns, with these values in their place. The numbers from `k` on are free. -/
 structure At (K : Knowledge sorts) (k : Nat) (a : Small) (F : Filling sorts) (d : Config (Page.M p) (hostOps (Page.M p))) : Prop where
@@ -94,17 +95,18 @@ structure At (K : Knowledge sorts) (k : Nat) (a : Small) (F : Filling sorts) (d 
   agent : d.agent = F.addr a.agent
   store : Filled F a.store d.store
   host : ∃ es, Logged d.host.ledger d.steps es ∧ Are (M := Page.M p) a.log es
-  quiet : Quiet d.host
+  jobs : Jobs.Are (M := Page.M p) F a.jobs d.host
+  idle : Idle d.host
 
 variable {K : Knowledge sorts} {k : Nat} {a : Small} {F G : Filling sorts} {d : Config (Page.M p) (hostOps (Page.M p))} {seen : EcmaEngine.Store}
 
-theorem At.under (h : At (p := p) K k a F d) (text : Ref) : Under (M := Page.M p) F (Filled F) HostUnder (a.conf (p := p) K text) d :=
-  ⟨h.frames, h.context, h.agent, h.store, ⟨h.host, h.quiet⟩⟩
+theorem At.under (h : At (p := p) K k a F d) (text : Ref) : Under (M := Page.M p) F (Filled F) (HostUnder (M := Page.M p) F) (a.conf (p := p) K text) d :=
+  ⟨h.frames, h.context, h.agent, h.store, ⟨h.host, h.jobs, h.idle⟩⟩
 
 /-- Where a run with unknowns comes to. -/
 theorem At.of_under {c : Config (Page.M p) (unknownHost (Page.M p) K)} (hK : Filling.Knows (M := Page.M p) G K) (closed : Knowledge.Closed (M := Page.M p) K)
-    (plain : Plain G c.store.size) (below : ∀ r : Nat, (K.shape r).isSome = true → r < k) (hu : Under (M := Page.M p) G (Filled G) HostUnder c d) : At (p := p) K k (ofConf c) G d :=
-  ⟨hK, closed, plain, below, hu.frames, hu.context, hu.agent, hu.store, hu.host.logged, hu.host.quiet⟩
+    (plain : Plain G c.store.size) (below : ∀ r : Nat, (K.shape r).isSome = true → r < k) (hu : Under (M := Page.M p) G (Filled G) (HostUnder (M := Page.M p) G) c d) : At (p := p) K k (ofConf c) G d :=
+  ⟨hK, closed, plain, below, hu.frames, hu.context, hu.agent, hu.store, hu.host.logged, hu.host.jobs, hu.host.idle⟩
 
 /-- No address leads out of it. -/
 structure Whole (K : Knowledge sorts) (a : Small) : Prop where
@@ -112,16 +114,17 @@ structure Whole (K : Knowledge sorts) (a : Small) : Prop where
   frames : a.frames.all (K.withinFrame a.store.size) = true
   context : a.context.all (fun r => Nat.blt r a.store.size) = true
   agent : a.agent < a.store.size
+  jobs : K.withinJobs a.store.size a.jobs = true
 
 theorem whole_spec {K' : Knowledge sorts} (hs : withinStore K seen.size seen = true) (hK : K.Less K') (h : a.whole K' seen = true) : Whole K' a ∧ seen.size ≤ a.store.size := by
   simp only [Small.whole, Bool.and_eq_true] at h
-  exact ⟨⟨withinSince_sound hs hK h.1.1.1, h.1.1.2, h.1.2, Nat.blt_eq.mp h.2⟩, withinSince_size h.1.1.1⟩
+  exact ⟨⟨withinSince_sound hs hK h.1.1.1.1, h.1.1.1.2, h.1.1.2, Nat.blt_eq.mp h.1.2, h.2⟩, withinSince_size h.1.1.1.1⟩
 
 /-- The same under another filling that says the same of it. -/
 theorem At.agree (h : At (p := p) K k a F d) (hw : Whole K a) (hA : Agree K a.store.size F G) {K' : Knowledge sorts} {k' : Nat}
     (hK : Filling.Knows (M := Page.M p) G K') (closed : Knowledge.Closed (M := Page.M p) K') (plain : Plain G a.store.size)
     (below : ∀ r : Nat, (K'.shape r).isSome = true → r < k') (filled : Filled G a.store d.store) : At (p := p) K' k' a G d := by
-  exact ⟨hK, closed, plain, below, h.frames.trans (hA.frames hw.frames), h.context.trans (context_agree hA hw.context), h.agent.trans (hA.addr _ hw.agent), filled, h.host, h.quiet⟩
+  exact ⟨hK, closed, plain, below, h.frames.trans (hA.frames hw.frames), h.context.trans (context_agree hA hw.context), h.agent.trans (hA.addr _ hw.agent), filled, h.host, h.jobs.agree hA hw.jobs, h.idle⟩
 
 /-! ## What is known grows -/
 
@@ -134,7 +137,7 @@ theorem withinStore_less {K K' : Knowledge sorts} {σ : EcmaEngine.Store} (hK : 
   | some c => exact withinCell_mono hK (Nat.le_refl _)
 
 theorem Whole.less {K K' : Knowledge sorts} (hK : K.Less K') (h : Whole K a) : Whole K' a :=
-  ⟨withinStore_less hK h.store, List.all_eq_true.2 fun f hf => Knowledge.withinFrame_mono hK (Nat.le_refl _) (List.all_eq_true.1 h.frames f hf), h.context, h.agent⟩
+  ⟨withinStore_less hK h.store, List.all_eq_true.2 fun f hf => Knowledge.withinFrame_mono hK (Nat.le_refl _) (List.all_eq_true.1 h.frames f hf), h.context, h.agent, Knowledge.withinJobs_mono hK (Nat.le_refl _) h.jobs⟩
 
 theorem more_less (K : Knowledge sorts) (n k : Nat) (cells : List Open) (shapes : List Shape) : K.Less (K.more n k cells shapes) := by
   refine ⟨fun r h => ?_, fun _ _ h => h⟩
@@ -182,7 +185,7 @@ theorem At.assume (h : At (p := p) K k a F d) {op : Op} {args : List (Val sorts)
     ∃ b, At (Knowledge.assume (M := Page.M p) K op args b) k a F d := by
   obtain ⟨b, hb⟩ := Op.asks_sound (shapesOf_have h.knows hs) hq
   obtain ⟨h₁, h₂⟩ := h.knows.assume h.plain.both h.closed (by rw [hs]; rfl) hb
-  exact ⟨b, h₁, h₂, h.plain, h.below, h.frames, h.context, h.agent, h.store, h.host, h.quiet⟩
+  exact ⟨b, h₁, h₂, h.plain, h.below, h.frames, h.context, h.agent, h.store, h.host, h.jobs, h.idle⟩
 
 
 /-! ## Where `JSON.parse` reads a text that nobody knows -/
@@ -287,8 +290,8 @@ theorem At.parse {P : Machine.Program} (h : At (p := p) K k a F d) (hw : Whole K
     revert hh; intro hh; cases hh with | string t ht => exact ⟨t, rfl, ht⟩
   have value : F.val (.sym c.text) = .str t := F.val_sym_unknown hu
   obtain ⟨ds, dx, dg, dτ, dh, dk⟩ := d
-  obtain ⟨hK, closed, plain, below, hframes, hctx, hag, hfill, hhost, hquiet⟩ := id h
-  simp only at hframes hctx hag hfill hhost hquiet
+  obtain ⟨hK, closed, plain, below, hframes, hctx, hag, hfill, hhost, hjobs, hidle⟩ := id h
+  simp only at hframes hctx hag hfill hhost hjobs hidle
   rw [hf] at hframes
   simp only [List.map_cons, Filling.frame] at hframes
   subst hframes
@@ -317,7 +320,7 @@ theorem At.parse {P : Machine.Program} (h : At (p := p) K k a F d) (hw : Whole K
   | @value v w' rs r node is record apart new =>
     obtain ⟨f, hfm, hp, hhas⟩ := covers v
     obtain ⟨G, after, at_, nb⟩ := value_after ready hgrow (is.more ht) record apart new hp hhas
-    refine ⟨_, G, comes, .inr ⟨f, hfm, after.knows, after.closed, ?_, fun r hr => more_below below r hr, ?_, ?_, ?_, after.filled, logged, hquiet⟩⟩
+    refine ⟨_, G, comes, .inr ⟨f, hfm, after.knows, after.closed, ?_, fun r hr => more_below below r hr, ?_, ?_, ?_, after.filled, logged, hjobs.agree after.agree hw.jobs, hidle⟩⟩
     · show Plain G (grown a.store _).size
       rw [grown_size, List.length_map]; exact after.plain
     · exact frames after.agree (by show Val.normal (.record (G.addr a.store.size)) = _; rw [at_])
@@ -325,7 +328,7 @@ theorem At.parse {P : Machine.Program} (h : At (p := p) K k a F d) (hw : Whole K
     · exact hag.trans (after.agree.addr _ hw.agent)
   | @error e l is ne new =>
     obtain ⟨G, after, at_, nb⟩ := error_after ready hgrow is ne new
-    refine ⟨_, G, comes, .inl ⟨after.knows, after.closed, ?_, fun r hr => more_below (shapes := []) below r hr, ?_, ?_, ?_, after.filled, logged, hquiet⟩⟩
+    refine ⟨_, G, comes, .inl ⟨after.knows, after.closed, ?_, fun r hr => more_below (shapes := []) below r hr, ?_, ?_, ?_, after.filled, logged, hjobs.agree after.agree hw.jobs, hidle⟩⟩
     · show Plain G (grown a.store _).size
       rw [grown_size, List.length_map]; exact after.plain
     · exact frames after.agree (by show Val.throw (.obj (G.addr a.store.size)) = _; rw [at_])
@@ -338,7 +341,7 @@ theorem At.parse {P : Machine.Program} (h : At (p := p) K k a F d) (hw : Whole K
 /-- Where the run with unknowns comes to: its end, an answer, or a call of ParseJSON. After a call that has a summary what has changed is looked at. -/
 def runs (P : Machine.Program) (budget : Nat) (K : Knowledge sorts) (text : Ref) (a : Small) : Option (Halt (Config (Page.M p) (unknownHost (Page.M p) K))) :=
   Knowledge.stretch (M := Page.M p) K Summary.all P (callsParse P)
-    (fun seen c => match withinFrom (answers := Intl.Zones.answers p) K (fun _ _ => true) seen c with | true => some c.store | false => none) budget a.store (a.conf K text)
+    (fun seen c => match withinFrom (answers := Intl.Zones.answers p) K (Knowledge.insideAnswers (M := Page.M p) K) seen c with | true => some c.store | false => none) budget a.store (a.conf K text)
 
 def Noted.isError : Noted sorts → Bool
   | .error _ _ => true
@@ -429,9 +432,10 @@ theorem shows {log : List (Noted sorts)} (host : ∃ es, Logged d.host.ledger d.
 /-- Where the run with unknowns comes to, as it is known between two nodes of a plan. -/
 theorem runs_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (h : At (p := p) K k a F d) (hw : Whole K a) {budget : Nat}
     {x : Halt (Config (Page.M p) (unknownHost (Page.M p) K))} (hr : runs (p := p) P budget K k a = some x) :
-    Halts (answers := Intl.Zones.answers p) (H' := hostOps (Page.M p)) P (fun _ => HostUnder (M := Page.M p)) K (callsParse P) F d x :=
-  stretch_sound (answers := Intl.Zones.answers p) (to := fun F s _ => standsFor (M := Page.M p) F.unknown s) right (fun _ => HostUnder.lasts) (fun _ _ _ h => h) h.closed
-    (fun F hF nb => host_goes (M := Page.M p) nb (Exact.fills p _ F) hF) hr hw.store h.knows h.plain.both (h.under k)
+    Halts (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) P (HostUnder (M := Page.M p)) K (callsParse P) F d x :=
+  stretch_sound (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) (HR := HostUnder (M := Page.M p))
+    (host := Knowledge.insideAnswers (M := Page.M p) K) (to := fun F s _ => standsFor (M := Page.M p) F.unknown s) right (fun F _ _ _ _ j h => HostUnder.lasts (M := Page.M p) F j h)
+    (fun hA _ hi h => HostUnder.agree (M := Page.M p) h hA hi) h.closed (fun F hF nb => host_goes (M := Page.M p) nb (Exact.fills p _ F) hF) hr hw.store h.knows h.plain.both (h.under k)
 
 /-- What the check says of each form. -/
 theorem each_form {budget : Nat} {c : Call} {b : Small} : ∀ (plans : List Plan) {fs : List Answer}, checkEach (p := p) P budget plans K k c b fs = true → ∀ f ∈ fs,
@@ -530,16 +534,16 @@ theorem At.waits {P : Machine.Program} (h : At (p := p) K k a F d) (hw : Whole K
     (hno : g false = none) : ∃ f, step P (hostOps (Page.M p)) d = .needs d f ∧ ∀ ch, match textOf? (Page.M p) ch with
       | none => f ch = none
       | some _ => ∃ G, At (p := p) (withText p K a.store.size k) (k + 1) a G d ∧ ((g true = none ∧ f ch = none) ∨
-          ∃ c d', g true = some c ∧ f ch = some d' ∧ Under (M := Page.M p) G (Filled G) HostUnder c d') := by
+          ∃ c d', g true = some c ∧ f ch = some d' ∧ Under (M := Page.M p) G (Filled G) (HostUnder (M := Page.M p) G) c d') := by
   have each (t : Option (List Nat)) (ht : ∀ u, t = some u → (Page.M p).strLength ((Page.M p).strOfUnits u) ≤ mostUnits (Page.M p)) :
       ∃ G, At (p := p) (withText p K a.store.size k) (k + 1) a G d ∧ (∀ u, t = some u → G.unknown k = some ⟨.str ((Page.M p).strOfUnits u), rfl⟩) ∧
-        ∃ f, step P (hostOps (Page.M p)) d = .needs d f ∧ ∀ ch y, standsFor (M := Page.M p) G.unknown ({ log := a.log, text := k } : Kept sorts) ch y → (g y = none ∧ f ch = none) ∨
-          ∃ c d', g y = some c ∧ f ch = some d' ∧ Under (M := Page.M p) G (Filled G) HostUnder c d' := by
+        ∃ f, step P (hostOps (Page.M p)) d = .needs d f ∧ ∀ ch y, standsFor (M := Page.M p) G.unknown ({ log := a.log, jobs := a.jobs, text := k } : Kept sorts) ch y → (g y = none ∧ f ch = none) ∨
+          ∃ c d', g y = some c ∧ f ch = some d' ∧ Under (M := Page.M p) G (Filled G) (HostUnder (M := Page.M p) G) c d' := by
     obtain ⟨G, hG, hu⟩ := h.text hw size t ht
-    have goes : HostGoes (unknownHost (Page.M p) (withText p K a.store.size k)) (hostOps (Page.M p)) (fun s _ => standsFor (M := Page.M p) G.unknown s) G (Filled G) (HostUnder (M := Page.M p)) :=
+    have goes : HostGoes (unknownHost (Page.M p) (withText p K a.store.size k)) (hostOps (Page.M p)) (fun s _ => standsFor (M := Page.M p) G.unknown s) G (Filled G) (HostUnder (M := Page.M p) G) :=
       host_goes (M := Page.M p) hG.plain.both (Exact.fills p _ G) hG.knows
     obtain ⟨f, hf, all⟩ := waits_under (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) (withText p K a.store.size k)) (H' := hostOps (Page.M p)) (F := G)
-      (to := fun F s _ => standsFor (M := Page.M p) F.unknown s) (HR := fun _ => HostUnder (M := Page.M p)) hG.knows hG.plain.both goes HostUnder.lasts hs (hG.under k)
+      (to := fun F s _ => standsFor (M := Page.M p) F.unknown s) (HR := HostUnder (M := Page.M p)) hG.knows hG.plain.both goes (fun j h => HostUnder.lasts (M := Page.M p) G j h) hs (hG.under k)
     exact ⟨G, hG, hu, f, hf, all⟩
   obtain ⟨_, _, _, f, hf, _⟩ := each none fun _ h => by cases h
   refine ⟨f, hf, fun ch => ?_⟩
@@ -667,11 +671,11 @@ theorem comesTo_sound {H : HostOps (Page.M p)} : ∀ {n : Nat} {c w : Config (Pa
 /-- Nothing is known at the beginning, since nothing is unknown. -/
 def nothingYet : Knowledge sorts := Knowledge.free (M := Page.M .v8) []
 
-/-- The page where it is, as a run with unknowns, when it has logged no error and nothing waits. -/
+/-- The page where it is, as a run with unknowns, when it has logged no error and nothing but promise jobs waits. -/
 def smallOf (d : Config (Page.M p) (hostOps (Page.M p))) : Option Small :=
   match logged? d.host.ledger d.steps with
-  | some es => match es.all Entry.isEffect && Click.quiet d.host with
-    | true => some ⟨d.frames, d.context, d.agent, d.store, es.map fun _ => .line none⟩
+  | some es => match es.all Entry.isEffect && Facts.idle d.host with
+    | true => some ⟨d.frames, d.context, d.agent, d.store, es.map fun _ => .line none, Jobs.of d.host⟩
     | false => none
   | none => none
 
@@ -709,14 +713,14 @@ theorem smallOf_at {d : Config (Page.M p) (hostOps (Page.M p))} {a : Small} (h :
   have below (r : Nat) (h : (nothingYet.shape r).isSome = true) : r < firstUnknown := Bool.noConfusion h
   have frames : d.frames = List.map asItIs.frame d.frames := ((List.map_congr_left fun f _ => frame f).trans (List.map_id' _)).symm
   have context : d.context = List.map asItIs.addr d.context := (List.map_id' _).symm
-  exact ⟨⟨knows, closed, ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl⟩, below, frames, context, rfl, Filled.allBut _ _, ⟨es, logged?_spec hl, are he⟩, Click.quiet_spec hq⟩, rfl⟩
+  exact ⟨⟨knows, closed, ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ _ _ => rfl⟩, below, frames, context, rfl, Filled.allBut _ _, ⟨es, logged?_spec hl, are he⟩, Jobs.of_are (M := Page.M p) asItIs_val _, idle_spec hq⟩, rfl⟩
 
 /-- Whether the plan is one for a page from its first answer on, in one engine. -/
 def checkPage (P : Machine.Program) (budget : Nat) (src : Source) (plan : Plan) : Bool :=
   match comesTo P budget ((page p P).start src) with
   | some d => match smallOf d with
     | some a => withinStore nothingYet a.store.size a.store && a.frames.all (nothingYet.withinFrame a.store.size) && a.context.all (fun r => Nat.blt r a.store.size) && Nat.blt a.agent a.store.size &&
-        check (p := p) P budget plan nothingYet firstUnknown a
+        nothingYet.withinJobs a.store.size a.jobs && check (p := p) P budget plan nothingYet firstUnknown a
     | none => false
   | none => false
 
@@ -731,8 +735,8 @@ theorem checkPage_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M 
   case h_2 => cases h
   next a ha =>
   simp only [Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, hc⟩ := h
-  exact .before (comesTo_sound hd) (check_sound right json plan hc (smallOf_at ha).1 ⟨h₁, h₂, h₃, Nat.blt_eq.mp h₄⟩)
+  obtain ⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅⟩, hc⟩ := h
+  exact .before (comesTo_sound hd) (check_sound right json plan hc (smallOf_at ha).1 ⟨h₁, h₂, h₃, Nat.blt_eq.mp h₄, h₅⟩)
 
 
 /-! ## In every browser -/
