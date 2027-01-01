@@ -77,7 +77,7 @@ The coordinator asked for the last two points, Jan 1 2027.
 
 ### DEC-5 — One loop against two
 
-Proposed by helper 3, Jan 1 2027. Nothing of this is proved yet.
+Proposed by helper 3, and decided by the coordinator, Jan 1 2027.
 
 `products.map(f).join("")` has two loops, and a compiler makes one of them that adds to a text. States in both scripts side by side (DEC-4) can't compare these: where the first script is in its second loop, the other one has no loop left. So a loop over a list of unknown length gets a result of its own, in one script alone.
 
@@ -87,3 +87,9 @@ Proposed by helper 3, Jan 1 2027. Nothing of this is proved yet.
 4. **Equal.** Two scripts have the same text when both come to the same list and the same g. What `map` and `join` come to has to be written as one such term, so that it's the same as that of the single loop: *join of g of each element* is *g of each element, one after the other*.
 
 A loop like this ends, since a list has an end. So it needs nothing of the part of DEC-4 about loops that never end.
+
+**Each term has a plain meaning.** `def Facts.Template.text` is a function from the list to code units that knows of no machine and no store. The theorem about one script says: for every list, it prints what the template says. Two scripts are the same when their templates are, and something else, such as machine code, can be proved to write the same template (the coordinator, Jan 1 2027).
+
+Proved until now: the induction over all rounds (`theorem Facts.all_rounds`), that two loops, one that makes a list and one that puts its texts together, write what one loop writes (`theorem Facts.two_loops`), and that the same pieces write the same for every list, however they are cut (`theorem Facts.Template.same`). No run uses these yet.
+
+The examples come in this order: two `for…of` loops, `map(f).join("")` against a `for…of`, and elements that are objects with Strings and Numbers. The index of an element in the text comes after that. The page is the one that prints, with one list that is chosen before the run begins.
