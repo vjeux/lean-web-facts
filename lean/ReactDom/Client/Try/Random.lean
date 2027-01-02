@@ -357,4 +357,11 @@ def someScriptAlone : Gen (List St) := do
     (1, return .method "x" (← e) (← someExpression.someName) [← e]), (1, return .when (← e) [.log (← e)] [])])
   return before ++ [.log (← e)]
 
+/-- The same for a handler of a click (`Core.handled`). The event, its nodes, a setter, properties and portals go through it. -/
+def someHandledScript : Gen (List St) := do
+  let node := Ex.get (v "e") (← oneOf ["target", "currentTarget"])
+  let portal := Ex.portal (← someExpression (← below 2)) node (← oneOf ([none, some .null, some .undefined, some "k", some 1, some (v "x")] : List (Option Ex)))
+  let value : Gen Ex := oneOf [v "e", node, .get (v "e") "type", v "set", v "props", prop "children", v "n", portal, portal]
+  return [.const "x" (← value), .put "y" (← value)] ++ (← someScriptAlone) ++ [.log (.list [v "x", .global "y"])]
+
 end ReactDom.Client.Try

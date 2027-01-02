@@ -276,6 +276,13 @@ def counted : List (App × List Nat) := [
 /-- A script by which nothing is rendered, with some things that it can speak of -/
 def script (body : List St) : App := { things := [("Catch", .boundary), ("Fragment", .value 1), ("f", .func ["x"] [.give (v "x")])], events := [.outside body] }
 
+/-- The same script as the handler of a click: first at the `<p>` in the element, by a script, and then at the element itself, by a person. So it can also speak of the event, of its nodes, of a setter and of
+properties. -/
+def handled (body : List St) : App where
+  things := (script []).things ++ [component "A" [useState "n" "set" 0, .give (el "div" [("onClick", fn "h" body ["e"])] [el "p", v "n"])],
+    ("page", .value (el "A" [("a", 1), ("then", fn "then" [])] [el "b"]))]
+  events := [.render true (.the "page"), .click 1 true, .click 0]
+
 /-- Scripts, and whether something is said of them here: then it's what JavaScript does. Of all else that JavaScript has nothing is said. -/
 def scripts : List (List St × Bool) := [
   ([.log (.object [("ä \"", 1), ("then", fn "then" [])])], true),
