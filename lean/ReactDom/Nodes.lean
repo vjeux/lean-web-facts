@@ -68,43 +68,67 @@ def withSpace : List (String × String × String) := [
   ("xlinkActuate", xlink, "xlink:actuate"), ("xlinkArcrole", xlink, "xlink:arcrole"), ("xlinkRole", xlink, "xlink:role"), ("xlinkShow", xlink, "xlink:show"), ("xlinkTitle", xlink, "xlink:title"),
   ("xlinkType", xlink, "xlink:type"), ("xmlBase", xml, "xml:base"), ("xmlLang", xml, "xml:lang"), ("xmlSpace", xml, "xml:space")]
 
-/-- The attribute gets this text, or goes where there is none. -/
-def setOrRemove (name : Units) : Option Units → Change
-  | some s => .set name s
-  | none => .remove name
+/-- The attribute that a property is for. This depends on the name of the property alone. -/
+structure Way where
+  space : Option String := none
+  name : Units
+  /-- What the text of the attribute is for an element with this tag and for this value, or nothing when the attribute goes. -/
+  text : Units → Value → Option Units
 
-/-- `setProp`, line 14406: what React asks of an element for one of its properties. Where a value can't be a text, it takes the attribute away. -/
-def setProp (tag name : Units) (value : Value) : Option Change :=
-  let flag : Change := setOrRemove name (if value.isTrue && !value.isCode then some [] else none)
-  if name == ("className" : Units) then setOrRemove "class" value.text?
-  else if name == ("tabIndex" : Units) then setOrRemove "tabindex" value.text?
-  else if isOneOf name ["dir", "role", "viewBox", "width", "height", "data"] then setOrRemove name value.text?
-  -- an empty address stays on a link only
-  else if isOneOf name ["src", "href"] && value matches .text [] && !(tag == ("a" : Units) && name == ("href" : Units)) then Change.remove name
-  else if isOneOf name ["src", "href", "action", "formAction"] then setOrRemove name (value.text?.map safeUrl)
-  else if isOneOf name ["multiple", "muted"] then none -- a property of the node, and no attribute
-  else if isOneOf name ["suppressContentEditableWarning", "suppressHydrationWarning", "defaultValue", "defaultChecked", "innerHTML", "ref", "autoFocus", "innerText", "textContent"] then none
-  else if name == ("xlinkHref" : Units) then some (match value.text? with | some s => .setNS xlink "xlink:href" (safeUrl s) | none => .remove "xlink:href")
-  else if isOneOf name ["contentEditable", "spellCheck", "draggable", "value", "autoReverse", "externalResourcesRequired", "focusable", "preserveAlpha"] then setOrRemove name value.anyText?
-  else if isOneOf name ["inert", "allowFullScreen", "async", "autoPlay", "controls", "credentialless", "default", "defer", "disabled", "disablePictureInPicture", "disableRemotePlayback",
-    "formNoValidate", "hidden", "loop", "noModule", "noValidate", "open", "playsInline", "readOnly", "required", "reversed", "scoped", "seamless", "itemScope"] then flag
-  else if isOneOf name ["capture", "download"] then (match value with | .bool _ => flag | _ => setOrRemove name value.text?)
-  else if isOneOf name ["cols", "rows", "size", "span"] then
-    setOrRemove name (match value with | .number x => if Binary64.lt x (.ofRat 1) || x == .nan then none else value.text? | _ => none)
-  else if isOneOf name ["rowSpan", "start"] then setOrRemove name (match value with | .number x => if x == .nan then none else value.text? | _ => none)
+/-- The text of an address, line 14437: an empty one stays on a link only. -/
+def addressText (name tag : Units) (value : Value) : Option Units :=
+  if value.isEmpty && !(tag == ("a" : Units) && name == ("href" : Units)) then none else value.text?.map safeUrl
+
+/-- An attribute that is there or not. -/
+def flagIf (value : Value) : Option Units := if value.isTrue && !value.isCode then some [] else none
+
+/-- Line 14566 -/
+def positiveText : Value → Option Units
+  | .number x => if Binary64.lt x (.ofRat 1) || x == .nan then none else some (numberText x)
+  | _ => none
+
+/-- Line 14583 -/
+def numberOnly : Value → Option Units
+  | .number x => if x == .nan then none else some (numberText x)
+  | _ => none
+
+/-- The names in the `switch` of `setProp`, line 14406. For some of them React does nothing to the attributes: `multiple` and `muted` are properties of the node. -/
+def wayOf (name : Units) : Option Way :=
+  if name == ("className" : Units) then some { name := "class", text := fun _ v => v.text? }
+  else if name == ("tabIndex" : Units) then some { name := "tabindex", text := fun _ v => v.text? }
+  else if isOneOf name plainNames || name == ("data" : Units) then some { name, text := fun _ v => v.text? }
+  else if isOneOf name sources then some { name, text := addressText name }
+  else if isOneOf name urls then some { name, text := fun _ v => v.text?.map safeUrl }
+  else if isOneOf name ["multiple", "muted", "autoFocus", "innerText", "textContent"] || isOneOf name unwritten then none
+  else if name == ("xlinkHref" : Units) then some { space := xlink, name := "xlink:href", text := fun _ v => v.text?.map safeUrl }
+  else if isOneOf name withBooleans then some { name, text := fun _ v => v.anyText? }
+  else if isOneOf name flags then some { name, text := fun _ v => flagIf v }
+  else if isOneOf name flagsOrTexts then some { name, text := fun _ v => match v with | .bool _ => flagIf v | _ => v.text? }
+  else if isOneOf name positives then some { name, text := fun _ v => positiveText v }
+  else if isOneOf name numbers then some { name, text := fun _ v => numberOnly v }
   else match withSpace.find? fun (n, _) => name == (n : Units) with
-    | some (_, space, name) => some (match value.text? with | some s => .setNS space name s | none => .remove name)
+    | some (_, space, name) => some { space, name, text := fun _ v => v.text? }
     | none =>
-      if isOfHandler name then none else
+      if isOfHandler name then none
       -- `setValueForAttribute`, line 1125
-      let name := aliasOf name
-      if !isSafeName name then none
-      else if isOneOf ((name.map small).take 5) ["data-", "aria-"] then setOrRemove name value.anyText?
-      else setOrRemove name value.text?
+      else if !isSafeName (aliasOf name) then none
+      else some { name := aliasOf name, text := fun _ v => if isOneOf (((aliasOf name).map small).take 5) dataOrAria then v.anyText? else v.text? }
+
+/-- `setProp`, line 14406: what React asks of an element for one of its properties. Where there is no text, it takes the attribute away. -/
+def setProp (tag name : Units) (value : Value) : Option Change :=
+  (wayOf name).map fun w => match w.text tag value, w.space with
+    | some s, none => .set w.name s
+    | some s, some space => .setNS space w.name s
+    | none, _ => .remove w.name
+
+/-- *null* or *undefined* -/
+def isNothing : Value → Bool
+  | .nothing => true
+  | _ => false
 
 /-- `setInitialProperties`, line 14803: one property after the other, without those that are *null* or *undefined*. -/
 def initialChanges (tag : Units) (properties : List (Units × Value)) : List Change :=
-  properties.filterMap fun (name, value) => if value matches .nothing then none else setProp tag name value
+  properties.filterMap fun p => if isNothing p.2 then none else setProp tag p.1 p.2
 
 def attributesOf (tag : Units) (properties : List (Units × Value)) : List Attribute := (initialChanges tag properties).foldl (fun as c => c.on as) []
 

@@ -1,5 +1,5 @@
 import Example.ReactNodes
-import ReactDom.Dom
+import ReactDom.Renders
 
 /-!
 # What React does to a page when it renders again
@@ -45,7 +45,14 @@ def list (keys : List String) : Tree := element "ul" [] (.list (keys.map item))
 
 /-! ## Where a page isn't what the last tree says
 
-React asks for keys that are different, and two properties for the same attribute are a mistake, too. These are the cases that the theorem about `render` leaves out. -/
+React asks for keys that are different, and two properties for the same attribute are a mistake, too. `theorem renders_right` leaves these trees out with `Tree.Proper`. Without that it would be false, as
+each of them shows. -/
+
+#guard decide (list ["a", "b", "c"]).Proper
+#guard !decide (list ["a", "b", "b"]).Proper
+#guard !decide (element "p" [("className", .text "a"), ("class", .text "b")] .nothing).Proper
+-- the same key in two lists is no mistake, and neither are two children without one
+#guard decide (Tree.list [list ["a"], list ["a"], text "x", text "x"]).Proper
 
 -- of two with the same key, one stays on the page for ever
 #guard (last [.list [item "a", item "b", item "b"], .list [item "z", item "b"]]).2 = "<li>b</li><li>z</li><li>b</li>"

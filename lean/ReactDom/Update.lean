@@ -51,14 +51,14 @@ structure Place where
 inductive Fiber where
   | text (at_ : Place) (node : Nat) (data : Units) (old : Option Units)
   | element (at_ : Place) (node : Nat) (tag : Units) (props : Props) (old : Option Props) (gone children : List Fiber)
-  | fragment (at_ : Place) (gone children : List Fiber)
+  | fragment (at_ : Place) (isNew : Bool) (gone children : List Fiber)
 
 def Fiber.at_ : Fiber → Place
   | .text p .. | .element p .. | .fragment p .. => p
 
 def Fiber.children : Fiber → List Fiber
   | .text .. => []
-  | .element _ _ _ _ _ _ children | .fragment _ _ children => children
+  | .element _ _ _ _ _ _ children | .fragment _ _ _ children => children
 
 /-! ## Which fibers stay -/
 
@@ -105,34 +105,49 @@ def remember (f : Fiber) : List Fiber → List Fiber
 
 def mapRemainingChildren (old : List Fiber) : List Fiber := old.foldl (fun gs f => remember f gs) []
 
+/-- What a child is looked up by: its key, or its position. -/
+def nameFor (index : Nat) : Option Units → Nat ⊕ Units
+  | some k => .inr k
+  | none => .inl index
+
+def lookFor (rest : List Fiber) (name : Nat ⊕ Units) (form : Form) : Option Fiber := rest.find? fun f => nameOf f == name && f.form == form
+
+def takeOut (rest : List Fiber) (name : Nat ⊕ Units) : Option Fiber → List Fiber
+  | some _ => rest.filter (nameOf · != name)
+  | none => rest
+
 /-- The third loop of `reconcileChildrenArray`, line 3999: each child finds its fiber by its key. What is left over goes. -/
 def fromMap (tracks : Bool) (rest : List Fiber) (last index : Nat) : List Tree → List (Option Plan) × List Fiber
   | [] => ([], rest)
   | t :: ts => match formOf t with
     | none => let (ps, gone) := fromMap tracks rest last (index + 1) ts; (none :: ps, gone)
     | some (form, key) =>
-      let name : Nat ⊕ Units := match key with | some k => .inr k | none => .inl index
-      let old := rest.find? fun f => nameOf f == name && f.form == form
+      let old := lookFor rest (nameFor index key) form
       let (p, last) := placeChild tracks old last index
-      let rest := if old.isSome then rest.filter (nameOf · != name) else rest
-      let (ps, gone) := fromMap tracks rest last (index + 1) ts
+      let (ps, gone) := fromMap tracks (takeOut rest (nameFor index key) old) last (index + 1) ts
       (some p :: ps, gone)
+
+/-- The fiber that a child is compared with, and those behind it. Fibers of before have gaps where a child showed nothing. -/
+def nextOld (index : Nat) (f : Fiber) (old : List Fiber) : Option Fiber × List Fiber := if f.at_.index > index then (none, f :: old) else (some f, old)
+
+/-- A fiber for a child of another kind goes. -/
+def outOf (here stays : Option Fiber) : List Fiber := if stays.isNone then here.toList else []
 
 /-- `reconcileChildrenArray`, line 3920. As long as the keys are the same, the next fiber is the one of the next child. A child without a fiber ends that, as does another key. -/
 def inOrder (tracks : Bool) (last index : Nat) : List Fiber → List Tree → List (Option Plan) × List Fiber
   | old, [] => ([], old)
   | [], ts => fromMap tracks [] last index ts
   | f :: old, t :: ts =>
-    -- fibers of before have gaps where a child had none
-    let (here, later) := if f.at_.index > index then (none, f :: old) else (some f, old)
+    let (here, later) := nextOld index f old
     match formOf t with
     | none => fromMap tracks (mapRemainingChildren (f :: old)) last index (t :: ts)
     | some (form, key) =>
-      if (here.bind (·.at_.key)) != key then fromMap tracks (mapRemainingChildren (f :: old)) last index (t :: ts) else
-      let stays := here.filter (·.form == form)
-      let (p, last) := placeChild tracks stays last index
-      let (ps, gone) := inOrder tracks last (index + 1) later ts
-      (some p :: ps, (if stays.isNone then here.toList else []) ++ gone)
+      if here.bind (·.at_.key) = key then
+        let stays := here.filter (·.form == form)
+        let (p, last) := placeChild tracks stays last index
+        let (ps, gone) := inOrder tracks last (index + 1) later ts
+        (some p :: ps, outOf here stays ++ gone)
+      else fromMap tracks (mapRemainingChildren (f :: old)) last index (t :: ts)
 termination_by _ ts => ts.length
 
 /-- One child, line 4093 and 4233: a text takes the first fiber when that is a text. An element takes the first one with its key, when the type is the same, too. -/
@@ -143,9 +158,9 @@ def single (tracks : Bool) (old : List Fiber) (t : Tree) : Option Plan × List F
     | f :: rest => if f.form == .text then (some ⟨0, some f, false⟩, rest) else (some ⟨0, none, tracks⟩, old)
     | [] => (some ⟨0, none, tracks⟩, [])
   | some (form, key) =>
-    match old.span (·.at_.key != key) with
-    | (before, f :: rest) => if f.form == form then (some ⟨0, some f, false⟩, before ++ rest) else (some ⟨0, none, tracks⟩, old)
-    | (_, []) => (some ⟨0, none, tracks⟩, old)
+    match old.dropWhile (·.at_.key != key) with
+    | f :: rest => if f.form == form then (some ⟨0, some f, false⟩, old.takeWhile (·.at_.key != key) ++ rest) else (some ⟨0, none, tracks⟩, old)
+    | [] => (some ⟨0, none, tracks⟩, old)
 
 /-! ## The first pass: fibers and new nodes -/
 
@@ -160,7 +175,7 @@ mutual
 /-- The nodes of a fiber that are children of the element around it. -/
 def Fiber.hosts : Fiber → List Nat
   | .text _ node .. | .element _ node .. => [node]
-  | .fragment _ _ children => hostsOf children
+  | .fragment _ _ _ children => hostsOf children
 def hostsOf : List Fiber → List Nat
   | [] => []
   | f :: fs => f.hosts ++ hostsOf fs
@@ -172,19 +187,34 @@ def onlyOf : Tree → Option Value
   | .number x => some (.number x)
   | _ => none
 
+/-- The text of an element that has nothing else, line 14408. -/
+def contentOps (node : Nat) (props : Props) : List Op := match props.only.bind Value.text? with
+  | some s => [.content node s]
+  | none => []
+
 /-- `completeWork`, line 8475: a new element gets its children first, and then its properties. -/
 def newElement (node : Nat) (tag : Units) (props : Props) (children : List Fiber) : List Op :=
-  .createElement node tag :: (hostsOf children).map (.append node) ++ (initialChanges tag props.attributes).map (.change node) ++
-    (match props.only.bind Value.text? with | some s => [.content node s] | none => [])
+  .createElement node tag :: (hostsOf children).map (.append node) ++ (initialChanges tag props.attributes).map (.change node) ++ contentOps node props
 
 mutual
 /-- `reconcileChildFibersImpl`, line 4078: the fibers for the content of an element, a fragment or the root, and those that go. A fragment without a key at the top is only what is in it. -/
 def children (tracks : Bool) (old : List Fiber) (content : Tree) (m : Made) : List Fiber × List Fiber × Made :=
   match content with
-  | .list ts | .fragment none (.list ts) => let (ps, gone) := inOrder tracks 0 0 old ts; let (fs, m) := fibers ps ts m; (fs, gone, m)
-  | .fragment none t => let (p, gone) := single tracks old t; let (f, m) := fiber p t m; (f.toList, gone, m)
+  | .fragment none t => level tracks old t m
+  | t => level tracks old t m
+termination_by (sizeOf content, 3)
+/-- The same for what isn't such a fragment: a list, or one child. -/
+def level (tracks : Bool) (old : List Fiber) (t : Tree) (m : Made) : List Fiber × List Fiber × Made :=
+  match t with
+  | .list ts => items tracks old ts m
   | t => let (p, gone) := single tracks old t; let (f, m) := fiber p t m; (f.toList, gone, m)
-termination_by (sizeOf content, 2)
+termination_by (sizeOf t, 2)
+/-- The children of a list. -/
+def items (tracks : Bool) (old : List Fiber) (ts : List Tree) (m : Made) : List Fiber × List Fiber × Made :=
+  let (ps, gone) := inOrder tracks 0 0 old ts
+  let (fs, m) := fibers ps ts m
+  (fs, gone, m)
+termination_by (sizeOf ts, 1)
 /-- `beginWork` and `completeWork` for one child. -/
 def fiber (plan : Option Plan) (t : Tree) (m : Made) : Option Fiber × Made :=
   match plan with
@@ -194,12 +224,12 @@ def fiber (plan : Option Plan) (t : Tree) (m : Made) : Option Fiber × Made :=
     let text (s : Units) : Option Fiber × Made := match p.old with
       | some (.text _ node data _) => (some (.text (at_ none) node s (some data)), m)
       | _ => (some (.text (at_ none) m.next s none), { ops := m.ops ++ [.createText m.next s], next := m.next + 1 })
-    let fragment (key : Option Units) (r : List Fiber × List Fiber × Made) : Option Fiber × Made := (some (.fragment (at_ key) r.2.1 r.1), r.2.2)
+    let fragment (key : Option Units) (r : List Fiber × List Fiber × Made) : Option Fiber × Made := (some (.fragment (at_ key) p.old.isNone r.2.1 r.1), r.2.2)
     match t with
     | .nothing | .bool _ => (none, m)
     | .text s => text s
     | .number x => text (numberText x)
-    | .list ts => let (ps, gone) := inOrder p.old.isSome 0 0 (p.old.elim [] Fiber.children) ts; let (fs, m) := fibers ps ts m; fragment none (fs, gone, m)
+    | .list ts => fragment none (items p.old.isSome (p.old.elim [] Fiber.children) ts m)
     | .fragment key content => fragment key (children p.old.isSome (p.old.elim [] Fiber.children) content m)
     | .element tag key attributes content =>
       let props : Props := { attributes, only := onlyOf content }
@@ -231,18 +261,19 @@ def isSame : Value → Value → Bool
 def inherited : List String := ["constructor", "toString", "valueOf", "toLocaleString", "isPrototypeOf", "propertyIsEnumerable", "hasOwnProperty", "__proto__", "__defineGetter__", "__defineSetter__",
   "__lookupGetter__", "__lookupSetter__"]
 
+/-- `lastProps[name]` -/
+def valueBefore (last : List (Units × Value)) (name : Units) : Value := (last.lookup name).getD (if isOneOf name inherited then .code else .nothing)
+
 /-- `updateProperties`, line 15035: first what isn't there any more, and then what has another value. -/
 def changes (tag : Units) (last next : List (Units × Value)) : List Change :=
-  (last.filterMap fun (name, value) => if value matches .nothing || next.any (·.1 == name) then none else setProp tag name .nothing) ++
-  (next.filterMap fun (name, value) =>
-    let before := (last.lookup name).getD (if isOneOf name inherited then .code else .nothing)
-    if isSame value before then none else setProp tag name value)
+  (last.filterMap fun p => if isNothing p.2 || next.any (·.1 == p.1) then none else setProp tag p.1 .nothing) ++
+  (next.filterMap fun p => if isSame p.2 (valueBefore last p.1) then none else setProp tag p.1 p.2)
 
 mutual
 /-- `getHostSibling`, line 9236: the first node of these fibers that is at its place already. -/
 def Fiber.stable? : Fiber → Option Nat
   | .text p node .. | .element p node .. => if p.isPlaced then none else some node
-  | .fragment p _ children => if p.isPlaced then none else stableOf children
+  | .fragment p _ _ children => if p.isPlaced then none else stableOf children
 def stableOf : List Fiber → Option Nat
   | [] => none
   | f :: fs => f.stable?.or (stableOf fs)
@@ -251,9 +282,11 @@ end
 /-- `commitDeletionEffectsOnFiber`, line 10201 -/
 def removals (parent : Nat) (gone : List Fiber) : List Op := (hostsOf gone).map (.remove parent)
 
+/-- `insertBefore`, or `appendChild` when there is no node behind it. -/
+def putOp (parent : Nat) (before : Option Nat) (n : Nat) : Op := match before with | some b => .insertBefore parent n b | none => .append parent n
+
 /-- `commitReconciliationEffects`, line 10909: the nodes of a fiber come before the next one that is at its place already, or to the end. -/
-def placing (parent : Nat) (before : Option Nat) (f : Fiber) : List Op :=
-  if f.at_.isPlaced then f.hosts.map fun n => match before with | some b => .insertBefore parent n b | none => .append parent n else []
+def placing (parent : Nat) (before : Option Nat) (isPlaced : Bool) (hosts : List Nat) : List Op := if isPlaced then hosts.map (putOp parent before) else []
 
 /-- What changes of an element that stayed, line 10714. -/
 def updates (node : Nat) (tag : Units) (last next : Props) : List Op :=
@@ -262,18 +295,19 @@ def updates (node : Nat) (tag : Units) (last next : Props) : List Op :=
     | some v => if last.only.any (isSame v) then [] else (v.text?.map (.content node)).toList
     | none => [])
 
+/-- Where a text was all that an element had, it goes first, line 10957. -/
+def reset (node : Nat) (last next : Props) : List Op := if last.only.isSome && next.only.isNone then [.content node []] else []
+
 mutual
 /-- `commitMutationEffectsOnFiber`, line 10497. `before` is the first node behind this fiber that is at its place already. -/
 def commit (parent : Nat) (before : Option Nat) : Fiber → List Op
-  | f@(.text _ node data old) => placing parent before f ++ (match old with | some d => if d == data then [] else [.data node data] | none => [])
-  | f@(.element _ node tag props old gone children) => match old with
-    | none => placing parent before f
-    | some last =>
-      -- where a text was all that the element had, it goes first
-      let reset : List Op := if last.only.isSome && props.only.isNone then [.content node []] else []
-      if children.isEmpty then removals node gone ++ placing parent before f ++ reset ++ updates node tag last props
-      else reset ++ removals node gone ++ commitAll node none children ++ placing parent before f ++ updates node tag last props
-  | f@(.fragment _ gone children) => removals parent gone ++ commitAll parent before children ++ placing parent before f
+  | .text p node _ none => placing parent before p.isPlaced [node]
+  | .text p node data (some last) => placing parent before p.isPlaced [node] ++ if last == data then [] else [.data node data]
+  | .element p node _ _ none _ _ => placing parent before p.isPlaced [node]
+  | .element p node tag props (some last) gone children =>
+    if children.isEmpty then removals node gone ++ placing parent before p.isPlaced [node] ++ reset node last props ++ updates node tag last props
+    else reset node last props ++ removals node gone ++ commitAll node none children ++ placing parent before p.isPlaced [node] ++ updates node tag last props
+  | .fragment p _ gone children => removals parent gone ++ commitAll parent before children ++ placing parent before p.isPlaced (hostsOf children)
 def commitAll (parent : Nat) (before : Option Nat) : List Fiber → List Op
   | [] => []
   | f :: fs => commit parent ((stableOf fs).or before) f ++ commitAll parent before fs
