@@ -306,7 +306,7 @@ git clone https://github.com/vjeux/lean-web-facts && cd lean-web-facts
 lake build
 ```
 
-Two examples, [lean/Example/Recursion.lean](lean/Example/Recursion.lean) and [lean/Example/NewObjects.lean](lean/Example/NewObjects.lean), have the kernel itself run a whole script. Each of them takes a minute and a half and 18 GB of memory, and with Lean's own release five minutes and 54 GB. `lake build Facts ReactDom facts-check` builds the library and the program without the examples.
+Two examples, [lean/Example/Recursion.lean](lean/Example/Recursion.lean) and [lean/Example/NewObjects.lean](lean/Example/NewObjects.lean), have the kernel itself run a whole script. Each of them takes a minute and a half and 18 GB of memory, and with Lean's own release five minutes and 54 GB. `lake build Facts ReactDom facts-check` builds the library and the program without the examples. What is proved of React's own files is in the library `ReactFiles`, which `lake build` leaves out: `lake build ReactFiles` takes 5 minutes and 92 GB of memory.
 
 The specs say what has to hold: [what it means that two scripts do the same](specs/010-observational-equivalence/spec.md), [how they are compared](specs/030-comparing-scripts/spec.md), [relations between runs](specs/020-machine-relations/spec.md), [what the library is](specs/025-facts-library/spec.md), [what a piece of a run can get to](specs/026-what-is-reached/spec.md), and [syntax and printing](specs/050-syntax-and-printing/spec.md).
 

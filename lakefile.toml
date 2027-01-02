@@ -36,6 +36,12 @@ name = "ReactDom"
 srcDir = "lean"
 globs = ["ReactDom.+"]
 
+# What is proved of React's own files, by the kernel alone. `lake build ReactFiles` takes some minutes and 92 GB of memory, so it isn't among the default targets.
+[[lean_lib]]
+name = "ReactFiles"
+srcDir = "lean"
+globs = ["ReactFiles.+"]
+
 # Holds the description of React against React itself: `lake exe react-dom-check html node_modules`.
 [[lean_exe]]
 name = "react-dom-check"
