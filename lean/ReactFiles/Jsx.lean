@@ -1,14 +1,13 @@
-import Ecma.Machine.Walk
 import Ecma.Meta.Decide
-import Facts.Loaded
 import Facts.SmallText
+import Facts.Walking
 import ReactDom.Elements
 
 /-!
 # React's own `jsx`
 
 `react-jsx-runtime.production.js` of React 19.3.1 is loaded here as npm has it. `jsx_right` says what its function `jsx` returns, in every run of ES2026: the element that `Elements.jsx` describes, for
-every type and all values of the properties. So far that's for properties with some of four names, in one order, and with a String or nothing as the key (spec 031 FR9).
+every type and all values of the properties. So far that's for properties with some of four names, in one order, and with a String or nothing as the key (spec 031 FR8).
 
 There are two halves. `checked` has the kernel load the file, run the function once for each set of names with unknowns for the values, and compare that with a small program. And `code_jsx` says that
 this program gives what `Elements.jsx` says, for all values. That has no JavaScript in it.
@@ -206,14 +205,14 @@ set_option maxHeartbeats 0 in
 set_option maxRecDepth 1000000 in
 /-- The kernel has loaded React's file, and has found that its `jsx` does what `code` says. -/
 theorem checked : found standard script "jsx" (told []) 2 = some code := by
-  rw [standard, Steps.eq_lower]
+  rw [found_walks, standard, Steps.eq_lower]
   kernel_computes
 
 set_option maxHeartbeats 0 in
 set_option maxRecDepth 1000000 in
 /-- The same with a String as the key. -/
 theorem checked_key : found standard script "jsx" (told [.text longest]) 3 = some codeWithKey := by
-  rw [standard, Steps.eq_lower]
+  rw [found_walks, standard, Steps.eq_lower]
   kernel_computes
 
 /-! ## React's own `jsx`, for every type and all values -/
@@ -226,7 +225,7 @@ def CallsGive (name : String) (ds : List Data) (r : Data) : Prop :=
       IsList e (args.map (·.val)) → (∀ (i : Nat) (w : Lang) (d : Data), args[i]? = some w → ds[i]? = some d → Stands .same O (beside c.store.size l τ) w.val d) → ∀ H : HostOps Js,
         Returns (p := .v8) (answers := answers) standard.plain H (c.context ++ more) c.agent τ f l fun u τ' => Grows τ τ' ∧ Stands .same O (beside c.store.size l τ') u r
 
-/-- spec 031 FR9: what React's `jsx` returns. Its properties have some of the names `className`, `id`, `onClick` and `children`, in this order, with any values, and the type is any value. Then a call
+/-- spec 031 FR8: what React's `jsx` returns. Its properties have some of the names `className`, `id`, `onClick` and `children`, in this order, with any values, and the type is any value. Then a call
 without a key returns the element that `Elements.jsx` describes. -/
 theorem jsx_right {type : Data} {ps : List (Text × Data)} (h : ∃ names ∈ sets, Named names ps) : ∃ r, Elements.jsx loaded [type, .object ps] = some r ∧ CallsGive "jsx" [type, .object ps] r := by
   obtain ⟨r, gives, is⟩ := code_jsx (type := type) h
