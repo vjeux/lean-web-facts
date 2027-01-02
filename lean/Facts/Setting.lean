@@ -173,7 +173,7 @@ theorem defined {o : Ref} {k : Key M.toSorts} {d : Ref} {b : Bool} {p : Property
     subst e; subst k'
     refine .unwrap (at_ 3) rfl (.gives (at_ 4) (vs := [.obj o, k.val, .bool true, .record d, .undefined]) (fun E _ => rfl) (applied_new has (hd.keeps adds.keeps)) fun x σ₁ ⟨e, k'⟩ => ?_)
     subst e; subst k'
-    exact .ret (at_ 5) (fun E _ => rfl) ⟨rfl, .one adds (.prop ..)⟩
+    exact .ret (at_ 5) (fun E _ => rfl) ⟨rfl, .one adds (.prop ..) plain.kind⟩
   | old h hd =>
     rw [h] at hx
     obtain ⟨adds, d₀, rfl, h₀⟩ := hx
@@ -182,7 +182,7 @@ theorem defined {o : Ref} {k : Key M.toSorts} {d : Ref} {b : Bool} {p : Property
     refine .unwrap (at_ 3) rfl (.gives (at_ 4) (vs := [.obj o, k.val, .bool b, .record d, .record d₀]) (fun E _ => rfl)
       (applied_old has ((kept_prop adds.keeps (there_of_kind plain.kind) k).trans h) (hd.keeps adds.keeps) (full_of h₀)) fun x σ₂ ⟨e, k'⟩ => ?_)
     subst e; subst k'
-    exact .ret (at_ 5) (fun E _ => rfl) ⟨rfl, .one adds (.prop ..)⟩
+    exact .ret (at_ 5) (fun E _ => rfl) ⟨rfl, .one adds (.prop ..) plain.kind⟩
 
 /-- [[DefineOwnProperty]] of an ordinary object (§10.1.6). -/
 theorem defines {o : Ref} {k : Key M.toSorts} {d : Ref} {b : Bool} {p : Property M.toSorts} (plain : IsPlain σ o b) (h : Makes σ o k d b p) :
