@@ -144,13 +144,18 @@ def check (folder : String) (total seed : Nat) (more : List String) : IO UInt32 
   let numbers := (← runApps folder (Core.counted.map (·.1))).map fun out => statistics (out.headD "")
   let miscounted := (Core.counted.zip numbers).filter fun ((_, n), got) => some n != got
   for ((a, n), got) in miscounted do IO.println s!"{a.js}\n  apps.js counts {got}, and that should be {n}\n"
-  -- scripts by which nothing is rendered: the language itself
-  let alone := Core.scripts.map (fun (body, isDescribed) => (Core.script body, some isDescribed)) ++
-    (((List.range 2000).mapM fun _ => someScriptAlone : Gen (List (List St))).run (UInt64.ofNat (2 * seed + 1))).1.map fun body => (Core.script body, none)
-  let misread := (alone.zip (← runApps folder (alone.map (·.1)))).filterMap fun ((a, isDescribed), out) => (a.differs isDescribed (out.drop 1)).map (a, ·)
-  for (a, what) in (misread.mergeSort fun a b => a.1.json.length ≤ b.1.json.length).take 3 do IO.println s!"{a.js}\n{what}\n"
-  let said := (alone.filter (·.1.says.isSome)).length
-  IO.println s!"{said - misread.length} of {said} scripts by which nothing is rendered do the same as in JavaScript, and of {alone.length - said} more nothing is said"
+  -- the language itself
+  let some_ (n : Nat) (script : Gen (List St)) : List (List St) := (((List.range n).mapM fun _ => script).run (UInt64.ofNat (2 * seed + 1))).1
+  let scripts := [
+    ("by which nothing is rendered", Core.scripts.map (fun (body, isDescribed) => (Core.script body, some isDescribed)) ++ (some_ 2000 someScriptAlone).map fun body => (Core.script body, none)),
+    ("in a handler of a click", (some_ 2000 someHandledScript).map fun body => (Core.handled body, none))]
+  let mut misread := 0
+  for (place, all) in scripts do
+    let wrong := (all.zip (← runApps folder (all.map (·.1)))).filterMap fun ((a, isDescribed), out) => (a.differs isDescribed (out.drop 1)).map (a, ·)
+    for (a, what) in (wrong.mergeSort fun a b => a.1.json.length ≤ b.1.json.length).take 3 do IO.println s!"{a.js}\n{what}\n"
+    let said := (all.filter (·.1.says.isSome)).length
+    IO.println s!"{said - wrong.length} of {said} scripts {place} do the same as in JavaScript, and of {all.length - said} more nothing is said"
+    misread := misread + wrong.length
   let has (f : Feature) := on.contains f || more.contains "all" || more.contains f.name
   let size := 2500
   let mut c : Count := {}
@@ -167,7 +172,7 @@ def check (folder : String) (total seed : Nat) (more : List String) : IO UInt32 
   IO.println s!"{c.severalComponents} have more than one component, {c.changedStates} a state that changes, {c.changedLists} a list whose keys change, {c.skipped} a component that is skipped"
   let isIdle := total != 0 && c.said == 0
   if isIdle then IO.println "Nothing was compared: of none of these random apps something is said"
-  return if wrong.isEmpty && wrongHere.isEmpty && blind.isEmpty && misread.isEmpty && miscounted.isEmpty && c.wrong.isEmpty && !isIdle then 0 else 1
+  return if wrong.isEmpty && wrongHere.isEmpty && blind.isEmpty && misread == 0 && miscounted.isEmpty && c.wrong.isEmpty && !isIdle then 0 else 1
 
 /-- Prints the apps by hand for some lines of React, or all of them, each with its log in React, but without what is only compared. -/
 def explain (folder : String) (lines : List Nat) : IO UInt32 := do

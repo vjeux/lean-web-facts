@@ -276,6 +276,13 @@ def counted : List (App × List Nat) := [
 /-- A script by which nothing is rendered, with some things that it can speak of -/
 def script (body : List St) : App := { things := [("Catch", .boundary), ("Fragment", .value 1), ("f", .func ["x"] [.give (v "x")])], events := [.outside body] }
 
+/-- The same script as the handler of a click: first at the `<p>` in the element, by a script, and then at the element itself, by a person. So it can also speak of the event, of its nodes, of a setter and of
+properties. -/
+def handled (body : List St) : App where
+  things := (script []).things ++ [component "A" [useState "n" "set" 0, .give (el "div" [("onClick", fn "h" body ["e"])] [el "p", v "n"])],
+    ("page", .value (el "A" [("a", 1), ("then", fn "then" [])] [el "b"]))]
+  events := [.render true (.the "page"), .click 1 true, .click 0]
+
 /-- Scripts, and whether something is said of them here: then it's what JavaScript does. Of all else that JavaScript has nothing is said. -/
 def scripts : List (List St × Bool) := [
   ([.log (.object [("ä \"", 1), ("then", fn "then" [])])], true),
@@ -305,10 +312,11 @@ def chosen (isFirst : Bool) : App := rendered [has "A" (el "p" [("onClick", .eit
 def apart : List Apart := [
   { title := "which of two functions with the same name is called", one := calls "f" [], other := calls "g" [] },
   { title := "where in the app a function is, when another one is never made in its place", one := chosen true, other := chosen false },
-  { title := "what is a name in an object, and what is a value", one := script [.log (.object [("x", 1), ("y", 2)])], other := script [.log (.object [("x:1,y", 2)])] },
+  { title := "what is a name in an object, and what is a value", one := script [.log (.object [("x", 1), ("y:2,z", 3)])], other := script [.log (.object [("x:1,y", 2), ("z", 3)])] },
   { title := "whether the type of an element is a Symbol or a text", one := script [.log (.element (.the "Suspense") none [])], other := script [.log (.element "Suspense" none [])] },
   { title := "which of two copies of the same properties an element has (jsx makes one when there is a `key` in them)", one := copied "x", other := copied "y" },
   { title := "what root.render gets, when nothing else speaks of it", one := clicked ((el "Fragment" [] [el "p"]).keyed "a"), other := clicked ((el "Fragment" [] [el "p"]).keyed "b") },
+  { title := "which of two elements root.render gets, when they have the same in them", one := picked "0", other := picked "1" },
   { title := "what a hook is given, when it doesn't count any more", one := given 1, other := given 2 },
   { title := "at which element an event is", one := clicked (el "div" [onClick []] [el "p"]), other := clicked (el "div" [] [el "p" [onClick []]]) },
   { title := "whether a function gets undefined or nothing", one := calls "f" [], other := calls "f" [.undefined] },
@@ -322,6 +330,7 @@ where
   copied (x : String) : App :=
     let copy (key : String) : Ex := .get (.jsx "p" none (.object [("key", key)])) "props"
     rendered [says "B" "ok", component "A" [.const "x" (copy "a"), .const "y" (copy "b"), .give (.jsx (.the "B") none (v x))]] []
+  picked (i : String) : App := { things := [], events := [.render true (.get (.list [el "p", el "p"]) i)] }
   given (later : Nat) : App := rendered [has "A" (el "p" [onClick [more]]) [useState "m" "setM" (.either (.less (v "n") 1) 0 (.num (.ofRat later)))]]
   clicked (e : Ex) : App := { things := [("page", .value e)], events := [.render true (.the "page"), .click 1] }
   events (x : String) : App :=
