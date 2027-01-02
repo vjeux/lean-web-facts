@@ -19,7 +19,7 @@ def kinds : List String := ["theorem ", "def ", "inductive ", "abbrev ", "struct
 def nameOf (code : String) : Option Name := do
   let kind ← kinds.find? fun kind => code.startsWith kind
   let name := ((code.drop kind.length).takeWhile fun c => c.isAlphanum || c == '.' || c == '_' || c == '\'').toString
-  if (["Facts.", "Example.", "ReactDom.", "ReactFiles."].any fun library => name.startsWith library) && !name.endsWith "." then some name.toName else none
+  if (["Base.", "Facts.", "Example.", "ReactDom.", "ReactFiles."].any fun library => name.startsWith library) && !name.endsWith "." then some name.toName else none
 
 /-- The names of a part that `;` ends, with what is still to be proved left out: that is every name behind a `TODO`. -/
 def namesInPart (part : String) : Array Name :=
