@@ -472,9 +472,9 @@ partial def nodeOfTree : Tree → Node
 
 /-- What React's functions ask for some renders of one root, by those of `Fibers.lean`. -/
 def fiberRenders (ts : List Tree) : Option (List String) := do
-  let (s, root) := Client.createRoot
+  let (s, root) := Client.createRoot ()
   let (_, _, out) ← ts.foldlM (init := (s, root, [])) fun (s, root, out) t => do
-    let (root, s) ← (Client.render root (nodeOfTree t)).run { s with ops := [] }
+    let (.ok root, s) ← (Client.render root (nodeOfTree t)).run.run { s with ops := [] } | none
     return (s, root, out ++ [", ".intercalate (s.ops.map opText)])
   return out
 
