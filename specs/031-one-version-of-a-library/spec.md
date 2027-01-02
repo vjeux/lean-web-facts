@@ -133,7 +133,7 @@ A **piece** is a part of a run that begins with some activations on the top of t
 
 So a caller needs to know nothing of what a function does inside. Where the run of the caller comes to the call, its state has to be the one where the piece begins, with the caller's own values in the place of the unknowns: a check finds that, cell by cell, for the few that changed. Then it goes on behind the call, with new unknowns.
 
-The same form serves a function that calls itself, a function of a page that React calls, and a page that calls React. What may be below is what `Facts.Exact.ends_right` allows already, for the activations. For the contexts it's new, since a real stack has many where the small one has one.
+The same form serves a function that calls itself, a function of a page that React calls, and a page that calls React. What may be below is what `Facts.Exact.ends_right` allows already, for the activations. For the contexts it's new, since a real stack has many where the small one has one. Nearly no step looks further down than the running context. Who makes a function asks for the topmost one that has a script, and that is refused only when none of the piece's own contexts has one (`def Facts.ownScript`, `lean/Example/Deeper.lean`).
 
 ### DEC-5 — Data stand in cells that nobody changes
 

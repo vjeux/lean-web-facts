@@ -115,17 +115,45 @@ def inside (K : Knowledge sorts) (ss : List (Summary (withAnswers p answers))) (
           | .done v c => some (.over v c.context c.store)
           | _ => none
 
-/-- The next step looks at the contexts below when it did with unknowns, since it is the same instruction. -/
-theorem nextReads_under {M : Model} {H H' : HostOps M} {P : Machine.Program} {F : Filling M.toSorts} {c : Config M H} {d : Config M H'} (h : d.frames = c.frames.map F.frame) :
-    nextReads P d = nextReads P c := by
-  unfold nextReads
-  rw [h]
+/-- A context that has a script has one in the real store. -/
+theorem ownScript_filled {M : Model} {F : Filling M.toSorts} {R : M.Store → M.Store → Prop} (h : Fills M F R) {σ τ : M.Store} (hR : R σ τ) : ∀ {cs : List Ref}, ownScript σ cs = true →
+    ownScript τ (cs.map F.addr) = true
+  | [], h' => by cases h'
+  | c :: cs, h' => by
+    unfold ownScript at h'
+    rw [List.map_cons]
+    unfold ownScript
+    rw [h.said c _ hR (by decide)]
+    revert h'
+    cases M.field σ c n%"ScriptOrModule" <;> intro h' <;> first | rfl | cases h' | exact ownScript_filled h hR h'
+
+/-- The next step doesn't look at the contexts below when it didn't with unknowns, since it is the same instruction. -/
+theorem nextReads_under {M : Model} {H H' : HostOps M} {P : Machine.Program} {F : Filling M.toSorts} {R : M.Store → M.Store → Prop} {HR : Nat → Nat → H.State → H'.State → Prop} (hs : Fills M F R)
+    {c : Config M H} {d : Config M H'} (hu : Under F R HR c d) (h : nextReads P c = false) : nextReads P d = false := by
+  unfold nextReads at h ⊢
+  rw [hu.frames]
+  revert h
   cases c.frames with
-  | nil => rfl
-  | cons f _ => cases f <;> rfl
+  | nil => exact id
+  | cons f _ =>
+    cases f with
+    | resumed => exact id
+    | alg a pc L dst =>
+      simp only [List.map_cons, Filling.frame]
+      cases fetch P a pc with
+      | none => exact id
+      | some l =>
+        simp only
+        intro h
+        rcases Bool.and_eq_false_iff.1 h with h | h
+        · rw [h]; rfl
+        · rw [Bool.not_eq_false', Bool.and_eq_true] at h
+          rw [h.1, hu.context, ownScript_filled hs hu.store h.2]
+          exact Bool.and_false _
 
 /-- And it's the same instruction in every program for which `P` stands. -/
 theorem nextReads_stands {M : Model} {H H' : HostOps M} (stands : Stands P Q) {c : Config M H} {d : Config M H'} {to : Nat} {below : List (Frame M.toSorts)} (hf : d.frames = onto to below c.frames)
+    (hx : d.context = c.context) (hσ : d.store = c.store)
     (ne : ∀ a pc L dst fs, c.frames = .alg a pc L dst :: fs → (fetch P a pc).isSome = true) (is : c.frames ≠ []) (h : nextReads P c = false) : nextReads Q d = false := by
   unfold nextReads at h ⊢
   rw [hf]
@@ -135,6 +163,7 @@ theorem nextReads_stands {M : Model} {H H' : HostOps M} (stands : Stands P Q) {c
     | resumed => rfl
     | alg a pc L dst =>
       obtain ⟨l, hl⟩ := Option.isSome_iff_exists.1 (ne a pc L dst fs hc)
+      rw [hx, hσ]
       rw [hc] at h
       simp only [hl] at h
       have hl' : fetch Q a pc = some l := by
@@ -236,7 +265,7 @@ theorem call_inside (stands : Stands P Q) [AnswersFilled answers] [AnswersGrow a
         simp only [nextAsks, hl]; exact hq'
       rw [no] at this; cases this
     have reads : allRead args = false := by
-      have : nextReads P (⟨.alg alg pc L dst :: fs, top :: cx', ag, σ, h, k⟩ : Config (withAnswers p answers) nobody) = allRead args := by simp only [nextReads, hl]; rfl
+      have : nextReads P (⟨.alg alg pc L dst :: fs, top :: cx', ag, σ, h, k⟩ : Config (withAnswers p answers) nobody) = allRead args := by simp only [nextReads, hl]; exact Bool.and_true _
       rw [← this]; exact reads
     obtain ⟨defs, index, rfl⟩ := stands.rest
     have hl' : fetch (P.having defs index) alg pc = some ⟨p', .call d f args⟩ := by
@@ -326,7 +355,7 @@ theorem inside_right (stands : Stands P Q) (plain : IsPlain Q) [AnswersFilled an
     · have step := step_goes P (fills_in p answers first F) hF (nobody_goes nb) (fun _ => trivial) hu fun both => Bool.noConfusion (both.symm.trans nb)
       obtain ⟨no, reads, ⟨top, cx, hcx⟩, le⟩ := isInside_spec is
       have no' : nextAsks P d .garbage = false := (nextAsks_under hu.frames .garbage).trans no
-      have reads' : nextReads P d = false := (nextReads_under hu.frames).trans reads
+      have reads' : nextReads P d = false := nextReads_under (fills_in p answers first F) hu reads
       -- the next instruction is there, since the step goes on
       have there {y : StepResult (withAnswers p answers) nobody} (hd : Machine.step P nobody d = y) (good : ∀ why c, y ≠ .stop why c) :
           ∀ a pc L dst fs, d.frames = .alg a pc L dst :: fs → (fetch P a pc).isSome = true := by
@@ -356,7 +385,7 @@ theorem inside_right (stands : Stands P Q) (plain : IsPlain Q) [AnswersFilled an
           rw [hs] at hy
           generalize hg : Machine.step Q H ((d.with h m).onto to (.alg a pc L dst :: below)) = y at hy
           cases hy
-          refine step_deeper more plain hg (nextReads_stands stands (c := d) rfl (there hd fun _ _ => nofun) (some_ hd fun _ _ => nofun) reads') ?_ ?_
+          refine step_deeper more plain hg (nextReads_stands stands (c := d) rfl rfl rfl (there hd fun _ _ => nofun) (some_ hd fun _ _ => nofun) reads') ?_ ?_
           · show d.context ≠ []
             rw [hu.context, hcx]; exact nofun
           · show d.context.length + _ < _
@@ -387,7 +416,7 @@ theorem inside_right (stands : Stands P Q) (plain : IsPlain Q) [AnswersFilled an
         rw [hs] at hy
         generalize hg : Machine.step Q H ((d.with h m).onto to (.alg a pc L dst :: below)) = y at hy
         cases hy
-        have hg' := step_deeper more plain hg (nextReads_stands stands (c := d) rfl (there hd fun _ _ => nofun) (some_ hd fun _ _ => nofun) reads')
+        have hg' := step_deeper more plain hg (nextReads_stands stands (c := d) rfl rfl rfl (there hd fun _ _ => nofun) (some_ hd fun _ _ => nofun) reads')
           (by show d.context ≠ []; rw [hu.context, hcx]; exact nofun) (by show d.context.length + _ < _; rw [hu.context, List.length_map]; omega)
         rw [Nat.add_comm 1 j]
         have hg' : Machine.step Q H (d.within H h m to (.alg a pc L dst :: below) more) = _ := hg'

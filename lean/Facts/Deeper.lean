@@ -5,7 +5,8 @@ import Facts.Comes
 # The execution contexts below
 
 A piece of a run, such as the call of a function, goes on in the same way however many execution contexts are below its own (spec 031 DEC-4): nearly all steps look at the running one alone.
-`instrReads` finds in the code the few that look further down, and those are refused. And an engine has room for so many contexts only, so the piece has to leave room for its own.
+`instrReads` finds in the code the few that look further down, and those are refused. But for one: who makes a function asks for the topmost context that has a script, and when one of the piece's own
+contexts has one, those below make no difference (`ownScript`). And an engine has room for so many contexts only, so the piece has to leave room for its own.
 
 Where an engine gives up a context before a call in tail position, as §15.10.3 asks, it writes down how many there are. That is another number with others below, so nothing is said here of
 such a step.
@@ -20,10 +21,6 @@ open Ecma Ecma.Machine Ecma.Notation
 /-- Whether a primitive looks at a context below the running one, or at how many there are. -/
 def primReads : Notation.Prim → Bool
   | .secondContext | .executionContexts | .topScriptContext | .garbage => true
-  | _ => false
-
-def predReads : Notation.Pred → Bool
-  | .contextStackEmpty => true
   | _ => false
 
 mutual
@@ -50,7 +47,7 @@ def testReads : Test → Bool
   | .not c => testReads c
   | .and cs | .or cs => testsRead cs
   | .implies c d => testReads c || testReads d
-  | .pred p es => predReads p || allRead es
+  | .pred _ es => allRead es
 /-- And of one of some conditions. -/
 def testsRead : List Test → Bool
   | [] => false
@@ -72,11 +69,32 @@ def instrReads (tails : Bool) : Instr → Bool
 section
 variable {M : Model}
 
-/-- Whether the next step does. -/
+/-- Whether an instruction asks for the topmost context that has a script, and nothing else. -/
+def asksScript : Instr → Bool
+  | .eval _ (.prim .topScriptContext []) => true
+  | _ => false
+
+/-- Whether one of these contexts has a script or a module. So it's the topmost one that has, whatever is below. -/
+def ownScript (σ : M.Store) : List Ref → Bool
+  | [] => false
+  | c :: cs => match M.field σ c n%"ScriptOrModule" with
+    | .null | .absent => ownScript σ cs
+    | .record _ => true
+    | _ => false
+
+theorem ownScript_deeper {σ : M.Store} (more : List Ref) : ∀ {cs : List Ref}, ownScript σ cs = true → Prim.scriptContext σ (cs ++ more) = Prim.scriptContext σ cs
+  | [], h => by cases h
+  | c :: cs, h => by
+    unfold ownScript at h
+    simp only [List.cons_append, Prim.scriptContext]
+    revert h
+    cases M.field σ c n%"ScriptOrModule" <;> intro h <;> first | rfl | cases h | exact ownScript_deeper more h
+
+/-- Whether the next step looks at a context below. -/
 def nextReads (P : Machine.Program) {H : HostOps M} (c : Config M H) : Bool :=
   match c.frames with
   | .alg a pc _ _ :: _ => match fetch P a pc with
-    | some l => instrReads M.limits.tailCalls l.instr
+    | some l => instrReads M.limits.tailCalls l.instr && !(asksScript l.instr && ownScript c.store c.context)
     | none => false
   | _ => false
 
@@ -135,14 +153,13 @@ theorem isInRows_deeper (σ : M.Store) (is : Value M → Bool) : ∀ rows : List
     unfold Prim.isInRows
     rw [show Prim.literal ⟨P, fs, top :: (cx ++ more), ag⟩ σ k = Prim.literal ⟨P, fs, top :: cx, ag⟩ σ k from rfl, isInRows_deeper σ is rows]
 
-theorem predicate_deeper {p : Notation.Pred} (no : predReads p = false) (vs : List (Value M)) (σ : M.Store) :
+theorem predicate_deeper {p : Notation.Pred} (vs : List (Value M)) (σ : M.Store) :
     predicate ⟨P, fs, top :: (cx ++ more), ag⟩ σ p vs = predicate ⟨P, fs, top :: cx, ag⟩ σ p vs := by
   unfold predicate
   split
   all_goals first
     | rfl
     | (simp only; split <;> first | exact isInRows_deeper more σ _ _ | rfl)
-    | cases no
 
 mutual
 theorem eval_deeper (L : Locals M) : ∀ (e : Exp) (σ : M.Store), expReads e = false → eval ⟨P, fs, top :: (cx ++ more), ag⟩ L e σ = eval ⟨P, fs, top :: cx, ag⟩ L e σ
@@ -240,12 +257,11 @@ theorem test_deeper (L : Locals M) : ∀ (c : Test) (σ : M.Store), testReads c 
     simp only [test]
     rw [test_deeper L c σ hc, funext fun σ => test_deeper L d σ hd]
   | .pred p es, σ, no => by
-    obtain ⟨hp, he⟩ := or_false no
     simp only [test]
-    rw [evalAll_deeper more L es σ he]
+    rw [evalAll_deeper more L es σ no]
     cases evalAll ⟨P, fs, top :: cx, ag⟩ L es σ with
     | fail => rfl
-    | ok vs σ => exact congrArg (Res.ofExcept σ) (predicate_deeper more hp vs σ)
+    | ok vs σ => exact congrArg (Res.ofExcept σ) (predicate_deeper more vs σ)
 theorem testAll_deeper (L : Locals M) : ∀ (cs : List Test) (σ : M.Store), testsRead cs = false → testAll ⟨P, fs, top :: (cx ++ more), ag⟩ L cs σ = testAll ⟨P, fs, top :: cx, ag⟩ L cs σ
   | [], σ, _ => by simp only [testAll]
   | c :: cs, σ, no => by
@@ -594,6 +610,17 @@ theorem exec_deeper (plain : IsPlain P) (room : (top :: cx).length + more.length
       · next e => cases e
   | unsupported => exact .inl rfl
 
+/-- So does one that asks for the topmost context with a script, when one of these has one. -/
+theorem exec_script {σ : M.Store} {i : Instr} (is : asksScript i = true) (own : ownScript σ (top :: cx) = true) :
+    exec alg pc L dst fs (top :: (cx ++ more)) ag k p H h ⟨P, fs, top :: (cx ++ more), ag⟩ σ i = (exec alg pc L dst fs (top :: cx) ag k p H h ⟨P, fs, top :: cx, ag⟩ σ i).deeper more := by
+  unfold asksScript at is
+  split at is
+  case h_2 => cases is
+  next d =>
+  have same : Prim.scriptContext σ (top :: (cx ++ more)) = Prim.scriptContext σ (top :: cx) := ownScript_deeper more own
+  show putIn alg pc L dst fs (top :: (cx ++ more)) ag h k p d (.ok (Prim.scriptContext σ (top :: (cx ++ more))) σ) = _
+  rw [same]; rfl
+
 /-- The error that a program sees at a limit is made for the realm of the running context. -/
 theorem limitError_deeper {which : Name} {c : Config M H} {q : Value M × M.Store × List (Frame M.toSorts) × Nat} (he : limitError P which c = some q) : limitError P which (c.deeper more) = some q := by
   obtain ⟨fs, cx, ag, σ, h, k⟩ := c
@@ -624,7 +651,7 @@ theorem step_deeper (plain : IsPlain P) {c c' : Config M H} (hs : step P H c = .
   | alg alg pc L dst =>
     rcases cx with _ | ⟨top, cx⟩
     · exact absurd rfl has
-    have no : (match fetch P alg pc with | some l => instrReads M.limits.tailCalls l.instr | none => false) = false := no
+    have no : (match fetch P alg pc with | some l => instrReads M.limits.tailCalls l.instr && !(asksScript l.instr && ownScript σ (top :: cx)) | none => false) = false := no
     have hs : runLine P H alg pc L dst fs (top :: cx) ag σ h k (fetch P alg pc) = .next c' := hs
     show runLine P H alg pc L dst fs (top :: (cx ++ more)) ag σ h k (fetch P alg pc) = _
     cases hl : fetch P alg pc with
@@ -633,7 +660,14 @@ theorem step_deeper (plain : IsPlain P) {c c' : Config M H} (hs : step P H c = .
       obtain ⟨p, i⟩ := l
       rw [hl] at hs no
       simp only [runLine] at hs ⊢
-      rcases exec_deeper more alg pc L dst h (k + 1) p plain room σ i no with e | ⟨why, c, e, is⟩
+      have both : exec alg pc L dst fs (top :: (cx ++ more)) ag (k + 1) p H h ⟨P, fs, top :: (cx ++ more), ag⟩ σ i =
+          (exec alg pc L dst fs (top :: cx) ag (k + 1) p H h ⟨P, fs, top :: cx, ag⟩ σ i).deeper more ∨
+          ∃ why c, exec alg pc L dst fs (top :: cx) ag (k + 1) p H h ⟨P, fs, top :: cx, ag⟩ σ i = .stop why c ∧ stopsAtLimit why = false := by
+        rcases Bool.and_eq_false_iff.1 no with no | no
+        · exact exec_deeper more alg pc L dst h (k + 1) p plain room σ i no
+        · rw [Bool.not_eq_false', Bool.and_eq_true] at no
+          exact .inl (exec_script more alg pc L dst h (k + 1) p no.1 no.2)
+      rcases both with e | ⟨why, c, e, is⟩
       · rw [e]
         generalize exec alg pc L dst fs (top :: cx) ag (k + 1) p H h ⟨P, fs, top :: cx, ag⟩ σ i = x at hs e
         cases x with
