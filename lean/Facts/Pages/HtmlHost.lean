@@ -40,8 +40,10 @@ theorem settled_alike {O : Outside → Outside → Prop} {s t : Web.State M} (hh
   have hp := longest_page (F := F) s o
   have tasks : (F.page s o).tasks = s.tasks.map F.task := rfl
   have parallel : (F.page s o).parallel = s.parallel.map F.parallel := rfl
-  refine { hh with tasks := ?_, parallel := ?_, clock := ?_, made := ?_ }
+  have mail : (F.page s o).mail = s.mail.map F.letter := rfl
+  refine { hh with tasks := ?_, mail := ?_, parallel := ?_, clock := ?_, made := ?_ }
   · simp only [settled, tasks, List.map_map, Function.comp_def, before_map]; rfl
+  · simp only [settled, mail, List.map_map, Function.comp_def]; rfl
   · simp only [settled, hp, tasks, parallel, List.zipIdx_map, List.length_map, List.map_map, Function.comp_def, waitingAnew_map, before_map]; rfl
   · simp only [settled, hp]
   · simp only [settled, tasks, parallel, List.length_map]
@@ -111,15 +113,14 @@ def letGoOfKnown (K : Knowledge M.toSorts) (key : Ref) : Host.Op M (Web.State M)
 
 /-! ## What happens next -/
 
-/-- `Html.WhatHappens` for a run with unknowns. An answer of the network is given to what waits for it, so that must not be hidden. -/
-def whatHappensKnown (K : Knowledge M.toSorts) : Host.Op M (Web.State M) := fun step σ s => match s.parallel.any fun p => K.isHidden p.item with
+/-- `Html.WhatHappens` for a run with unknowns. -/
+def whatHappensKnown (K : Knowledge M.toSorts) : Host.Op M (Web.State M) := fun step σ s => match K.waitsForMore s with
   | true => .stop (.unsupported n%"#unknown")
   | false => whatHappens step σ s
 
 /-- What the page does itself, for a run with unknowns. -/
 def ownKnown (K : Knowledge M.toSorts) (alg : AlgId) (args : List (Value M)) : Option (Host.Op M (Web.State M)) := match args with
-  | [] => Web.named alg [(n%"Html.WhatHappens", whatHappensKnown K), (n%"Html.CountAnew", fun _ σ s => .value (.enum n%"unused") σ (settled s)),
-      (n%"UnsafeSharedCurrentTime", fun _ σ s => .value (.math (.int 0)) σ s)]
+  | [] => Web.named alg [(n%"Html.WhatHappens", whatHappensKnown K), (n%"Html.CountAnew", fun _ σ s => .value (.enum n%"unused") σ (settled s))]
   | [.record key] => Web.named alg [(n%"Html.LetGoOf", letGoOfKnown K key)]
   | _ => none
 
@@ -175,7 +176,7 @@ theorem whatHappens_alike (nb : F.both = false) (h : Fills M F R) (hF : F.Knows 
   split
   · exact .stop
   next seen =>
-  have seen : ∀ p ∈ s.parallel, F.hides p.item = false := fun p hp => hF.hides (Bool.not_eq_true _ ▸ List.any_eq_false.1 seen p hp)
+  obtain ⟨seen, alone⟩ := goesOn_spec hF seen
   unfold whatHappens
   rw [isOver_eq hh, Dom.theDocument_eq hh]
   split
@@ -190,7 +191,7 @@ theorem whatHappens_alike (nb : F.both = false) (h : Fills M F R) (hF : F.Knows 
     | some o => exact .inr ⟨.obj o, σ, τ, s, t, rfl, rfl, hR, hh⟩
     | none =>
       obtain ⟨o, rfl, hh⟩ := hh.to_page
-      have hc : decide (ch ∈ (F.page s o).offers) = decide (ch ∈ s.offers) := decide_eq_decide.2 (offers_page he hv ch)
+      have hc : decide (ch ∈ (F.page s o).offers) = decide (ch ∈ s.offers) := decide_eq_decide.2 (offers_page he hv alone ch)
       simp only [Option.map_none, hc]
       cases decide (ch ∈ s.offers) with
       | false => exact .inl ⟨rfl, rfl⟩
@@ -208,10 +209,9 @@ theorem ownKnown_goes (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) {
   split at hf
   · have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
-    rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+    rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
     · exact ⟨_, rfl, whatHappens_alike nb h hF hR next (hO.happening hh.outside) (hO.server hh.outside) (fun ev => hO.lasts 0 (hO.spend ev hh.outside)) (k + 1) (k' + 1)⟩
     · exact ⟨_, rfl, .value (v := .enum _) hR (settled_alike next)⟩
-    · exact ⟨_, rfl, .value (v := .math _) hR next⟩
   · next key =>
     have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
@@ -280,7 +280,7 @@ theorem no_other {S : Web.Bindings.Source} {agent : Ref} {a : AlgId} {args : Lis
     split at hg
     · have hm := named_mem hg
       simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
-      rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · unfold whatHappensKnown at hf
         split at hf
         · cases hf
@@ -289,12 +289,11 @@ theorem no_other {S : Web.Bindings.Source} {agent : Ref} {a : AlgId} {args : Lis
         · next ps _ hp =>
           unfold events at hc
           rw [hp] at hc
-          simp only [show Nat.beq n%"Html.WhatHappens" n%"Html.WhatHappens" = true from rfl, List.mem_append, not_or] at hc
+          simp only [List.mem_append, not_or] at hc
           cases hf
           simp only [Dom.clicked_none hc.1, decide_eq_false hc.2, Option.map_none]
         · cases hf
         · cases hf
-      · cases hf
       · cases hf
     · have hm := named_mem hg
       simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
@@ -310,6 +309,9 @@ variable [DecidableEq (Value M)]
 
 /-- Whether a piece of work is another one with its unknowns filled in. -/
 def isTask (T : Filling M.toSorts) (t u : Web.Task M) : Bool := decide (u.item = T.val t.item) && Nat.beq u.cause t.cause && Nat.beq u.source t.source && Nat.beq u.made t.made
+
+def isLetter (T : Filling M.toSorts) (l m : Web.Letter M) : Bool :=
+  decide (m.item = T.val l.item) && Nat.beq m.cause l.cause && decide (m.box = T.mailbox l.box) && Nat.beq m.made l.made
 
 def isParallel (T : Filling M.toSorts) (p q : Web.Parallel M) : Bool :=
   decide (q.item = T.val p.item) && Nat.beq q.cause p.cause && Nat.beq q.source p.source && Nat.beq q.id p.id && Nat.beq q.since p.since && decide (q.waiting = p.waiting)
@@ -332,6 +334,12 @@ theorem isTask_spec {T : Filling M.toSorts} {t u : Web.Task M} (h : isTask T t u
   obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := h
   rfl
 
+theorem isLetter_spec {T : Filling M.toSorts} {l m : Web.Letter M} (h : isLetter T l m = true) : m = T.letter l := by
+  obtain ⟨⟨item, cause⟩, box, made⟩ := m
+  simp only [isLetter, Bool.and_eq_true, decide_eq_true_eq, Nat.beq_eq] at h
+  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := h
+  rfl
+
 theorem isParallel_spec {T : Filling M.toSorts} {p q : Web.Parallel M} (h : isParallel T p q = true) : q = T.parallel p := by
   obtain ⟨⟨item, cause⟩, id, since, source, waiting⟩ := q
   simp only [isParallel, Bool.and_eq_true, decide_eq_true_eq, Nat.beq_eq] at h
@@ -342,12 +350,12 @@ theorem isParallel_spec {T : Filling M.toSorts} {p q : Web.Parallel M} (h : isPa
 def isSame (T : Filling M.toSorts) (s t : Web.State M) : Bool :=
   isOver s && isOver t && decide (t.ledger.causes = s.ledger.causes) && decide (t.ledger.current = s.ledger.current) && decide (t.clock = s.clock) && decide (t.made = s.made) &&
     decide (t.returning = s.returning) && decide (t.resume = s.resume) && decide (t.documents = s.documents.map T.addr) && Dom.isUnused s.assembly && Dom.isUnused t.assembly &&
-    allAre (isTask T) s.tasks t.tasks && allAre (isParallel T) s.parallel t.parallel
+    allAre (isTask T) s.tasks t.tasks && allAre (isParallel T) s.parallel t.parallel && allAre (isLetter T) s.mail t.mail
 
 theorem isSame_sound {T : Filling M.toSorts} {s t : Web.State M} (h : isSame T s t = true) : PageFilled T (fun _ _ => True) s t := by
   simp only [isSame, isOver, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff, Bool.not_eq_true'] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, ⟨⟨k₁, k₂⟩, k₃⟩⟩, hc⟩, hr⟩, hk⟩, hm⟩, hb⟩, he⟩, hd⟩, ha⟩, hz⟩, ht⟩, hp⟩ := h
-  exact ⟨trivial, hc, hr, allAre_map (fun _ _ => isTask_spec) ht, by rw [h₁, k₁]; rfl, allAre_map (fun _ _ => isParallel_spec) hp, hk, hm, by rw [h₃, k₃], hb, he, hd, by rw [h₂, k₂],
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, ⟨⟨k₁, k₂⟩, k₃⟩⟩, hc⟩, hr⟩, hk⟩, hm⟩, hb⟩, he⟩, hd⟩, ha⟩, hz⟩, ht⟩, hp⟩, hl⟩ := h
+  exact ⟨trivial, hc, hr, allAre_map (fun _ _ => isTask_spec) ht, allAre_map (fun _ _ => isLetter_spec) hl, by rw [h₁, k₁]; rfl, allAre_map (fun _ _ => isParallel_spec) hp, hk, hm, by rw [h₃, k₃], hb, he, hd, by rw [h₂, k₂],
     by rw [Dom.isUnused_spec ha, Dom.isUnused_spec hz]; rfl⟩
 
 variable {es : List Entry} {agent agent₀ agent' : Ref} {k k' : Nat} {s b t : Web.State M} {T G : Filling M.toSorts}
@@ -376,7 +384,7 @@ end
 theorem own_logs {M : Model} {alg : AlgId} {args : List (Value M)} {f : Host.Op M (Web.State M)} (h : Html.own alg args = some f) : Web.LogsOne f := by
   unfold Html.own at h
   split at h
-  · refine Web.logs_named h ⟨?_, ?_, ?_, trivial⟩
+  · refine Web.logs_named h ⟨?_, ?_, trivial⟩
     · intro k σ s s' h
       unfold whatHappens at h
       split at h
@@ -390,7 +398,6 @@ theorem own_logs {M : Model} {alg : AlgId} {args : List (Value M)} {f : Host.Op 
           · cases h
       · exact False.elim h
       · exact False.elim h
-    · intro k σ s s' h; cases h; exact .none rfl rfl
     · intro k σ s s' h; cases h; exact .none rfl rfl
   · refine Web.logs_named h ⟨?_, trivial⟩
     intro k σ s s' h; cases h; exact .none rfl rfl

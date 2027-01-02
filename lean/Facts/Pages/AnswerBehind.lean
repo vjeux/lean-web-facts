@@ -61,7 +61,7 @@ def sumUnder (T : Filling sorts) (l : Linear sorts) : Linear sorts := { l with t
 
 /-- Whether a state is another one with other names. -/
 def Small.isRenamed (b : Small) (T : Filling sorts) (s : Small) : Bool :=
-  Nat.beq b.store.size s.store.size && changed s.store b.store (fun r => atFits T r (s.store.cell? r) (b.store.cell? r)) && decide (b.frames = s.frames.map T.frame)
+  Nat.beq b.store.size s.store.size && changed s.store b.store (fun r => atFits T r (s.store.cell? r) (b.store.cell? r)) && sameFrames b.frames (s.frames.map T.frame)
 
 /-- One of these states, when the values are in these places. -/
 def Loop.place (l : Loop) (a : Small) (T : Filling sorts) (L : Knowledge sorts) (next : Nat) (round : Round) (names : List (Val sorts)) (values : List (Spot × Val sorts)) : Behind where
@@ -185,7 +185,7 @@ theorem withLoop_less {L : Knowledge sorts} {reads : Nat} {args names : List (Va
 /-- The real run is where a state with other names is, too. -/
 theorem At.renamed {L : Knowledge sorts} {k' : Nat} {s b : Small} {d' : Config (Page.M p) (hostOps (Page.M p))} (h : Answers.At (p := p) L k' s F₁ d') (hw : Whole p L s) {ps : List (Nat × Shape)} {ys : List (Val sorts)}
     (names : SameNames F₁ ps ys) (same : b.isRenamed (newNames ps ys) s = true) (rest : b.context = s.context ∧ b.agent = s.agent ∧ b.log = s.log ∧ b.jobs = s.jobs) : Answers.At (p := p) L k' b F₁ d' := by
-  simp only [Small.isRenamed, Bool.and_eq_true, Nat.beq_eq, decide_eq_true_eq] at same
+  simp only [Small.isRenamed, Bool.and_eq_true, Nat.beq_eq, sameFrames_iff] at same
   obtain ⟨⟨size, cells⟩, frames⟩ := same
   obtain ⟨e₁, e₂, e₃, e₄⟩ := rest
   have agree : Agree L s.store.size F₁ (F₁.comp (newNames ps ys)) := newNames_agree names

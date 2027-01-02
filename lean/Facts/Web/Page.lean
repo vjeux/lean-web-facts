@@ -42,6 +42,12 @@ def task (t : Web.Task M) : Web.Task M := { t with item := F.val t.item }
 
 def parallel (p : Web.Parallel M) : Web.Parallel M := { p with item := F.val p.item }
 
+/-- The port in whose queue a task is, where that one really is. -/
+def mailbox (b : Web.Mailbox) : Web.Mailbox := { b with port := F.addr b.port }
+
+/-- A task of a port. -/
+def letter (l : Web.Letter M) : Web.Letter M := { l with item := F.val l.item, box := F.mailbox l.box }
+
 /-- What an agent has of WebAssembly: the closures that it calls, and where the Data Blocks are. -/
 def assembly (a : Web.Assembly M) : Web.Assembly M :=
   { a with hosts := ⟨a.hosts.toList.map F.val⟩, blocks := a.blocks.map fun p => (p.1, F.addr p.2), lengths := a.lengths.map fun p => (p.1, F.addr p.2) }
@@ -54,6 +60,7 @@ structure PageFilled (F : Filling M.toSorts) (O : Outside → Outside → Prop) 
   causes : t.ledger.causes = s.ledger.causes
   current : t.ledger.current = s.ledger.current
   tasks : t.tasks = s.tasks.map F.task
+  mail : t.mail = s.mail.map F.letter
   microtasks : t.microtasks = s.microtasks.map F.work
   parallel : t.parallel = s.parallel.map F.parallel
   clock : t.clock = s.clock
@@ -69,6 +76,7 @@ structure PageFilled (F : Filling M.toSorts) (O : Outside → Outside → Prop) 
 def Filling.page (F : Filling M.toSorts) (s : Web.State M) (o : Outside) : Web.State M where
   ledger := { causes := s.ledger.causes, current := s.ledger.current, effects := o.effects, errors := o.errors }
   tasks := s.tasks.map F.task
+  mail := s.mail.map F.letter
   microtasks := s.microtasks.map F.work
   parallel := s.parallel.map F.parallel
   clock := s.clock
@@ -84,10 +92,10 @@ def Filling.page (F : Filling M.toSorts) (s : Web.State M) (o : Outside) : Web.S
   assembly := F.assembly s.assembly
 
 theorem PageFilled.eq {O : Outside → Outside → Prop} {s t : Web.State M} (hh : PageFilled F O s t) : t = F.page s (Facts.outside t) := by
-  obtain ⟨⟨causes, current, effects, errors⟩, tasks, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := t
-  obtain ⟨-, h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀, h₁₁, h₁₂, h₁₃⟩ := hh
-  simp only at h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃
-  subst h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃
+  obtain ⟨⟨causes, current, effects, errors⟩, tasks, mail, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := t
+  obtain ⟨-, h₁, h₂, h₃, h₀, h₄, h₅, h₆, h₇, h₈, h₉, h₁₀, h₁₁, h₁₂, h₁₃⟩ := hh
+  simp only at h₁ h₂ h₃ h₀ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃
+  subst h₁ h₂ h₃ h₀ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ h₁₂ h₁₃
   rfl
 
 /-- What two states of a page have to do with each other is said for that one, too. -/
@@ -103,7 +111,7 @@ def Knowledge.withinAssembly (K : Knowledge M.toSorts) (n : Nat) (a : Web.Assemb
 /-- Whether each address in the state of a page is below `n`, but for the unknowns. -/
 def Knowledge.withinPage (K : Knowledge M.toSorts) (n : Nat) (s : Web.State M) : Bool :=
   s.tasks.all (fun t => K.within n t.item) && s.microtasks.all (fun t => K.within n t.item) && s.parallel.all (fun p => K.within n p.item) &&
-    s.documents.all (fun r => Nat.blt r n) && K.withinAssembly n s.assembly
+    s.documents.all (fun r => Nat.blt r n) && K.withinAssembly n s.assembly && s.mail.all fun l => K.within n l.item && Nat.blt l.box.port n
 
 theorem addrs_agree {n : Nat} {α : Type} (hA : Agree K n F G) {ps : List (α × Ref)} (hp : ps.all (fun p => Nat.blt p.2 n) = true) :
     (ps.map fun p => (p.1, F.addr p.2)) = ps.map fun p => (p.1, G.addr p.2) :=
@@ -113,10 +121,14 @@ theorem addrs_agree {n : Nat} {α : Type} (hA : Agree K n F G) {ps : List (α ×
 theorem PageFilled.agree {O : Outside → Outside → Prop} {s t : Web.State M} {n : Nat} (hh : PageFilled F O s t) (hA : Agree K n F G) (hw : K.withinPage n s = true) :
     PageFilled G O s t := by
   simp only [Knowledge.withinPage, Knowledge.withinAssembly, Bool.and_eq_true] at hw
-  obtain ⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, ⟨h₅, h₆⟩, h₇⟩ := hw
-  refine { hh with tasks := ?_, microtasks := ?_, parallel := ?_, documents := ?_, assembly := ?_ }
+  obtain ⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, ⟨h₅, h₆⟩, h₇⟩, h₈⟩ := hw
+  refine { hh with tasks := ?_, mail := ?_, microtasks := ?_, parallel := ?_, documents := ?_, assembly := ?_ }
   · rw [hh.tasks]
     exact List.map_congr_left fun t hm => by simp only [Filling.task, hA.val (List.all_eq_true.1 h₁ t hm)]
+  · rw [hh.mail]
+    refine List.map_congr_left fun l hm => ?_
+    obtain ⟨hv, hp⟩ := Bool.and_eq_true_iff.1 (List.all_eq_true.1 h₈ l hm)
+    simp only [Filling.letter, Filling.mailbox, hA.val hv, hA.addr l.box.port (by simpa only [Nat.blt_eq] using hp)]
   · rw [hh.microtasks]
     exact List.map_congr_left fun t hm => by simp only [Filling.work, hA.val (List.all_eq_true.1 h₂ t hm)]
   · rw [hh.parallel]
@@ -139,6 +151,7 @@ theorem PageFilled.comp {O O' O'' : Outside → Outside → Prop} {s t u : Web.S
   causes := h'.causes.trans h.causes
   current := h'.current.trans h.current
   tasks := by rw [h'.tasks, h.tasks, List.map_map]; exact List.map_congr_left fun t _ => by simp only [Function.comp, Filling.task, Filling.comp_val]
+  mail := by rw [h'.mail, h.mail, List.map_map]; exact List.map_congr_left fun l _ => by simp only [Function.comp, Filling.letter, Filling.mailbox, Filling.comp_val]; rfl
   microtasks := by rw [h'.microtasks, h.microtasks, List.map_map]; exact List.map_congr_left fun t _ => by simp only [Function.comp, Filling.work, Filling.comp_val]
   parallel := by rw [h'.parallel, h.parallel, List.map_map]; exact List.map_congr_left fun t _ => by simp only [Function.comp, Filling.parallel, Filling.comp_val]
   clock := h'.clock.trans h.clock
@@ -161,14 +174,14 @@ include hR hh
 theorem enqueueAMicrotask_alike (task : Value M) :
     AnswersAlike to F R (PageFilled F O) (Web.enqueueAMicrotask task k σ s) (Web.enqueueAMicrotask (F.val task) k' τ t) := by
   obtain ⟨o, rfl, hh⟩ := hh.to_page
-  obtain ⟨ledger, tasks, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
+  obtain ⟨ledger, tasks, mail, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
   cases turn with
   | nothing => exact .value (v := .enum _) hR { hh with microtasks := map_snoc F.work microtasks ⟨task, ledger.current⟩ }
   | _ => exact .stop
 
 theorem hasAMicrotask_alike : AnswersAlike to F R (PageFilled F O) (Web.hasAMicrotask k σ s) (Web.hasAMicrotask k' τ t) := by
   obtain ⟨o, rfl, hh⟩ := hh.to_page
-  obtain ⟨ledger, tasks, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
+  obtain ⟨ledger, tasks, mail, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
   cases microtasks with
   | cons w ws => exact .value (v := .bool true) hR hh
   | nil => cases resume with
@@ -177,25 +190,29 @@ theorem hasAMicrotask_alike : AnswersAlike to F R (PageFilled F O) (Web.hasAMicr
 
 theorem dequeueAMicrotask_alike : AnswersAlike to F R (PageFilled F O) (Web.dequeueAMicrotask k σ s) (Web.dequeueAMicrotask k' τ t) := by
   obtain ⟨o, rfl, hh⟩ := hh.to_page
-  obtain ⟨ledger, tasks, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
+  obtain ⟨ledger, tasks, mail, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
   cases microtasks with
   | nil => exact .stop
   | cons w ws => exact .value hR { hh with microtasks := rfl, causes := rfl, current := rfl, resume := rfl }
 
 /-! ## The clock -/
 
-theorem unsafeSharedCurrentTime_alike : AnswersAlike to F R (PageFilled F O) (Web.unsafeSharedCurrentTime k σ s) (Web.unsafeSharedCurrentTime k' τ t) := by
+/-- Each reading of the clock has the same choices in both, and the clock is then where the choice says. -/
+theorem unsafeSharedCurrentTime_alike : AnswersAlike Eq F R (PageFilled F O) (Web.unsafeSharedCurrentTime k σ s) (Web.unsafeSharedCurrentTime k' τ t) := by
   unfold Web.unsafeSharedCurrentTime
   rw [hh.clock]
-  exact .value (v := .math _) hR hh
-
-
+  refine .choose fun ch _ hx => ?_
+  cases hx
+  unfold Host.choose
+  cases Web.isTimeFrom s.clock ch with
+  | false => exact .inl ⟨rfl, rfl⟩
+  | true => exact .inr ⟨Web.milliseconds (Web.timeOf ch), σ, τ, _, _, rfl, rfl, hR, { hh with clock := rfl }⟩
 
 /-! ## Causes -/
 
 theorem leaveTheCause_alike : AnswersAlike to F R (PageFilled F O) (Web.leaveTheCause k σ s) (Web.leaveTheCause k' τ t) := by
   obtain ⟨o, rfl, hh⟩ := hh.to_page
-  obtain ⟨ledger, tasks, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
+  obtain ⟨ledger, tasks, mail, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
   cases returning with
   | nil => exact .stop
   | cons c cs => exact .value (v := .enum _) hR { hh with returning := rfl, current := rfl }

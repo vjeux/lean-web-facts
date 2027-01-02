@@ -20,16 +20,6 @@ variable {M : Model} {H : HostOps M} {P : Machine.Program} {σ : M.Store} {cx : 
 
 /-! ## Lists of code units -/
 
-/-- New Lists leave everything that was there as it was. -/
-theorem Adds.keeps {τ : M.Store} (h : Adds σ τ) : Keeps σ τ := by
-  induction h with
-  | none => exact .refl σ
-  | @more τ _ vs _ _ made ih =>
-    obtain ⟨_, _, made', makes⟩ := newList_makes τ vs
-    cases made.symm.trans made'
-    exact ih.trans (.list makes)
-  | record _ kind fields ih => exact ih.trans (.alloc _ kind fields)
-
 /-- A new List is where nothing was. -/
 theorem newList_new (σ : M.Store) (vs : List (Value M)) : ∃ r σ', Prim.newList vs σ = .ok (.list r) σ' ∧ EcmaEngine.ListCorrect.MakesList σ σ' r vs ∧ New σ r :=
   ⟨_, _, rfl, EcmaEngine.ListCorrect.makesList_of (M.laws.setElems_eq _ _ vs), σ, _, _, .none, rfl⟩
