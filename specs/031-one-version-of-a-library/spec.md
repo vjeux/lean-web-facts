@@ -126,7 +126,7 @@ The same form serves a function that calls itself, a function of a page that Rea
 
 ### DEC-5 — Data stand in cells that nobody changes
 
-The data of a theorem are a plain inductive type: a value without parts, an object with names, a list. A real value **stands for** such a thing when its object has exactly these properties, each with a value that stands for the part. What is the same object may be there twice.
+The data of a theorem are a plain inductive type: a value without parts, an object with names, a list. A real value **stands for** such a thing when its object has exactly these properties, each with a value that stands for the part. For a list it's an Array with exactly these elements, without a hole and without another property (`inductive Facts.Pieces.Stands`; `lean/Example/Data.lean` compares it with the Array that the standard's own operations make). What is the same object may be there twice.
 
 The cells of the data are no part of the small state, and none of them may be one that the piece changes. So they are as they were all the time, and nobody has to look at them again. An unknown of the small state is one of these values, and no step has looked at it. Where a piece needs to know more, it's taken apart where the piece begins: one run for each form that it can have, with an object in the small state whose parts are unknowns again. A piece can begin in the middle of a function, too. So nothing has to be replaced in the middle of a run.
 
