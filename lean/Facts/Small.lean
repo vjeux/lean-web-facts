@@ -163,15 +163,19 @@ def Form.places : Form → Nat
   | .exactly _ => 0
   | .text _ | .number | .any => 1
   | .object fs => placesOf fs
+  | .list fs => allPlaces fs
 def placesOf : List (Text × Form) → Nat
   | [] => 0
   | (_, f) :: fs => f.places + placesOf fs
+def allPlaces : List Form → Nat
+  | [] => 0
+  | f :: fs => f.places + allPlaces fs
 end
 
 def casesSmall : List (List Form × Plan) → Option (List (List Form × Prog))
   | [] => some []
   | (fs, plan) :: cases_ =>
-    let n := (fs.map Form.places).sum
+    let n := allPlaces fs
     match plan.small ((List.range n).map .at) n, casesSmall cases_ with
     | some prog, some rest => some ((fs, prog) :: rest)
     | _, _ => none
@@ -461,25 +465,33 @@ mutual
 theorem parts_length : ∀ {f : Form} {d : Data} {ds : List Data}, f.parts d = some ds → ds.length = f.places
   | .exactly v, d, ds, h => by
     cases d with
-    | object => cases h
+    | object | list => cases h
     | val u => simp only [Form.parts] at h; split at h <;> cases h; rfl
   | .text most, d, ds, h => by
     cases d with
-    | object => cases h
+    | object | list => cases h
     | val u => cases u with
       | str s => simp only [Form.parts] at h; split at h <;> cases h; rfl
       | _ => cases h
   | .number, d, ds, h => by
     cases d with
-    | object => cases h
+    | object | list => cases h
     | val u => cases u <;> cases h; rfl
   | .any, d, ds, h => by
     have h : some [d] = some ds := by cases d <;> exact h
     cases h; rfl
   | .object fs, d, ds, h => by
     cases d with
-    | val => cases h
+    | val | list => cases h
     | object ps => exact partsOf_length (fs := fs) h
+  | .list fs, d, ds, h => by
+    cases d with
+    | val | object => cases h
+    | list es =>
+      have h : (if es.length ≤ Json.mostLength then allParts fs es else none) = some ds := h
+      split at h
+      · exact allParts_length (fs := fs) h
+      · cases h
 theorem partsOf_length : ∀ {fs : List (Text × Form)} {ps : List (Text × Data)} {ds : List Data}, partsOf fs ps = some ds → ds.length = placesOf fs
   | [], ps, ds, h => by cases ps <;> cases h; rfl
   | (s, f) :: fs, ps, ds, h => by
@@ -493,18 +505,17 @@ theorem partsOf_length : ∀ {fs : List (Text × Form)} {ps : List (Text × Data
         · next a b ha hb => cases h; rw [List.length_append, parts_length ha, partsOf_length hb]; rfl
         · cases h
       · cases h
-end
-
-theorem allParts_length : ∀ {fs : List Form} {ds parts : List Data}, allParts fs ds = some parts → parts.length = (fs.map Form.places).sum
+theorem allParts_length : ∀ {fs : List Form} {ds parts : List Data}, allParts fs ds = some parts → parts.length = allPlaces fs
   | [], ds, parts, h => by cases ds <;> cases h; rfl
   | f :: fs, ds, parts, h => by
     cases ds with
     | nil => cases h
     | cons d ds =>
-      unfold allParts at h
+      simp only [allParts] at h
       split at h
-      · next a b ha hb => cases h; rw [List.length_append, parts_length ha, allParts_length hb, List.map_cons, List.sum_cons]
+      · next a b ha hb => cases h; rw [List.length_append, parts_length ha, allParts_length hb]; rfl
       · cases h
+end
 
 theorem caseOf_small : ∀ {cases_ : List (List Form × Plan)} {cases' : List (List Form × Prog)} {ds env : List Data} {prog : Prog}, casesSmall cases_ = some cases' → caseOf cases' ds = some (env, prog) →
     ∃ plan, firstOf cases_ ds = some (env, plan) ∧ plan.small ((List.range env.length).map .at) env.length = some prog

@@ -143,7 +143,7 @@ theorem behindLast_snoc (u : Nat) : ∀ us : List Nat, behindLast (us ++ [u]) = 
     cases h : isEscaped u with
     | true => simp
     | false =>
-      simp only [Bool.false_eq_true, if_false]
+      simp only [Bool.false_eq_true, ite_false]
       conv => rhs; unfold behindLast
 
 /-- None of them is behind it. -/

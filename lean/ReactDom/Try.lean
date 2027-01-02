@@ -1,19 +1,21 @@
 import Facts.Syntax.Random
-import ReactDom.Server
+import ReactDom.Nodes
+import ReactDom.Right
 
 /-!
 # The description beside React itself
 
-`html` says what React writes. Before anything is proved of it, it is held against React with random trees, which finds mistakes in it and shows nothing more (spec 031 FR7). A tree is made
-here and written as JSON, `tests/react-dom/render.js` gives it to React, and this compares the two texts.
+`html` says what React writes on a server, and `Page.nodes` what it puts on a page. Before anything is proved of them, they are held against React with random trees, which finds mistakes in them and shows
+nothing more (spec 031 FR7). A tree is made here and written as JSON, `tests/react-dom/render.js` or `page.js` gives it to React, and this compares the two texts.
 -/
 
 namespace ReactDom.Try
 
 open EcmaEngine Facts.Syntax.Random
 
-/-- The file of React that the description speaks of. -/
-def sha256 : String := "a470866a7a27a7f4fa69ef04e9bfdea0514fc9defdcc48bda43516b9ae2dfadd"
+/-- The files of React that the descriptions speak of. -/
+def server : String := "a470866a7a27a7f4fa69ef04e9bfdea0514fc9defdcc48bda43516b9ae2dfadd"
+def client : String := "a319b413b7a19ee34422d9a12a8e7afd003c07846716d278ba1a0898e8cb6251"
 
 /-! ## Trees as JSON -/
 
@@ -45,6 +47,15 @@ partial def treeJson : Tree → String
   | .element tag key attributes content =>
     listed ["\"e\"", quoted tag, (key.map quoted).getD "null", listed (attributes.zipIdx.map fun (a, i) => listed [quoted a.1, valueJson i a.2]), treeJson content]
 
+/-- Nodes as `page.js` writes them. -/
+partial def nodeText : Page.Node → String
+  | .text data => quoted data
+  | .element tag attributes children =>
+    let of := attributes.map fun a => " " ++ (a.space.map fun s => "{" ++ s ++ "}").getD "" ++ s!"{plain a.name}={quoted a.value}"
+    s!"<{plain tag}{String.join of}>[{",".intercalate (children.map nodeText)}]"
+
+def nodesText (ns : List Page.Node) : String := ",".intercalate (ns.map nodeText)
+
 /-! ## Random trees -/
 
 def texts : List Units := ["", "a", "Hello", "a & b", "<b>", "\"quoted\"", "it's", "\n", "\nfirst line", " ", "é", "😀", "0", "&amp;", "-->", "</div>", [0xD800], [0xDC00, 0x41], [0]]
@@ -73,7 +84,7 @@ def names : List Units := (["className", "id", "tabIndex", "dir", "role", "viewB
   "disablePictureInPicture", "disableRemotePlayback", "formNoValidate", "hidden", "loop", "noModule", "noValidate", "open", "playsInline", "readOnly", "required", "reversed", "scoped",
   "seamless", "itemScope", "capture", "download", "cols", "rows", "size", "span", "rowSpan", "start", "xlinkActuate", "xlinkArcrole", "xlinkRole", "xlinkShow", "xlinkTitle", "xlinkType",
   "xmlBase", "xmlLang", "xmlSpace", "onClick", "onclick", "ON", "on", "onX", "Only", "one", "title", "lang", "data-x", "DATA-X", "aria-label", "Aria-Hidden", "data", "aria", "checked",
-  "itemProp", "a b", "é", "×", "x-y", "1a", "", "a.b", "a:b", "_", "-a", "constructor", "toString", "hasOwnProperty", "nonce", "alt"] ++ aliases.map (·.1) ++ aliases.map (·.2)).map fun (s : String) => (s : Units)
+  "itemProp", "a b", "é", "×", "x-y", "1a", "", "a.b", "a:b", "_", "-a", "constructor", "toString", "hasOwnProperty", "nonce", "alt", "popover", "innerText", "textContent", "is"] ++ aliases.map (·.1) ++ aliases.map (·.2)).map fun (s : String) => (s : Units)
 
 def someValue (name : Units) : Gen Value := do
   if isOneOf name ["src", "href", "action", "formAction", "xlinkHref"] && (← flag) then return .text (← oneOf urls)
@@ -84,11 +95,18 @@ def someValue (name : Units) : Gen Value := do
   | 3 | 4 => return .number (← someNumber)
   | _ => return .text (← someText)
 
-/-- Attributes with other names each, that are all described. -/
-def someAttributes : Gen (List (Units × Value)) := do
+/-- Names that set the same attribute. -/
+def together : List (List Units) := [["className", "class", "CLASS"], ["tabIndex", "tabindex"], ["htmlFor", "for", "For"], ["href", "HREF"], ["xlinkHref", "xlink:href"], ["xmlLang", "xml:lang", "XML:lang"],
+  ["hidden", "HIDDEN"], ["strokeWidth", "stroke-width"], ["download", "Download"]]
+
+/-- Attributes with other names each, that are all described. In one of four elements some of them are for the same attribute. -/
+def someAttributes (tag : Units) : Gen (List (Units × Value)) := do
+  let same ← if (← below 4) == 0 then some <$> oneOf together else pure none
   let mut out := []
-  for _ in [0:← below 4] do
-    let name ← if (← below 20) == 0 then someText else oneOf names
+  for i in [0:← below 4] do
+    let name : Units ← if i == 0 && tag == ("a" : Units) && (← flag) then pure ("href" : Units) else if (← below 20) == 0 then someText else match same with
+      | some names => if (← below 4) == 0 then oneOf ReactDom.Try.names else oneOf names
+      | none => oneOf names
     let value ← someValue name
     if isPlainAttribute name value && !name.contains 0xD800 && name != ("__proto__" : Units) && name != ("key" : Units) && !out.any (·.1 == name) then out := out ++ [(name, value)]
   return out
@@ -109,7 +127,7 @@ partial def someTree (depth : Nat) : Gen Tree := do
   | _ =>
     let tag ← oneOf tags
     let content ← if isOneOf tag voidTags && (← below 8) != 0 then pure .nothing else someTree (depth - 1)
-    return .element tag (← key) (← someAttributes) content
+    return .element tag (← key) (← someAttributes tag) content
 
 /-! ## The comparison -/
 
@@ -120,10 +138,10 @@ partial def sizeOf : Tree → Nat
   | .element _ _ attributes content => 1 + attributes.length + sizeOf content
   | _ => 1
 
-/-- Makes `count` trees and says how many of them React writes as `html` says. -/
-def check (folder script : String) (count seed : Nat) : IO UInt32 := do
+/-- Makes `count` trees and says for how many of them React gives what `describe` says, out of those that `isSpokenOf` is true of. `script` begins with the SHA-256 of React's file. -/
+def check (script sha256 folder : String) (isSpokenOf : Tree → Bool) (describe : Tree → String) (count seed : Nat) : IO UInt32 := do
   let trees := ((List.range count).mapM fun i => someTree (i % 6) : Gen (List Tree)).run (UInt64.ofNat (2 * seed + 1)) |>.1
-  let trees := trees.filter (·.isDescribed)
+  let trees := trees.filter isSpokenOf
   let node ← IO.Process.spawn { cmd := "node", args := #[script, folder], stdin := .piped, stdout := .piped }
   let (input, node) ← node.takeStdin
   let output ← IO.asTask node.stdout.readToEnd
@@ -135,10 +153,10 @@ def check (folder script : String) (count seed : Nat) : IO UInt32 := do
   let code ← node.wait
   let lines := text.splitOn "\n"
   if code != 0 || lines.head? != some sha256 then IO.eprintln s!"React's file in {folder} isn't the one of 19.3.1"; return 2
-  let wrong := (trees.zip lines.tail).filter fun (t, got) => plain (html t) != got
+  let wrong := (trees.zip lines.tail).filter fun (t, got) => describe t != got
   let sorted := wrong.mergeSort fun a b => sizeOf a.1 ≤ sizeOf b.1
   for (t, got) in sorted.take 5 do
-    IO.println s!"{treeJson t}\n  React: {got}\n  html:  {plain (html t)}"
+    IO.println s!"{treeJson t}\n  React: {got}\n  here:  {describe t}"
   IO.println s!"{trees.length - wrong.length} of {trees.length} trees are the same"
   return if wrong.isEmpty && lines.length == trees.length + 2 then 0 else 1
 where
@@ -182,7 +200,7 @@ def chunksJson (chunks : Server.Chunks) : String := listed (chunks.map quoted)
 
 /-- Some properties, now and then with a content. -/
 def someProps (tag : Units) : Gen (List (Units × Node)) := do
-  let attributes ← someAttributes
+  let attributes ← someAttributes tag
   let props ← attributes.mapM fun (name, v) => do
     let n ← match v with
       | .nothing => if ← flag then pure Node.null else pure Node.undefined
@@ -202,12 +220,38 @@ def someProps (tag : Units) : Gen (List (Units × Node)) := do
   let at_ ← below (props.length + 1)
   return props.take at_ ++ [(("children" : Units), content)] ++ props.drop at_
 
+/-- A value that React can be given to render, as `jsx` and `createElement` make it. -/
+partial def someValueToRender (depth : Nat) : Gen Node := do
+  let key : Gen (Option Units) := do if (← below 4) == 0 then return some (← someText) else return none
+  if depth == 0 then
+    match ← below 8 with
+    | 0 => return .null
+    | 1 => return .undefined
+    | 2 => return .bool (← flag)
+    | 3 => return .number (← someNumber)
+    | _ => return .text (← someText)
+  match ← below 10 with
+  | 0 => someValueToRender 0
+  | 1 =>
+    let content ← someValueToRender (depth - 1)
+    return .element .fragment (← key) (if ← flag then [("children", content)] else [])
+  | 2 | 3 | 4 => return .array (← listOf 0 4 (someValueToRender (depth - 1)))
+  | _ =>
+    let tag ← oneOf tags
+    let props := (← someProps tag).filter (·.1 != ("children" : Units))
+    if isOneOf tag voidTags && (← below 8) != 0 || (← below 8) == 0 then return .element (.tag tag) (← key) props
+    let at_ ← below (props.length + 1)
+    return .element (.tag tag) (← key) (props.take at_ ++ [(("children" : Units), ← someValueToRender (depth - 1))] ++ props.drop at_)
+
 /-- A call of one of React's functions, as a line for `functions.js`, and what `Server.lean` says of it. Of some it says nothing. -/
 def someCall : Gen (String × Option String) := do
   let c ← someCaches
   let before ← listOf 0 2 (oneOf (["<div", ">", "x"] : List Units))
   let line (name : String) (args : List String) := listed ([quoted name, cachesJson c] ++ args)
-  match ← below 8 with
+  match ← below 10 with
+  | 8 | 9 =>
+    let value ← someValueToRender (← below 6)
+    return (line "renderToString" [nodeJson value], (Server.renderToString (Server.depth value) c value).map fun (text, c) => s!"{quoted text} {cachesJson c}")
   | 0 =>
     let tag ← oneOf tags
     let (chunk, ends) := Server.endChunkForTag c.ends tag
@@ -246,7 +290,7 @@ def checkFunctions (folder script : String) (count seed : Nat) : IO UInt32 := do
   let text ← IO.ofExcept (← IO.wait output)
   let code ← node.wait
   let lines := text.splitOn "\n"
-  if code != 0 || lines.head? != some sha256 then IO.eprintln s!"React's file in {folder} isn't the one of 19.3.1"; return 2
+  if code != 0 || lines.head? != some server then IO.eprintln s!"React's file in {folder} isn't the one of 19.3.1"; return 2
   let said := (calls.zip lines.tail).filterMap fun ((call, s), got) => s.map (call, ·, got)
   let wrong := (said.filter fun (_, s, got) => s != got).mergeSort fun a b => a.1.length ≤ b.1.length
   for (call, s, got) in wrong.take 5 do IO.println s!"{call}\n  React: {got}\n  here:  {s}"

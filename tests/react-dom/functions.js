@@ -48,6 +48,7 @@ const calls = {
     return `${rest === null ? "null" : quoted(given.children === rest ? "children" : Object.keys(given).find((name) => given[name] === rest))} ${chunks(target)}`;
   },
   endChunkForTag: (tag) => quoted(react.endChunkForTag(tag)),
+  renderToString: (value) => quoted(opened.exports.renderToString(node(value))),
   pushTextInstance: (target, value, embedded) => `${react.pushTextInstance(target, value, { generateStaticMarkup: false }, embedded)} ${chunks(target)}`,
 };
 const out = [crypto.createHash("sha256").update(text).digest("hex")];

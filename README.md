@@ -217,13 +217,19 @@ All of it is in [lean/Facts](lean/Facts).
 - **Functions for every piece of data** (`Anywhere`, `Deeper`, `Data`, `Pieces*`): a function that calls itself can be run for no tree of any size. So each call of it is run once, with unknowns, and what it does is written down as a small program over data. A theorem says that every real call does what this program says, whatever the data are. What the program gives for every tree is then an ordinary induction. The example is a function that prints a tree, with its theorem for every tree, checked by Lean's kernel alone ([lean/Example/Recursion.lean](lean/Example/Recursion.lean), [docs/pieces.md](docs/pieces.md)).
 - **Syntax** (`Syntax/`): a typed syntax tree for all of ES2026 with Annex B, read from lean-web's parse, and printed as the shortest text that means the same. It has no theorems: what was printed can be parsed again and compared.
 
-Every theorem rests on `propext`, `Quot.sound` and `Classical.choice` alone, and on lean-web's model of JavaScript being right.
+## What you have to trust
+
+- **Lean's kernel.** [lean-toolchain](lean-toolchain) pins [slean](https://github.com/vjeux/slean), which is Lean 4.37.1 written in Rust, with a kernel of its own. Nobody has to take that one: Lean's own release of the same version builds everything here, too, with its own kernel (measured on Jan 1 2027, all 4,905 steps).
+- **Three axioms,** `propext`, `Quot.sound` and `Classical.choice`. `lake exe facts-check axioms` goes through every theorem and definition and fails when one rests on anything else, such as `sorry` or `native_decide`.
+- **lean-web's model of JavaScript and of pages:** that it runs the steps of the standard, and that the three engines do what it says they do.
+- **The compiled program, for an answer of `facts-check`.** The theorems say what a yes of the check means. That it says yes is found by running it as a compiled program, and not in the kernel, since that would take thousands of times as long. Where a theorem has a run in it, as in [lean/Example/Recursion.lean](lean/Example/Recursion.lean), the kernel has done that run.
+- **What a tool says it takes for granted:** for a page that calls `JSON.parse` on an unknown text, `Facts.Json.ParsesJson`. It's a hypothesis of the theorem, and the tool prints it each time.
 
 ## What is missing
 
 Nothing can be said yet of an unknown that is a BigInt, or an object that isn't JSON, so a run stops where a step looks at one. Many built-in functions stop a run when they get an unknown. Larger things are begun or planned, and the first one comes before all others:
 
-- **React, for every page** ([spec 031](specs/031-one-version-of-a-library/spec.md)): that React DOM 19.3.1 returns the HTML that [`ReactDom.html`](lean/ReactDom/Html.lean) says, for every tree of elements, that a component returns the tree that its JSX says, for all its properties, and the same for a page in a browser. So far there is the description for a server, and the theorem about functions that call themselves. Nothing is proved of React's own functions yet.
+- **React, for every page** ([spec 031](specs/031-one-version-of-a-library/spec.md)): that React DOM 19.3.1 returns the HTML that [`ReactDom.html`](lean/ReactDom/Html.lean) says, for every tree of elements, that a component returns the tree that its JSX says, for all its properties, and the same for a page in a browser. The theorem for a server has two halves. Done is the one without JavaScript: [`ReactDom/Server.lean`](lean/ReactDom/Server.lean) has a plain function for each function of React DOM that has a part in the text, and together they give `html` of every described tree ([`renderToString_html`](lean/ReactDom/Right.lean)). Open is the other one: that each of React's functions does what its plain function says. That's only tested so far. For a browser there is [the description of the nodes](lean/ReactDom/Nodes.lean) that a page has after the first render.
 - **What comes from outside** ([spec 027](specs/027-from-outside/spec.md)): answers of a server, typed text and the time beside clicks and timers, on a page that lean-web loads itself. For answers that are JSON it is begun (see above).
 - **States without an end** ([spec 028](specs/028-without-an-end/spec.md)): lists of any length, and loops over them that are run once for all elements.
 - **Types that hold in every run** ([spec 029](specs/029-types/spec.md)): found by a search, checked by a theorem, for every variable and property of a program.
@@ -291,6 +297,8 @@ You need [elan](https://github.com/leanprover/elan), which brings Lean.
 git clone https://github.com/vjeux/lean-web-facts && cd lean-web-facts
 lake build
 ```
+
+One example, [lean/Example/Recursion.lean](lean/Example/Recursion.lean), has the kernel itself run a whole script. That takes a minute and a half and 18 GB of memory, and with Lean's own release five minutes and 54 GB. `lake build Facts ReactDom facts-check` builds the library and the program without the examples.
 
 The specs say what has to hold: [what it means that two scripts do the same](specs/010-observational-equivalence/spec.md), [how they are compared](specs/030-comparing-scripts/spec.md), [relations between runs](specs/020-machine-relations/spec.md), [what the library is](specs/025-facts-library/spec.md), [what a piece of a run can get to](specs/026-what-is-reached/spec.md), and [syntax and printing](specs/050-syntax-and-printing/spec.md).
 

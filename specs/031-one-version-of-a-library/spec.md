@@ -80,14 +80,23 @@ Measured on Jan 1 2027 with React 19.3.1 in Node 26.15.1, by V8's own count of w
 | FR4 | `theorem Facts.Exact.later_call` says it for a call that changes nothing; `def Facts.Exact.Skips` is the place where it is used; TODO a fact about `jsx` of React 19.3.1, and a page whose check uses it | proof, conformance |
 | FR5 | TODO | conformance |
 | FR6 | TODO a check that refuses a fact about another version | conformance |
-| FR7 | `def ReactDom.html` is the description of what a server writes, with `def Facts.escapeUnits` for a text (`theorem Facts.escapeText_units`: the same on the text of Lean), `lake exe react-dom-check html` holds it against React with random trees; TODO the same for events and states | conformance |
-| FR8 | `theorem ReactDom.Server.renderToString_html`, the half without JavaScript: the functions of `ReactDom/Server.lean`, one for each of React DOM's that writes something for a tree without components, give `html` of every tree that is described; `lake exe react-dom-check functions <node_modules>` holds each of them against React's own; TODO that React's code does what these functions say; TODO the theorem for a page's render function | proof, conformance |
+| FR7 | `def ReactDom.html` is the description of what a server writes, with `def Facts.escapeUnits` for a text (`theorem Facts.escapeText_units`: the same on the text of Lean), `lake exe react-dom-check html` holds it against React with random trees; `def ReactDom.Page.nodes` says which nodes a page has after the first render, `lake exe react-dom-check page` holds it against React in jsdom, and `lean/Example/ReactNodes.lean` has examples; `def ReactDom.Elements.jsx` and `def ReactDom.Elements.createElement` say which element React makes of some arguments, and `def ReactDom.Elements.nodeOf` what React DOM sees in it, and `lake exe react-dom-check elements` holds these against React with a call for each line of the two functions and with random ones; TODO the same for a second render, components, events and states | conformance |
+| FR8 | `theorem ReactDom.Server.renderToString_html`, the half without JavaScript: the functions of `ReactDom/Server.lean`, one for each of React DOM's that writes something for a tree without components, give `html` of every tree that is described; `lake exe react-dom-check functions <node_modules>` holds each of them against React's own; TODO that React's code does what these functions say, and what `jsx` and `createElement` say; TODO the theorem for a page's render function | proof, conformance |
 | FR9 | TODO | proof |
 | FR10 | `theorem Example.Recursion.render_prints`: for every tree, a call of a function that calls itself twice returns the tree's text. The kernel alone checks it, from the script's text on. `theorem Facts.Pieces.pieces_right`: when the check says yes to some plans, a real run gives for all data what the small program of these plans gives (DEC-3, DEC-4, without cells that change), `theorem Facts.Pieces.run_small` for the program as a person reads it, and `theorem Facts.Pieces.call_right` for a real call; TODO a function that pushes to an Array, with its theorem for every tree | proof |
 | FR11 | `def Example.Recursion.Tree.depth` and the length of `def Example.Recursion.Tree.html` are the conditions of `theorem Example.Recursion.render_right`, and its text says that a real engine has less room; TODO the same for React | proof |
 | FR12 | TODO | proof |
 
 ## Decision log
+
+### DEC-8 — What React does in a browser, in four parts
+
+1. **The first render:** which nodes the page has afterwards, as a plain function of the tree (`def ReactDom.Page.nodes`). Two texts beside each other are two nodes, and what was in the container before is gone.
+2. **A later render:** which of these nodes stay, and in which order React makes, moves and removes the others. What a visitor sees depends on it, since a field keeps its text and the focus only as long as its node stays. That every later render leaves the nodes of the last tree on the page, whatever was there before, is a theorem about this description alone.
+3. **Components:** their states, effects and refs, in React's order.
+4. **The proof** that React's code does what the description says, over the facts about the DOM's operations. It comes last, and needs pieces that change cells (DEC-4, DEC-5), since React changes its Fibers in place.
+
+The trees are those of the server's description. It leaves out what the DOM does in a way of its own for some elements: fields, scripts, styles, images and what belongs into the head. Proposed by the owner of this part, Jan 1 2027.
 
 ### DEC-1 — Loading first, then functions, then the description
 
@@ -126,7 +135,7 @@ The same form serves a function that calls itself, a function of a page that Rea
 
 ### DEC-5 — Data stand in cells that nobody changes
 
-The data of a theorem are a plain inductive type: a value without parts, an object with names, a list. A real value **stands for** such a thing when its object has exactly these properties, each with a value that stands for the part. What is the same object may be there twice.
+The data of a theorem are a plain inductive type: a value without parts, an object with names, a list. A real value **stands for** such a thing when its object has exactly these properties, each with a value that stands for the part. For a list it's an Array with exactly these elements, without a hole and without another property (`inductive Facts.Pieces.Stands`; `lean/Example/Data.lean` compares it with the Array that the standard's own operations make). What is the same object may be there twice.
 
 The cells of the data are no part of the small state, and none of them may be one that the piece changes. So they are as they were all the time, and nobody has to look at them again. An unknown of the small state is one of these values, and no step has looked at it. Where a piece needs to know more, it's taken apart where the piece begins: one run for each form that it can have, with an object in the small state whose parts are unknowns again. A piece can begin in the middle of a function, too. So nothing has to be replaced in the middle of a run.
 

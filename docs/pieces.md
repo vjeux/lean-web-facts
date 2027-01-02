@@ -16,7 +16,7 @@ What such a run does is written down as a **plan**: compute this, ask that, call
 ## The parts
 
 - **`World`**: the program, the store after the script was loaded (the *ground*), and how many steps a run may take.
-- **`Data`**: what the theorem is about. It's a value without parts, or an object with names. `Stands` says when a real value stands for such a thing. Whether two parts are the same object in memory makes no difference.
+- **`Data`**: what the theorem is about. It's a value without parts, an object with names, or a list. `Stands` says when a real value stands for such a thing. Whether two parts are the same object in memory makes no difference.
 - **`Form`**: how far something is taken apart when a piece begins. Say `any` for a part that no step looks at. There is one run for each form.
 - **`Piece`**: where it begins, its forms with a plan for each, how many execution contexts it has at most, and what is known of its result.
 - **`search`** makes the pieces and their plans. You tell it which functions are pieces, and which forms they get. Nobody has to trust it.
@@ -35,7 +35,7 @@ What such a run does is written down as a **plan**: compute this, ask that, call
 - Every cell that a piece finds stays as it is. So a piece can't push to an Array that it was given.
 - A result is a String, a Number or a part of the data. A new object can't be returned yet.
 - A loop whose length nobody knows can't be inside a piece. It can't be a piece of its own yet, either.
-- Data have no lists yet, only objects with a fixed set of names.
+- A form of a list has a length. A list of any length needs a loop.
 - A function that nobody knows can't be called: it has to be one of the loaded script.
 - A call of a piece from inside of a `catch` block is refused. The same call behind the block, or in `try` or `finally`, is fine.
 - When the search says "more than 4 execution contexts", give the function a larger `height` in its hint. A `for…of` loop or a function with parameters needs a few more than its calls.
