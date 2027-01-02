@@ -12,31 +12,45 @@ give the same. Whoever proves something about a function for every piece of data
 
 namespace Facts.Pieces
 
-open Ecma Ecma.Machine EcmaEngine Facts.Exact
+open Ecma Ecma.Machine EcmaEngine Facts.Exact Facts.Json
 
 /-! ## Programs -/
 
-/-- What a piece gives, or hands to another one. -/
+/-- What a piece leaves, or hands to another one. -/
 inductive Arg where
   /-- what is at a place, or what an operation gives for such things -/
   | atom (a : Atom)
   /-- always the same value, such as *undefined*, or a function of the loaded program -/
   | const (v : Val sorts)
+  /-- a new object with these names, in this order -/
+  | object (ps : List (Text × Arg))
+  /-- a new Array with these elements -/
+  | list (es : List Arg)
 
+mutual
 /-- What a piece does, from some place on. -/
 inductive Prog where
-  | give (a : Arg)
+  /-- It leaves these things: first the value that it returns, and then what is in the cells that it may change. -/
+  | give (outs : List Arg)
   /-- It depends on the answer to a question how it goes on. -/
   | ask (op : Op) (args : Atoms) (yes no : Prog)
-  /-- A piece is called with these values. What it gives is at the next place. So many contexts are below it then. -/
-  | call (i : Nat) (args : List Arg) (depth : Nat) (rest : Prog)
+  /-- A piece is called with these things. So many contexts are below it then. How it goes on depends on the form of what it leaves. -/
+  | call (i : Nat) (args : List Arg) (depth : Nat) (rest : Cases)
   /-- Nothing is said of what happens here. -/
   | nothing
+/-- What happens for each form that some things can have. The first one that fits counts. What is at the unknown places of the forms is at the next places then. -/
+inductive Cases where
+  | none
+  | case (fs : List Form) (prog : Prog) (more : Cases)
+end
+
+instance : Inhabited Prog := ⟨.nothing⟩
+instance : Inhabited Cases := ⟨.none⟩
 
 /-- A piece: how many contexts it has at most, and what it does for each form of what it gets. -/
 structure Part where
   height : Nat
-  cases : List (List Form × Prog)
+  cases : Cases
 
 section
 variable (p : Profile) (answers : Answers)
@@ -63,47 +77,61 @@ noncomputable def atomsIn (env : List Data) : Atoms → Option (List (Val sorts)
     | _, _ => none
 end
 
+mutual
+/-- What a piece leaves or hands on, when these data are at the places. -/
 noncomputable def Arg.data (env : List Data) : Arg → Option Data
   | .atom (.at i) => env[i]?
   | .atom a => (atomIn p answers env a).map .val
   | .const v => some (.val v)
-
+  | .object ps => match argParts env ps with
+    | some ds => some (.object ds)
+    | none => none
+  | .list es => match argsData env es with
+    | some ds => if ds.length ≤ mostLength then some (.list ds) else none
+    | none => none
+noncomputable def argParts (env : List Data) : List (Text × Arg) → Option (List (Text × Data))
+  | [] => some []
+  | (s, a) :: ps => match a.data env, argParts env ps with
+    | some d, some ds => some ((s, d) :: ds)
+    | _, _ => none
 noncomputable def argsData (env : List Data) : List Arg → Option (List Data)
   | [] => some []
-  | a :: as => match a.data p answers env, argsData env as with
+  | a :: as => match a.data env, argsData env as with
     | some d, some ds => some (d :: ds)
     | _, _ => none
+end
 
-/-- What a program gives, when these data are at the places. `call` says it of the pieces that it calls. -/
-noncomputable def Prog.run (call : Nat → Nat → List Data → Option Data) (room : Nat) : Prog → List Data → Option Data
-  | .give a, env => a.data p answers env
+mutual
+/-- What a program leaves, when these data are at the places. `call` says it of the pieces that it calls. -/
+noncomputable def Prog.run (call : Nat → Nat → List Data → Option (List Data)) (room : Nat) : Prog → List Data → Option (List Data)
+  | .give outs, env => argsData p answers env outs
   | .ask op args yes no, env => match atomIn p answers env (.app op args) with
     | some (.bool true) => yes.run call room env
     | some (.bool false) => no.run call room env
     | _ => none
   | .call i args depth rest, env => match argsData p answers env args with
     | some ds => match call i (room - depth) ds with
-      | some d => rest.run call room (env ++ [d])
+      | some rs => rest.run call room env rs
       | none => none
     | none => none
   | .nothing, _ => none
+/-- The same for the first case whose forms fit to some things. -/
+noncomputable def Cases.run (call : Nat → Nat → List Data → Option (List Data)) (room : Nat) : Cases → (env things : List Data) → Option (List Data)
+  | .none, _, _ => none
+  | .case fs prog more, env, ds => match allParts fs ds with
+    | some parts => prog.run call room (env ++ parts)
+    | none => more.run call room env ds
+end
 
-/-- The first case whose forms fit. -/
-def caseOf : List (List Form × Prog) → List Data → Option (List Data × Prog)
-  | [], _ => none
-  | (fs, prog) :: cases_, ds => match allParts fs ds with
-    | some parts => some (parts, prog)
-    | none => caseOf cases_ ds
-
-/-- What a piece of a small program gives for some data, in `fuel` calls inside each other, and with room for so many contexts. -/
-noncomputable def runs (known : (i : Nat) → (room : Nat) → List Data → Option Data) (code : List Part) : (fuel : Nat) → (i : Nat) → (room : Nat) → List Data → Option Data
+/-- What a piece of a small program leaves for some data, in `fuel` calls inside each other, and with room for so many contexts. -/
+noncomputable def runs (known : (i : Nat) → (room : Nat) → List Data → Option (List Data)) (code : List Part) : (fuel : Nat) → (i : Nat) → (room : Nat) → List Data → Option (List Data)
   | 0, _, _, _ => none
   | fuel + 1, i, room, ds => match known i room ds with
     | some r => some r
     | none => match code[i]? with
-      | some q => match Nat.ble q.height room, caseOf q.cases ds with
-        | true, some (env, prog) => prog.run p answers (runs known code fuel) room env
-        | _, _ => none
+      | some q => match Nat.ble q.height room with
+        | true => q.cases.run p answers (runs known code fuel) room [] ds
+        | false => none
       | none => none
 
 end
@@ -137,25 +165,22 @@ def argAt (names : List Atom) (v : Val sorts) : Option Arg := match atomAt names
     | .sym r => if unknownsFrom ≤ r then none else some (.const v)
     | _ => none
 
-def argsAt (names : List Atom) : List (Val sorts) → Option (List Arg)
+mutual
+def Made.small (names : List Atom) : Made → Option Arg
+  | .val v => argAt names v.val
+  | .object _ _ ps => (partsSmall names ps).map .object
+  | .list _ _ es => (allSmall names es).map .list
+def partsSmall (names : List Atom) : List (Text × Made) → Option (List (Text × Arg))
   | [] => some []
-  | v :: vs => match argAt names v, argsAt names vs with
+  | (s, x) :: ps => match x.small names, partsSmall names ps with
+    | some a, some as => some ((s, a) :: as)
+    | _, _ => none
+def allSmall (names : List Atom) : List Made → Option (List Arg)
+  | [] => some []
+  | x :: xs => match x.small names, allSmall names xs with
     | some a, some as => some (a :: as)
     | _, _ => none
-
-/-- A plan as a program. A term is only another name for what it computes, so it is where it is used, and nowhere else. `places` is how many places there are. -/
-def Plan.small : Plan → (names : List Atom) → (places : Nat) → Option Prog
-  | .give v, names, _ => (argAt names v).map .give
-  | .term t rest, names, n => match atomsAt names t.args with
-    | some as => rest.small (names ++ [.app t.op as]) n
-    | none => none
-  | .ask op args yes no, names, n => match atomsAt names args, yes.small names n, no.small names n with
-    | some as, some y, some n => some (.ask op as y n)
-    | _, _, _ => none
-  | .call i args depth _ _ rest, names, n => match argsAt names (args.map (·.val)), rest.small (names ++ [.at n]) (n + 1) with
-    | some as, some r => some (.call i as depth r)
-    | _, _ => none
-  | .nothing, _, _ => some .nothing
+end
 
 mutual
 /-- How many unknown places a form has. -/
@@ -172,18 +197,37 @@ def allPlaces : List Form → Nat
   | f :: fs => f.places + allPlaces fs
 end
 
-def casesSmall : List (List Form × Plan) → Option (List (List Form × Prog))
-  | [] => some []
-  | (fs, plan) :: cases_ =>
-    let n := allPlaces fs
-    match plan.small ((List.range n).map .at) n, casesSmall cases_ with
-    | some prog, some rest => some ((fs, prog) :: rest)
+/-- Some places, from the `n`th on. -/
+def placesFrom (n k : Nat) : List Atom := (List.range k).map fun i => .at (n + i)
+
+mutual
+/-- A plan as a program. A term is only another name for what it computes, so it is where it is used, and nowhere else. `n` is how many places there are. -/
+def Plan.small : Plan → (names : List Atom) → (n : Nat) → Option Prog
+  | .give outs, names, _ => (allSmall names outs).map .give
+  | .go _ rest, names, n => rest.small names n
+  | .term t rest, names, n => match atomsAt names t.args with
+    | some as => rest.small (names ++ [.app t.op as]) n
+    | none => none
+  | .ask op args yes no, names, n => match atomsAt names args, yes.small names n, no.small names n with
+    | some as, some y, some n => some (.ask op as y n)
+    | _, _, _ => none
+  | .call _ i args depth _ _ rest, names, n => match allSmall names args, rest.small names n with
+    | some as, some r => some (.call i as depth r)
     | _, _ => none
+  | .nothing, _, _ => some .nothing
+def Plans.small : Plans → (names : List Atom) → (n : Nat) → Option Cases
+  | .none, _, _ => some .none
+  | .case fs plan more, names, n =>
+    let k := allPlaces fs
+    match plan.small (names ++ placesFrom n k) (n + k), more.small names n with
+    | some prog, some rest => some (.case fs prog rest)
+    | _, _ => none
+end
 
 /-- Some pieces as a small program. -/
 def small : List Piece → Option (List Part)
   | [] => some []
-  | q :: qs => match casesSmall q.cases, small qs with
+  | q :: qs => match q.cases.small [] 0, small qs with
     | some cases_, some rest => some ({ height := q.height, cases := cases_ } :: rest)
     | _, _ => none
 
@@ -368,19 +412,50 @@ theorem argAt_sound (h : Tells p answers env env' names) {v : Val sorts} {a : Ar
     · cases ha
     · next nl => cases ha; cases hd; unfold dataOf; rw [ite_eq_right nl]
 
-theorem argsAt_sound (h : Tells p answers env env' names) : ∀ {vs : List (Val sorts)} {as : List Arg} {ds : List Data}, argsAt names vs = some as → argsData p answers env' as = some ds →
-    allData env vs = some ds
+mutual
+theorem made_sound (h : Tells p answers env env' names) : ∀ {x : Made} {a : Arg} {d : Data}, x.small names = some a → a.data p answers env' = some d → x.data env = some d
+  | .val v, a, d, ha, hd => argAt_sound h ha hd
+  | .object r l ps, a, d, ha, hd => by
+    obtain ⟨as, has, rfl⟩ := Option.map_eq_some_iff.1 ha
+    unfold Arg.data at hd
+    split at hd
+    · next ds hds => cases hd; unfold Made.data; rw [parts_sound h has hds]
+    · cases hd
+  | .list r l es, a, d, ha, hd => by
+    obtain ⟨as, has, rfl⟩ := Option.map_eq_some_iff.1 ha
+    unfold Arg.data at hd
+    split at hd
+    · next ds hds =>
+      split at hd
+      · next few => cases hd; unfold Made.data; rw [all_sound h has hds]; exact ite_eq_left few
+      · cases hd
+    · cases hd
+theorem parts_sound (h : Tells p answers env env' names) : ∀ {ps : List (Text × Made)} {as : List (Text × Arg)} {ds : List (Text × Data)}, partsSmall names ps = some as → argParts p answers env' as = some ds →
+    partsData env ps = some ds
   | [], _, _, e, hd => by cases e; cases hd; rfl
-  | v :: vs, _, _, e, hd => by
-    unfold argsAt at e
+  | (s, x) :: ps, _, _, e, hd => by
+    unfold partsSmall at e
+    split at e
+    · next a as ha has =>
+      cases e
+      simp only [argParts] at hd
+      split at hd
+      · next d ds hd₁ hds => cases hd; simp only [partsData, made_sound h ha hd₁, parts_sound h has hds]
+      · cases hd
+    · cases e
+theorem all_sound (h : Tells p answers env env' names) : ∀ {xs : List Made} {as : List Arg} {ds : List Data}, allSmall names xs = some as → argsData p answers env' as = some ds → madeData env xs = some ds
+  | [], _, _, e, hd => by cases e; cases hd; rfl
+  | x :: xs, _, _, e, hd => by
+    unfold allSmall at e
     split at e
     · next a as ha has =>
       cases e
       simp only [argsData] at hd
       split at hd
-      · next d ds hd₁ hds => cases hd; simp only [allData, argAt_sound h ha hd₁, argsAt_sound h has hds]
+      · next d ds hd₁ hds => cases hd; simp only [madeData, made_sound h ha hd₁, all_sound h has hds]
       · cases hd
     · cases e
+end
 
 /-- One unknown more, with an atom that speaks of no new place. -/
 theorem Tells.term (h : Tells p answers env env' names) {a : Atom} {d : Data} (below : isBelow env'.length a = true) (is : ∀ e, (Arg.atom a).data p answers env' = some e → d = e) :
@@ -397,68 +472,29 @@ theorem Tells.term (h : Tells p answers env env' names) {a : Atom} {d : Data} (b
     · exact h.below b hb
     · rw [List.mem_singleton.1 hb]; exact below
 
-/-- One unknown more, which is at the next place. -/
-theorem Tells.place (h : Tells p answers env env' names) (d : Data) : Tells p answers (env ++ [d]) (env' ++ [d]) (names ++ [.at env'.length]) where
-  size := by rw [List.length_append, List.length_append, h.size]; rfl
+/-- More unknowns, which are at the next places. -/
+theorem Tells.place (h : Tells p answers env env' names) (ds : List Data) : Tells p answers (env ++ ds) (env' ++ ds) (names ++ placesFrom env'.length ds.length) where
+  size := by rw [List.length_append, List.length_append, h.size]; simp only [placesFrom, List.length_map, List.length_range]
   says i b e hb he := by
     rcases Json.getElem?_either hb with old | ⟨j, rfl, new⟩
     · rw [data_append (h.below b (List.mem_of_getElem? old))] at he
       exact Json.getElem?_left (h.says i b e old he)
-    · cases j with
-      | succ j => cases new
-      | zero =>
-        cases new
-        have he : (env' ++ [d])[env'.length]? = some e := he
-        rw [Nat.add_zero, h.size, ← he, List.getElem?_append_right (Nat.le_refl _), List.getElem?_append_right (Nat.le_refl _), Nat.sub_self, Nat.sub_self]
+    · unfold placesFrom at new
+      rw [List.getElem?_map] at new
+      obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.1 new
+      have lt := (List.getElem?_eq_some_iff.1 hk).1
+      rw [List.length_range] at lt
+      rw [List.getElem?_range lt] at hk
+      cases hk
+      have he : (env' ++ ds)[env'.length + j]? = some e := he
+      rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left] at he
+      rw [h.size, List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]; exact he
   below b hb := by
-    have le : env'.length ≤ (env' ++ [d]).length := by rw [List.length_append]; exact Nat.le_add_right _ _
+    have le : env'.length ≤ (env' ++ ds).length := by rw [List.length_append]; exact Nat.le_add_right _ _
     rcases List.mem_append.1 hb with hb | hb
     · exact isBelow_mono le (h.below b hb)
-    · rw [List.mem_singleton.1 hb]; exact Nat.blt_eq.mpr (by rw [List.length_append]; exact Nat.lt_succ_self _)
-
-/-- spec 031 DEC-3: what the small program gives, the plan gives. -/
-theorem plan_small {call call' : Nat → Nat → List Data → Option Data} (hcall : ∀ {i room ds r}, call' i room ds = some r → call i room ds = some r) {room : Nat} {r : Data} :
-    ∀ {plan : Plan} {names : List Atom} {n : Nat} {prog : Prog} {env env' : List Data}, plan.small names n = some prog → Tells p answers env env' names → env'.length = n →
-      prog.run p answers call' room env' = some r → plan.run p answers call room env = some r
-  | .give v, names, n, prog, env, env', hp, h, _, hr => by
-    obtain ⟨a, ha, rfl⟩ := Option.map_eq_some_iff.1 hp
-    exact argAt_sound h ha hr
-  | .nothing, _, _, _, _, _, hp, _, _, hr => by cases hp; cases hr
-  | .term t rest, names, n, prog, env, env', hp, h, hn, hr => by
-    unfold Plan.small at hp
-    split at hp
-    · next as has =>
-      refine plan_small hcall (plan := rest) hp (h.term (atomsAt_below (by exact h.below) has) fun e he => ?_) hn hr
-      obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 he
-      rw [app_sound h has hw]
-    · cases hp
-  | .ask op args yes no, names, n, prog, env, env', hp, h, hn, hr => by
-    unfold Plan.small at hp
-    split at hp
-    · next as y no' has hy hno =>
-      cases hp
-      simp only [Prog.run] at hr
-      split at hr
-      · next hv => simp only [Plan.run, app_sound h has hv]; exact plan_small hcall hy h hn hr
-      · next hv => simp only [Plan.run, app_sound h has hv]; exact plan_small hcall hno h hn hr
-      · cases hr
-    · cases hp
-  | .call i args depth cells hidden rest, names, n, prog, env, env', hp, h, hn, hr => by
-    unfold Plan.small at hp
-    split at hp
-    · next as r' has hr' =>
-      cases hp
-      simp only [Prog.run] at hr
-      split at hr
-      · next ds hds =>
-        split at hr
-        · next d hd =>
-          simp only [Plan.run, argsAt_sound h has hds, hcall hd]
-          subst hn
-          exact plan_small hcall hr' (h.place d) (by rw [List.length_append]; rfl) hr
-        · cases hr
-      · cases hr
-    · cases hp
+    · obtain ⟨k, hk, rfl⟩ := List.mem_map.1 hb
+      exact Nat.blt_eq.mpr (by rw [List.length_append]; exact Nat.add_lt_add_left (List.mem_range.1 hk) _)
 
 mutual
 /-- As many things are at the unknown places of a form as there are such places. -/
@@ -488,7 +524,7 @@ theorem parts_length : ∀ {f : Form} {d : Data} {ds : List Data}, f.parts d = s
     cases d with
     | val | object => cases h
     | list es =>
-      have h : (if es.length ≤ Json.mostLength then allParts fs es else none) = some ds := h
+      simp only [Form.parts] at h
       split at h
       · exact allParts_length (fs := fs) h
       · cases h
@@ -517,26 +553,75 @@ theorem allParts_length : ∀ {fs : List Form} {ds parts : List Data}, allParts 
       · cases h
 end
 
-theorem caseOf_small : ∀ {cases_ : List (List Form × Plan)} {cases' : List (List Form × Prog)} {ds env : List Data} {prog : Prog}, casesSmall cases_ = some cases' → caseOf cases' ds = some (env, prog) →
-    ∃ plan, firstOf cases_ ds = some (env, plan) ∧ plan.small ((List.range env.length).map .at) env.length = some prog
-  | [], _, _, _, _, h, hc => by cases h; cases hc
-  | (fs, plan) :: cases_, _, ds, env, prog, h, hc => by
-    unfold casesSmall at h
-    dsimp only at h
-    split at h
-    · next prog' rest hp hr =>
-      cases h
-      unfold caseOf at hc
-      unfold firstOf
-      cases ha : allParts fs ds with
-      | some parts =>
-        rw [ha] at hc
-        cases hc
-        exact ⟨plan, rfl, by rw [allParts_length ha]; exact hp⟩
-      | none => rw [ha] at hc; exact caseOf_small hr hc
-    · cases h
+section
+variable {call call' : Nat → Nat → List Data → Option (List Data)} (hcall : ∀ {i room : Nat} {ds rs : List Data}, call' i room ds = some rs → call i room ds = some rs) {room : Nat} {rs : List Data}
+include hcall
 
-theorem small_at : ∀ {ps : List Piece} {code : List Part} {i : Nat} {part : Part}, small ps = some code → code[i]? = some part → ∃ q, ps[i]? = some q ∧ q.height = part.height ∧ casesSmall q.cases = some part.cases
+set_option linter.unusedSectionVars false in
+mutual
+/-- spec 031 DEC-3: what the small program gives, the plan gives. -/
+theorem plan_small : ∀ {plan : Plan} {names : List Atom} {n : Nat} {prog : Prog} {env env' : List Data}, plan.small names n = some prog → Tells p answers env env' names → env'.length = n →
+      prog.run p answers call' room env' = some rs → plan.run p answers call room env = some rs
+  | .give outs, names, n, prog, env, env', hp, h, _, hr => by
+    obtain ⟨as, ha, rfl⟩ := Option.map_eq_some_iff.1 hp
+    exact all_sound h ha hr
+  | .nothing, _, _, _, _, _, hp, _, _, hr => by cases hp; cases hr
+  | .go _ rest, names, n, prog, env, env', hp, h, hn, hr => plan_small (plan := rest) hp h hn hr
+  | .term t rest, names, n, prog, env, env', hp, h, hn, hr => by
+    unfold Plan.small at hp
+    split at hp
+    · next as has =>
+      refine plan_small (plan := rest) hp (h.term (atomsAt_below (by exact h.below) has) fun e he => ?_) hn hr
+      obtain ⟨w, hw, rfl⟩ := Option.map_eq_some_iff.1 he
+      rw [app_sound h has hw]
+    · cases hp
+  | .ask op args yes no, names, n, prog, env, env', hp, h, hn, hr => by
+    unfold Plan.small at hp
+    split at hp
+    · next as y no' has hy hno =>
+      cases hp
+      simp only [Prog.run] at hr
+      split at hr
+      · next hv => simp only [Plan.run, app_sound h has hv]; exact plan_small hy h hn hr
+      · next hv => simp only [Plan.run, app_sound h has hv]; exact plan_small hno h hn hr
+      · cases hr
+    · cases hp
+  | .call _ i args depth cells hidden rest, names, n, prog, env, env', hp, h, hn, hr => by
+    unfold Plan.small at hp
+    split at hp
+    · next as r' has hr' =>
+      cases hp
+      simp only [Prog.run] at hr
+      split at hr
+      · next ds hds =>
+        split at hr
+        · next rs₁ hd => simp only [Plan.run, all_sound h has hds, hcall hd]; exact plans_small hr' h hn hr
+        · cases hr
+      · cases hr
+    · cases hp
+theorem plans_small : ∀ {plans : Plans} {names : List Atom} {n : Nat} {cases_ : Cases} {env env' ds : List Data}, plans.small names n = some cases_ → Tells p answers env env' names → env'.length = n →
+      cases_.run p answers call' room env' ds = some rs → plans.run p answers call room env ds = some rs
+  | .none, _, _, _, _, _, _, hp, _, _, hr => by cases hp; cases hr
+  | .case fs plan more, names, n, cases_, env, env', ds, hp, h, hn, hr => by
+    unfold Plans.small at hp
+    dsimp only at hp
+    split at hp
+    · next prog rest hp' hm =>
+      cases hp
+      simp only [Cases.run] at hr
+      split at hr
+      · next parts ha =>
+        simp only [Plans.run, ha]
+        subst hn
+        rw [← allParts_length ha] at hp'
+        exact plan_small hp' (h.place parts) (by rw [List.length_append]) hr
+      · next ha => simp only [Plans.run, ha]; exact plans_small hm h hn hr
+    · cases hp
+end
+
+end
+
+theorem small_at : ∀ {ps : List Piece} {code : List Part} {i : Nat} {part : Part}, small ps = some code → code[i]? = some part → ∃ q, ps[i]? = some q ∧ q.height = part.height ∧ q.cases.small [] 0 = some part.cases
   | [], _, _, _, h, hi => by cases h; cases hi
   | q :: qs, _, i, part, h, hi => by
     unfold small at h
@@ -549,10 +634,10 @@ theorem small_at : ∀ {ps : List Piece} {code : List Part} {i : Nat} {part : Pa
     · cases h
 
 /-- spec 031 DEC-3: what some pieces give as a small program, they give by their plans. So with `pieces_right` every real run gives it. -/
-theorem run_small {known : Nat → Nat → List Data → Option Data} {ps : List Piece} {code : List Part} (hc : small ps = some code) :
-    ∀ {fuel i room : Nat} {ds : List Data} {r : Data}, runs p answers known code fuel i room ds = some r → run p answers known ps fuel i room ds = some r
+theorem run_small {known : Nat → Nat → List Data → Option (List Data)} {ps : List Piece} {code : List Part} (hc : small ps = some code) :
+    ∀ {fuel i room : Nat} {ds rs : List Data}, runs p answers known code fuel i room ds = some rs → run p answers known ps fuel i room ds = some rs
   | 0, _, _, _, _, h => by cases h
-  | fuel + 1, i, room, ds, r, h => by
+  | fuel + 1, i, room, ds, rs, h => by
     unfold runs at h
     unfold run
     split at h
@@ -563,20 +648,11 @@ theorem run_small {known : Nat → Nat → List Data → Option Data} {ps : List
       · next part hi =>
         obtain ⟨q, hq, height, cases_⟩ := small_at hc hi
         split at h
-        · next env prog high found =>
-          obtain ⟨plan, hf, hp⟩ := caseOf_small cases_ found
+        · next high =>
           rw [hq]
           dsimp only
-          rw [height, high, hf]
-          refine plan_small (fun h => run_small hc h) hp ⟨by rw [List.length_map, List.length_range], fun j a d ha hd => ?_, fun a ha => ?_⟩ rfl h
-          · rw [List.getElem?_map] at ha
-            obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.1 ha
-            have lt := (List.getElem?_eq_some_iff.1 hk).1
-            rw [List.length_range] at lt
-            rw [List.getElem?_range lt] at hk
-            cases hk; exact hd
-          · obtain ⟨k, hk, rfl⟩ := List.mem_map.1 ha
-            exact Nat.blt_eq.mpr (List.mem_range.1 hk)
+          rw [height, high]
+          exact plans_small (fun h => run_small hc h) cases_ ⟨rfl, fun _ _ _ ha => (nomatch ha), fun _ ha => (nomatch ha)⟩ rfl h
         · cases h
       · cases h
 

@@ -1,5 +1,5 @@
 import Facts.Frames
-import Facts.Small
+import Facts.PiecesRight
 
 /-!
 # A function called in a real run
@@ -44,49 +44,58 @@ def beside (m l : Nat) (σ : Store) : Heap := fun t => if t < m ∨ t = l then n
 
 /-- The piece that is such a call, from the context `cx`, with `n` arguments. The rest is as `q` has it. -/
 def Piece.calling {p : Profile} {answers : Answers} (q : Piece) (W : World p answers) (f : Ref) (cx : List Ref) (n : Nat) : Piece :=
-  { q with frames := [callFrame W.P f W.ground.store.size 0], context := cx, cells := [unknownList n], vars := n }
+  { q with frames := [callFrame W.P f W.ground.store.size 0], context := cx, state := [], cells := [unknownList n], vars := n, changes := [], pops := 0, outs := 1 }
 
 section
 variable {p : Profile} {answers : Answers} {W : World p answers} {τ : Store} {Φ : Heap}
 
-/-- spec 031 DEC-4: a real run is at the place where a piece begins. Its store has all that the loaded program had, the cells of the piece are somewhere behind that, and the data are beside both. -/
-theorem At.begin {q : Piece} {cells : List Nat} {args : List Lang} {hidden : List (Val sorts)} {ds : List Data} (whole : Whole W.agent (q.sit W)) (agent : W.agent < W.ground.store.size)
-    (grows : Grows W.ground.store τ) (ap : areApart W.ground.store.size τ.size cells = true) (len : args.length = q.vars) (size : cells.length = q.cells.length)
+/-- spec 031 DEC-4: a real run is at the place where a piece begins. Its store has all that the loaded program had, but for the cells of the piece's `state`, the cells of the piece are somewhere behind
+that, and the data are beside both. -/
+theorem At.begin {q : Piece} {cells : List Nat} {args : List Lang} {hidden : List (Val sorts)} {ds : List Data} (good : Good W q) (agent : W.agent < W.ground.store.size)
+    (ap : areApart W.ground.store.size τ.size cells = true) (len : args.length = q.vars) (size : cells.length = q.cells.length)
+    (rest : ∀ r : Nat, r < W.ground.store.size → (∀ c ∈ q.state, c.1 ≠ r) → τ.cell? r = W.ground.store.cell? r) (once : (q.state.map (·.1)).Nodup)
+    (state : ∀ c ∈ q.state, c.1 < W.ground.store.size ∧ (W.ground.store.cell? c.1).isSome = true ∧ ∃ e, τ.cell? c.1 = some e ∧ CellFilled (inner .same (enters ap args hidden) (storeOf W q).size q.mine) c.1 c.2 e)
     (own : ∀ (j : Nat) (c : Cell), q.cells[j]? = some c → ∃ r e, cells[j]? = some r ∧ τ.cell? r = some e ∧
-      CellFilled (inner .same (enters ap args hidden) (storeOf W q).size) (W.ground.store.size + j) c e)
+      CellFilled (inner .same (enters ap args hidden) (storeOf W q).size q.mine) (W.ground.store.size + j) c e)
     (stands : ∀ (i : Nat) (w : Lang) (d : Data), args[i]? = some w → ds[i]? = some d → Stands .same W.protos Φ w.val d) (dsLen : ds.length = q.vars)
     (old : ∀ r : Nat, r < W.ground.store.size → Φ r = none) (mine : ∀ r ∈ cells, Φ r = none) (heap : ∀ t c, Φ t = some c → τ.cell? t = some c) :
-    At W .same Φ τ (storeOf W q).size (q.sit W) ds (inner .same (enters ap args hidden) (storeOf W q).size)
-      ⟨q.frames.map (inner .same (enters ap args hidden) (storeOf W q).size).frame, q.context.map (enters ap args hidden).addr, W.agent, τ, (), 0⟩ := by
+    At W .same q.mine τ (storeOf W q).size Φ (q.sit W) ds (inner .same (enters ap args hidden) (storeOf W q).size q.mine)
+      ⟨q.frames.map (inner .same (enters ap args hidden) (storeOf W q).size q.mine).frame, q.context.map (enters ap args hidden).addr, W.agent, τ, (), 0⟩ := by
   let m := W.ground.store.size
   let S := enters ap args hidden
   let n := (storeOf W q).size
-  let F : Filling sorts := inner .same S n
+  let F : Filling sorts := inner .same S n q.mine
   have le : m ≤ n := by show m ≤ (storeOf W q).size; rw [storeOf_size]; exact Nat.le_add_right _ _
-  have nU : n ≤ unknownsFrom := whole.size
+  have nU : n ≤ unknownsFrom := good.whole.size
   have nEq : n = m + cells.length := by show (storeOf W q).size = _; rw [storeOf_size, size]
   have addr (r : Nat) : F.addr r = S.addr r := rfl
   have unk (r : Nat) : F.unknown r = (atFrom unknownsFrom args r).map (Filling.lang .same) := rfl
   have sh (r : Nat) : F.shared r = false := rfl
   have shapes (r : Nat) : (q.sit W).K.shape r = atFrom unknownsFrom (List.replicate q.vars Shape.any) r := rfl
-  have fixed (r : Nat) : F.fixed r = Nat.blt r n := by
-    show (false || (Nat.blt r n || (false || false))) = _
-    rw [Bool.false_or, Bool.or_false, Bool.or_false]
+  have fixed (r : Nat) : F.fixed r = (Nat.blt r n && !q.mine.contains r) := by
+    show (false || (Nat.blt r n && !q.mine.contains r)) = _
+    rw [Bool.false_or]
   have low (r : Nat) (hr : r < m) : F.addr r = r := enters_ground ap args hidden hr
   have ground : Agree (Knowledge.nothing (S := sorts)) m .same F := by
     refine ⟨fun r hr => (low r hr).symm, fun r hr => ?_, fun r hr => (by cases hr), fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
     have lt : r < m := hr.resolve_left (by exact Bool.noConfusion)
     rw [Filling.same.val_sym rfl, F.val_sym (r := r) (by rw [unk, atFrom_below (Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le lt le) nU)]; rfl), low r lt]; rfl
   have filled : Filled F (storeOf W q) τ := by
-    refine ⟨fun k => ?_, fun k => by rw [fixed, ← Bool.not_eq_true, Nat.blt_eq]; exact Nat.not_lt.2 (Nat.le_add_right _ _), fun (r : Nat) => ?_⟩
+    refine ⟨fun k => ?_, fun k => by rw [fixed, show Nat.blt (n + k) n = false by rw [← Bool.not_eq_true, Nat.blt_eq]; exact Nat.not_lt.2 (Nat.le_add_right _ _)]; rfl, fun (r : Nat) => ?_⟩
     · show S.addr (n + k) = _
       rw [nEq]; exact enters_later ap args hidden k
-    have cell : (storeOf W q).cell? r = if r < m then W.ground.store.cell? r else q.cells[r - m]? := grown_cell _ _ r
+    have cell : (storeOf W q).cell? r = if r < m then (put W.ground.store q.state).cell? r else q.cells[r - m]? := storeOf_cell q r
     by_cases hr : r < m
-    · rw [cell, ite_eq_left hr, low r hr, grows.same r hr]
-      cases hg : W.ground.store.cell? r with
-      | none => exact .none
-      | some c => exact .some ((CellFilled.same r c).agree ground (fun p _ => by cases p.1 <;> rfl) (withinStore_spec W.ground.closed hg))
+    · rw [cell, ite_eq_left hr, low r hr]
+      by_cases st : ∃ c ∈ q.state, c.1 = r
+      · obtain ⟨c, hc, rfl⟩ := st
+        obtain ⟨_, there, e, he, hf⟩ := state c hc
+        rw [put_here once hc there, he]; exact .some hf
+      · have no : ∀ c ∈ q.state, c.1 ≠ r := fun c hc e => st ⟨c, hc, e⟩
+        rw [put_other no, rest r hr no]
+        cases hg : W.ground.store.cell? r with
+        | none => exact .none
+        | some c => exact .some ((CellFilled.same r c).agree ground (fun p _ => by cases p.1 <;> rfl) (withinStore_spec W.ground.closed hg))
     · obtain ⟨j, rfl⟩ : ∃ j, r = m + j := ⟨r - m, by omega⟩
       rw [cell, ite_eq_right hr, Nat.add_sub_cancel_left]
       cases hq : q.cells[j]? with
@@ -113,17 +122,23 @@ theorem At.begin {q : Piece} {cells : List Nat} {args : List Lang} {hidden : Lis
       made := fun _ _ _ _ hm => by cases hm
       shared := fun r hr => by cases hr
       stays := fun (r : Nat) hr => by
-        have hr : F.fixed r = true := by rw [fixed]; rw [show F.stays r = (Nat.blt r n || (false || false)) from rfl, Bool.or_false, Bool.or_false] at hr; exact hr
-        rw [fixed] at hr
-        show (_ || Nat.blt r n) = true
+        have hr : (Nat.blt r n && !q.mine.contains r) = true := hr
+        show (_ || (Nat.blt r n && !q.mine.contains r)) = true
         rw [hr, Bool.or_true] }
-    closed := knownAt_closed _ _ _
+    closed := knownAt_closed _ _ _ _
     both := rfl
     unsaid := fun _ _ => rfl
     secret := fun _ => rfl
-    low := filled.low
-    stays := fun r hr => by rw [fixed, Nat.blt_eq.mpr hr]
-    under := ⟨rfl, rfl, (low _ agent).symm, filled.inside, trivial⟩
+    under := ⟨rfl, rfl, (low _ agent).symm, filled, trivial⟩
+    bigger := Nat.le_refl _
+    rest := fun _ _ _ => rfl
+    within := good.changes.within
+    low := fun r hr => filled.addr_lt hr
+    stays := fun r hr hm => by rw [fixed, Nat.blt_eq.mpr hr, show q.mine.contains r = false by rw [← Bool.not_eq_true]; exact fun hc => hm (List.contains_iff_mem.1 hc)]; rfl
+    high := fun r hr _ => filled.low.high r hr
+    owned := fun r hr fixed_ => by rw [fixed, show Nat.blt r n = false by rw [← Bool.not_eq_true, Nat.blt_eq]; omega] at fixed_; cases fixed_
+    size := Nat.le_refl _
+    above := le
     ground := ground
     stands := fun i e he => by
       refine ⟨fun _ => ?_, fun hk => by cases hk⟩
@@ -141,6 +156,7 @@ theorem At.begin {q : Piece} {cells : List Nat} {args : List Lang} {hidden : Lis
       exact ⟨Nat.le_add_right _ _, Nat.add_lt_add_left this _⟩
     marks := fun r hr => by cases hr
     solid := fun r _ => rfl
+    heap := heap
     apart := fun r _ => by
       rcases Nat.lt_or_ge r m with lt | ge
       · rw [low r lt]; exact old r lt
@@ -191,28 +207,26 @@ theorem unknownList_filled {F : Filling sorts} {r : Ref} {args : List Lang} {e :
   keys _ hp := by cases hp
 
 /-- spec 031 FR10, DEC-2, DEC-4: a real call of a function of the loaded program, from a context that it had when it was loaded, with values that stand for some data. When the small program gives
-something for these data, the call returns a value that stands for it, and every cell that was there is as it was. -/
+something for these data, the call returns a value that stands for it, and every cell that was there is as it was. What it returns can be a new object. -/
 theorem call_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s ∈ W.ss, s.Right W.P) (plain : IsPlain W.P) {ps : List Piece} (hps : ∀ q ∈ ps, checkPiece W ps q = true)
-    {code : List Part} (hc : small ps = some code) {i fuel room : Nat} {q : Piece} {f l : Ref} {cx more : List Ref} {args : List Lang} (hq : ps[i]? = some (q.calling W f cx args.length))
-    {known : Nat → Nat → List Data → Option Data}
-    (given : ∀ {i room : Nat} {ds : List Data} {r : Data}, known i room ds = some r → ∀ {q : Piece}, ps[i]? = some q → Gives W .same (beside W.ground.store.size l τ) q room ds r)
-    {ds : List Data} {r : Data} (hr : runs p answers known code fuel i room ds = some r) (later : Grows W.ground.store τ) (hf : (f : Nat) < W.ground.store.size)
+    {i fuel room : Nat} {q : Piece} {f l : Ref} {cx more : List Ref} {args : List Lang} (hq : ps[i]? = some (q.calling W f cx args.length))
+    {known : Nat → Nat → List Data → Option (List Data)}
+    (given : ∀ {i room : Nat} {ds rs : List Data}, known i room ds = some rs → ∀ {q : Piece}, ps[i]? = some q → Gives W .same q room ds rs)
+    {ds : List Data} {r : Data} (hr : run p answers known ps fuel i room ds = some [r]) (later : Grows W.ground.store τ) (hf : (f : Nat) < W.ground.store.size)
     (hcx : ∀ r ∈ cx, (r : Nat) < W.ground.store.size) {e : Cell} (hl : W.ground.store.size ≤ (l : Nat)) (he : τ.cell? l = some e) (is : IsList e (args.map (·.val))) (size : ds.length = args.length)
     (stands : ∀ (i : Nat) (w : Lang) (d : Data), args[i]? = some w → ds[i]? = some d → Stands .same W.protos (beside W.ground.store.size l τ) w.val d)
     (deep : room + more.length < (withAnswers p answers).limits.callDepth) (H : HostOps (withAnswers p answers)) :
-    Returns W.P H (cx ++ more) W.agent τ f l fun u τ' => Grows τ τ' ∧ Stands .same W.protos (beside W.ground.store.size l τ) u r := by
+    Returns W.P H (cx ++ more) W.agent τ f l fun u τ' => Grows τ τ' ∧ Stands .same W.protos (beside W.ground.store.size l τ') u r := by
   intro to a pc L dst below quiet_
   let m := W.ground.store.size
   let q' := q.calling W f cx args.length
-  obtain ⟨whole, gives⟩ := pieces_right hss plain hps given (run_small hc hr) hq
-  have good := hps _ (List.mem_of_getElem? hq)
-  simp only [checkPiece, Bool.and_eq_true, Bool.not_eq_true', Nat.blt_eq] at good
-  have agent : W.agent < m := good.1.1.2
+  obtain ⟨good, gives⟩ := pieces_right hss plain hps given hr hq
+  obtain ⟨-, agent, -, -⟩ := checkPiece_spec (hps _ (List.mem_of_getElem? hq))
   have small_ : (l : Nat) < τ.size := Nat.lt_of_not_le fun le => by rw [show τ.cell? l = none from Memory.get?_none _ le] at he; cases he
   have ap : areApart m τ.size [(l : Nat)] = true := by
     simp only [areApart, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, Nat.ble_eq, Nat.blt_eq, decide_eq_true_eq]
     exact ⟨⟨⟨hl, small_⟩, List.nodup_cons.2 ⟨List.not_mem_nil, List.nodup_nil⟩⟩, later.size⟩
-  let F : Filling sorts := inner .same (enters ap args []) (storeOf W q').size
+  let F : Filling sorts := inner .same (enters ap args []) (storeOf W q').size q'.mine
   have low (r : Nat) (hr : r < m) : F.addr r = r := enters_ground ap args [] hr
   have at_ : F.addr m = l := enters_own (j := 0) ap args [] rfl
   have unknown (i : Nat) (w : Lang) (hw : args[i]? = some w) : F.val (.sym (unknownsFrom + i)) = w.val := by
@@ -221,7 +235,8 @@ theorem call_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s �
       rw [atFrom_add, hw]; rfl
     rw [F.val_sym_unknown this]
     exact Filling.same_val _
-  have begun := At.begin (W := W) (q := q') (cells := [(l : Nat)]) (args := args) (hidden := []) (ds := ds) (Φ := beside m l τ) whole agent later ap rfl rfl
+  have begun := At.begin (W := W) (q := q') (τ := τ) (cells := [(l : Nat)]) (args := args) (hidden := []) (ds := ds) (Φ := beside m l τ) good agent ap rfl rfl (fun r hr _ => later.same r hr) List.nodup_nil
+    (fun c hc => by cases hc)
     (fun j c hj => by
       cases j with
       | succ j => cases hj
@@ -236,13 +251,26 @@ theorem call_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s �
       split at ht
       · cases ht
       · exact ht
-  have heap : ∀ t c, beside m l τ t = some c → τ.cell? t = some c := fun t c ht => by
-    unfold beside at ht
-    split at ht
-    · cases ht
-    · exact ht
-  obtain ⟨u, τ', k, grows, stands_, -, goes⟩ := gives (d := ⟨q'.frames.map F.frame, q'.context.map (enters ap args []).addr, W.agent, τ, (), 0⟩) begun heap H to a pc L dst below more quiet_ deep
-  refine ⟨u.val, τ', k, ⟨grows, stands_⟩, fun h m' j cs => ?_⟩
+  obtain ⟨ws, τ', Φ', k, left, goes⟩ := gives (d := ⟨q'.frames.map F.frame, q'.context.map (enters ap args []).addr, W.agent, τ, (), 0⟩) begun H to a pc L dst below more quiet_ deep
+  obtain ⟨u, rfl⟩ : ∃ u, ws = [u] := by
+    have := left.size
+    match ws, this with
+    | [u], _ => exact ⟨u, rfl⟩
+  have grows : Grows τ τ' := ⟨left.bigger, fun t ht => left.rest t ht fun r hr => by cases hr⟩
+  have behind : ∀ t c, Φ' t = some c → beside m l τ' t = some c := fun t c ht => by
+    have no : ¬ (t < m ∨ t = l) := by
+      rcases left.new t c ht with h | h
+      · unfold beside at h
+        split at h
+        · cases h
+        · assumption
+      · have h : τ.size ≤ t := h
+        have := later.size
+        rintro (h' | h')
+        · omega
+        · exact absurd small_ (Nat.not_lt.2 (h' ▸ h))
+    exact (ite_eq_right no).trans (left.heap t c ht)
+  refine ⟨u.val, τ', k, ⟨grows, (left.stands 0 u r rfl rfl).more behind⟩, fun h m' j cs => ?_⟩
   have context : cx.map (enters ap args []).addr = cx := by
     refine (List.map_congr_left fun r hr => ?_).trans (List.map_id _)
     exact low r (hcx r hr)
