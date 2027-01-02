@@ -222,6 +222,7 @@ def used : List AlgId := Id.run do
 
 literal_program Steps := lower Ecma.Gen.Es2026.program parser for used
 
+set_option maxHeartbeats 0 in
 set_option maxRecDepth 1000000 in
 /-- The kernel has run the script and its function, and has found that it does what `render` says. -/
 theorem checked : found standard = some code := by

@@ -219,7 +219,7 @@ All of it is in [lean/Facts](lean/Facts).
 
 ## What you have to trust
 
-- **Lean's kernel.** [lean-toolchain](lean-toolchain) pins [slean](https://github.com/vjeux/slean), which is Lean 4.37.1 written in Rust, with a kernel of its own. Nobody has to take that one: Lean's own release of the same version builds everything here, too, with its own kernel.
+- **Lean's kernel.** [lean-toolchain](lean-toolchain) pins [slean](https://github.com/vjeux/slean), which is Lean 4.37.1 written in Rust, with a kernel of its own. Nobody has to take that one: Lean's own release of the same version builds everything here, too, with its own kernel (measured on Jan 1 2027, all 4,905 steps).
 - **Three axioms,** `propext`, `Quot.sound` and `Classical.choice`. `lake exe facts-check axioms` goes through every theorem and definition and fails when one rests on anything else, such as `sorry` or `native_decide`.
 - **lean-web's model of JavaScript and of pages:** that it runs the steps of the standard, and that the three engines do what it says they do.
 - **The compiled program, for an answer of `facts-check`.** The theorems say what a yes of the check means. That it says yes is found by running it as a compiled program, and not in the kernel, since that would take thousands of times as long. Where a theorem has a run in it, as in [lean/Example/Recursion.lean](lean/Example/Recursion.lean), the kernel has done that run.
@@ -297,6 +297,8 @@ You need [elan](https://github.com/leanprover/elan), which brings Lean.
 git clone https://github.com/vjeux/lean-web-facts && cd lean-web-facts
 lake build
 ```
+
+One example, [lean/Example/Recursion.lean](lean/Example/Recursion.lean), has the kernel itself run a whole script. That takes a minute and a half and 18 GB of memory, and with Lean's own release five minutes and 54 GB. `lake build Facts ReactDom facts-check` builds the library and the program without the examples.
 
 The specs say what has to hold: [what it means that two scripts do the same](specs/010-observational-equivalence/spec.md), [how they are compared](specs/030-comparing-scripts/spec.md), [relations between runs](specs/020-machine-relations/spec.md), [what the library is](specs/025-facts-library/spec.md), [what a piece of a run can get to](specs/026-what-is-reached/spec.md), and [syntax and printing](specs/050-syntax-and-printing/spec.md).
 
