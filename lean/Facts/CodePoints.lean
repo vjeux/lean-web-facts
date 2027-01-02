@@ -24,7 +24,7 @@ variable {M : Model} {H : HostOps M} {P : Machine.Program} {σ : M.Store} {cx : 
 theorem HasEncoding.fetch (has : HasEncoding P) {a : AlgId} (ha : a ∈ encoding) (pc : Nat) : Machine.fetch P a pc = Machine.fetch Es2026 a pc := fetch_same (has a ha) pc
 
 /-- UTF16EncodeCodePoint (§11.1.1) changes nothing. -/
-theorem encodes_one (has : HasEncoding P) {cp : Nat} (h : cp ≤ 0x10FFFF) (hl : 2 ≤ M.limits.stringLength) :
+theorem encodes_one (has : HasEncoding P) {cp : Nat} (h : cp ≤ 0x10FFFF) (hl : (Prim.encode [cp]).length ≤ M.limits.stringLength) :
     EndsIn P H cx ag σ n%"UTF16EncodeCodePoint" [Prim.nat cp] fun v σ' => σ' = σ ∧ ∃ s, v = .str s ∧ M.strUnits s = Prim.encode [cp] := by
   have at_ := has.fetch (a := n%"UTF16EncodeCodePoint") (by decide)
   refine ⟨_, has n%"UTF16EncodeCodePoint" (by decide), rfl, rfl, ?_⟩
@@ -44,16 +44,16 @@ theorem encodes_one (has : HasEncoding P) {cp : Nat} (h : cp ≤ 0x10FFFF) (hl :
     show (!(Math.intLt 65535 (.ofNat cp))) = _
     rw [Bool.eq_iff_iff, Nat.ble_eq, Bool.not_eq_true', ← Bool.not_eq_true, Math.intLt_iff]
     show ¬((65535 : Int) < (cp : Int)) ↔ _; omega
-  have one_long : Prim.tooLong M 1 = none := by unfold Prim.tooLong; rw [ble_of (by omega : 1 ≤ M.limits.stringLength)]
   by_cases hs : cp ≤ 65535
-  · refine .yes (at_ 1) (fun E _ => ?_) (.ret (at_ 2) (v := .str (M.strOfUnits [cp])) (σ' := σ) (fun E _ => ?_) ⟨rfl, _, rfl, ?_⟩)
+  · have one : Prim.encode [cp] = [cp] := by unfold Prim.encode Prim.encode; rw [ble_of hs]
+    have one_long : Prim.tooLong M 1 = none := by rw [one] at hl; unfold Prim.tooLong; rw [ble_of (show 1 ≤ _ from hl)]
+    refine .yes (at_ 1) (fun E _ => ?_) (.ret (at_ 2) (v := .str (M.strOfUnits [cp])) (σ' := σ) (fun E _ => ?_) ⟨rfl, _, rfl, ?_⟩)
     · show Res.ok (Math.le (.int (.ofNat cp)) (.int 65535)) σ = _
       rw [is_small, ble_of hs]
     · show Prim.toString E [Prim.nat cp] σ = _
       show (match Prim.tooLong M 1, some (M.strOfUnits [cp]) with | none, some s => Prim.pure (.str s) σ | some why, _ => _ | none, none => _) = _
       rw [one_long]; rfl
-    · rw [M.laws.strUnits_of _ (by simp; omega)]
-      unfold Prim.encode Prim.encode; rw [ble_of hs]
+    · rw [M.laws.strUnits_of _ (by simp; omega), one]
   · have big : Nat.ble cp 65535 = false := by rw [← Bool.not_eq_true, Nat.ble_eq]; exact hs
     have less : Math.sub (.int (.ofNat cp)) (.int 65536) = some (.int (.ofNat (cp - 65536))) := by
       show some (Math.int ((cp : Int) + -65536)) = _
@@ -79,15 +79,15 @@ theorem encodes_one (has : HasEncoding P) {cp : Nat} (h : cp ≤ 0x10FFFF) (hl :
       show runPrim .toCodeUnit E (andThen (.ok []) (runPrim .add E (andThen (fun σ => .ok [.math (.int 56320)] σ)
         (Prim.run .modulo E [Prim.nat (cp - 65536), .math (.int 1024)] σ)))) = _
       rw [run_modulo]; rfl
-    have two_long : Prim.tooLong M 2 = none := by unfold Prim.tooLong; rw [ble_of hl]
+    have two : Prim.encode [cp] = [(cp - 65536) / 1024 + 55296, (cp - 65536) % 1024 + 56320] := by unfold Prim.encode Prim.encode; rw [big]; rfl
+    have two_long : Prim.tooLong M 2 = none := by rw [two] at hl; unfold Prim.tooLong; rw [ble_of (show 2 ≤ _ from hl)]
     refine .ret (at_ 5) (v := .str (M.strConcat (M.strOfUnits [(cp - 65536) / 1024 + 55296]) (M.strOfUnits [(cp - 65536) % 1024 + 56320]))) (σ' := σ) (fun E _ => ?_) ⟨rfl, _, rfl, ?_⟩
     · show (match Prim.tooLong M 2 with | none => _ | some why => _) = _
       rw [two_long]; rfl
-    · rw [M.laws.strUnits_concat, M.laws.strUnits_of _ (by simp; omega), M.laws.strUnits_of _ (by simp; omega)]
-      unfold Prim.encode Prim.encode; rw [big]; rfl
+    · rw [M.laws.strUnits_concat, M.laws.strUnits_of _ (by simp; omega), M.laws.strUnits_of _ (by simp; omega), two]; rfl
 
 /-- The loop with the code points that are left, when `done` is the String of those before. -/
-theorem points_loop (has : HasEncoding P) (hl : 2 ≤ M.limits.stringLength) : ∀ (cps : List Nat) (done : M.Str) (L : Locals M) (σ : M.Store), (∀ cp ∈ cps, cp ≤ 0x10FFFF) →
+theorem points_loop (has : HasEncoding P) : ∀ (cps : List Nat) (done : M.Str) (L : Locals M) (σ : M.Store), (∀ cp ∈ cps, cp ≤ 0x10FFFF) →
     (M.strUnits done).length + (Prim.encode cps).length ≤ M.limits.stringLength → L.size = 5 → local? L 1 = .str done → local? L 3 = .rest (cps.map Prim.nat) →
     Ends P H cx ag anywhere σ n%"CodePointsToString" 2 L fun v σ' => σ' = σ ∧ ∃ s, v = .str s ∧ M.strUnits s = M.strUnits done ++ Prim.encode cps
   | [], done, L, σ, _, _, _, h1, h3 => by
@@ -98,7 +98,7 @@ theorem points_loop (has : HasEncoding P) (hl : 2 ≤ M.limits.stringLength) : �
     have at_ := has.fetch (a := n%"CodePointsToString") (by decide)
     refine .next (at_ 2) (v := Prim.nat cp) (w := .rest (cps.map Prim.nat)) (by rw [h3]; rfl) ?_
     have hs₁ : (setLocal (setLocal L 3 (.rest (cps.map Prim.nat))) 2 (Prim.nat cp) : Locals M).size = 5 := by rw [size_setLocal, size_setLocal, hs]
-    refine .gives (at_ 3) (vs := [Prim.nat cp]) (fun E _ => ?_) (encodes_one has (hb cp (.head _)) hl) fun v σ₁ ⟨e', s, e, he⟩ => ?_
+    refine .gives (at_ 3) (vs := [Prim.nat cp]) (fun E _ => ?_) (encodes_one has (hb cp (.head _)) (by rw [encode_cons, List.length_append] at hlen; omega)) fun v σ₁ ⟨e', s, e, he⟩ => ?_
     · show prependTo (local? (setLocal (setLocal L 3 _) 2 (Prim.nat cp)) 2) (.ok [] σ) = _
       rw [local?_same _ (by rw [size_setLocal, hs]; decide)]; rfl
     subst e; subst e'
@@ -117,7 +117,7 @@ theorem points_loop (has : HasEncoding P) (hl : 2 ≤ M.limits.stringLength) : �
         rw [M.laws.strLength_eq, M.laws.strLength_eq]
         rw [M.laws.strUnits_concat, List.length_append] at hunits; omega
       rw [this]; rfl
-    refine (points_loop has hl cps (M.strConcat done s) _ σ₁ (fun c hc => hb c (.tail _ hc)) hunits ?_ ?_ ?_).imp fun v σ' ⟨k, s', e, h⟩ => ⟨k, s', e, ?_⟩
+    refine (points_loop has cps (M.strConcat done s) _ σ₁ (fun c hc => hb c (.tail _ hc)) hunits ?_ ?_ ?_).imp fun v σ' ⟨k, s', e, h⟩ => ⟨k, s', e, ?_⟩
     · rw [size_setLocal, size_setLocal, hs₁]
     · exact local?_same _ (by rw [size_setLocal, hs₁]; decide)
     · rw [local?_apart _ (by decide), local?_apart _ (by decide), local?_apart _ (by decide)]
@@ -125,7 +125,7 @@ theorem points_loop (has : HasEncoding P) (hl : 2 ≤ M.limits.stringLength) : �
     · rw [h, M.laws.strUnits_concat, he, List.append_assoc, ← encode_cons cp cps]
 
 /-- CodePointsToString (§11.1.2) of a List of code points. -/
-theorem codes_string (has : HasEncoding P) {cps : List Nat} {r : Ref} (hr : M.elems σ r = cps.map Prim.nat) (hb : ∀ cp ∈ cps, cp ≤ 0x10FFFF) (hl : 2 ≤ M.limits.stringLength)
+theorem codes_string (has : HasEncoding P) {cps : List Nat} {r : Ref} (hr : M.elems σ r = cps.map Prim.nat) (hb : ∀ cp ∈ cps, cp ≤ 0x10FFFF)
     (hlen : (Prim.encode cps).length ≤ M.limits.stringLength) :
     EndsIn P H cx ag σ n%"CodePointsToString" [.list r] fun v σ' => Adds σ σ' ∧ ∃ s, v = .str s ∧ M.strUnits s = Prim.encode cps := by
   have at_ := has.fetch (a := n%"CodePointsToString") (by decide)
@@ -141,7 +141,7 @@ theorem codes_string (has : HasEncoding P) {cps : List Nat} {r : Ref} (hr : M.el
     rw [this]
     show Res.ok (Val.rest (M.elems σ₁ r')) σ₁ = _
     rw [(IsList.of hl₁).2]
-  refine (points_loop has hl cps (M.strLit u%"") _ σ₁ hb (by rw [none_yet]; simpa using hlen) rfl rfl rfl).imp fun v σ' ⟨k, s, e, h⟩ => ⟨k ▸ .one he, s, e, ?_⟩
+  refine (points_loop has cps (M.strLit u%"") _ σ₁ hb (by rw [none_yet]; simpa using hlen) rfl rfl rfl).imp fun v σ' ⟨k, s, e, h⟩ => ⟨k ▸ .one he, s, e, ?_⟩
   rw [h, none_yet]; rfl
 
 end Facts.CodePoints
