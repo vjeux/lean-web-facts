@@ -165,16 +165,18 @@ def load (P : Machine.Program) : Option (Ref × Config Js host) :=
     | none => none
   | none => none
 
-/-- The prototype of all objects. -/
-def prototype (c : Config Js host) : Option Ref := match fieldOf c (fieldOf c (realmOf c) n%"Intrinsics") n%"Object.prototype" with
-  | .obj o => some o
-  | _ => none
+/-- The prototypes of all objects and of all Arrays. -/
+def prototypes (c : Config Js host) : Option Protos :=
+  let all := fieldOf c (realmOf c) n%"Intrinsics"
+  match fieldOf c all n%"Object.prototype", fieldOf c all n%"Array.prototype" with
+  | .obj o, .obj a => some ⟨o, a⟩
+  | _, _ => none
 
-def world (P : Machine.Program) (G : Ground) (o : Ref) (c : Config Js host) : World .v8 answers := { P := P.plain, ss := [], ground := G, agent := c.agent, protos := ⟨o⟩, budget := 100000 }
+def world (P : Machine.Program) (G : Ground) (O : Protos) (c : Config Js host) : World .v8 answers := { P := P.plain, ss := [], ground := G, agent := c.agent, protos := O, budget := 100000 }
 
 /-- The pieces, as the search finds them. The first one is a call from outside. -/
-def pieces (P : Machine.Program) (G : Ground) (o f : Ref) (c : Config Js host) : List Piece :=
-  let W := world P G o c
+def pieces (P : Machine.Program) (G : Ground) (O : Protos) (f : Ref) (c : Config Js host) : List Piece :=
+  let W := world P G O c
   let (l, σ) := Js.alloc c.store n%"List" []
   let call : Config Js nobody := ⟨[callFrame P.plain f l 0], c.context, c.agent, Js.setElems σ l [.undefined], (), 0⟩
   match search W [{ function := f, forms, height := 4, gives := .string longest }] call with
@@ -184,9 +186,9 @@ def pieces (P : Machine.Program) (G : Ground) (o f : Ref) (c : Config Js host) :
 /-- What the function does, when the check says yes. -/
 def found (P : Machine.Program) : Option (List Part) :=
   match load P with
-  | some (f, c) => match Ground.of c.store, prototype c with
-    | some G, some o => match (pieces P G o f c).all (checkPiece (world P G o c) (pieces P G o f c)) && Nat.blt f G.store.size && c.context.all (fun r => Nat.blt r G.store.size) with
-      | true => small (pieces P G o f c)
+  | some (f, c) => match Ground.of c.store, prototypes c with
+    | some G, some O => match (pieces P G O f c).all (checkPiece (world P G O c) (pieces P G O f c)) && Nat.blt f G.store.size && c.context.all (fun r => Nat.blt r G.store.size) with
+      | true => small (pieces P G O f c)
       | false => none
     | _, _ => none
   | none => none
@@ -210,9 +212,9 @@ def used : List AlgId := Id.run do
   seen := calledBy n%"ScriptEvaluation" [read] c seen
   let some (f, c) := load standard | return seen
   seen := calledBy n%"Get" [fieldOf c (realmOf c) n%"GlobalObject", .str (str "render")] c seen
-  let some o := prototype c | return seen
+  let some O := prototypes c | return seen
   let (l, σ) := Js.alloc c.store n%"List" []
-  let (r, σ) := Js.alloc σ n%"Object" (objectFields o l)
+  let (r, σ) := Js.alloc σ n%"Object" (objectFields O.object l)
   let parts : List (String × LanguageValue sorts) := [("tag", ⟨.str (str "b"), rfl⟩), ("child", ⟨.null, rfl⟩), ("next", ⟨.str (str "text"), rfl⟩)]
   let σ := parts.foldl (fun σ p => Js.setProp σ r (.str (str p.1)) (.data p.2 true true true)) σ
   let (l, σ) := Js.alloc σ n%"List" []
@@ -312,28 +314,28 @@ theorem prints : ∀ (t : Tree) {n room i : Nat}, i < 2 → t.depth ≤ n → t.
 /-! ## Both together -/
 
 /-- What `checked` says of the loaded script. -/
-theorem found_spec {P : Machine.Program} {out : List Part} (h : found P = some out) : ∃ f c G o, load P = some (f, c) ∧ G.store = c.store ∧ prototype c = some o ∧
-    (∀ q ∈ pieces P G o f c, checkPiece (world P G o c) (pieces P G o f c) q = true) ∧ (f : Nat) < G.store.size ∧ (∀ r ∈ c.context, (r : Nat) < G.store.size) ∧ small (pieces P G o f c) = some out := by
+theorem found_spec {P : Machine.Program} {out : List Part} (h : found P = some out) : ∃ f c G O, load P = some (f, c) ∧ G.store = c.store ∧ prototypes c = some O ∧
+    (∀ q ∈ pieces P G O f c, checkPiece (world P G O c) (pieces P G O f c) q = true) ∧ (f : Nat) < G.store.size ∧ (∀ r ∈ c.context, (r : Nat) < G.store.size) ∧ small (pieces P G O f c) = some out := by
   unfold found at h
   split at h
   case h_2 => cases h
   next f c hl =>
   split at h
   case h_2 => cases h
-  next G o hG ho =>
+  next G O hG ho =>
   split at h
   case h_2 => cases h
   next good =>
   simp only [Bool.and_eq_true, List.all_eq_true, Nat.blt_eq] at good
-  refine ⟨f, c, G, o, hl, ?_, ho, good.1.1, good.1.2, good.2, h⟩
+  refine ⟨f, c, G, O, hl, ?_, ho, good.1.1, good.1.2, good.2, h⟩
   unfold Ground.of at hG
   split at hG
   · cases hG; rfl
   · cases hG
 
 /-- The first piece is a call from outside. -/
-theorem first_piece {P : Machine.Program} {G : Ground} {o f : Ref} {c : Config Js host} {out : List Part} (h : small (pieces P G o f c) = some out) (ne : out ≠ []) :
-    ∃ q : Piece, (pieces P G o f c)[0]? = some (q.calling (world P G o c) f c.context 1) := by
+theorem first_piece {P : Machine.Program} {G : Ground} {O : Protos} {f : Ref} {c : Config Js host} {out : List Part} (h : small (pieces P G O f c) = some out) (ne : out ≠ []) :
+    ∃ q : Piece, (pieces P G O f c)[0]? = some (q.calling (world P G O c) f c.context 1) := by
   unfold pieces at h ⊢
   dsimp only at h ⊢
   split at h
@@ -351,17 +353,17 @@ tree can be one object. The call changes nothing that was there, whatever the ho
 
 There has to be room: the text can't be longer than V8's longest String, and the calls in each other, with the contexts that are there, not more than the 10,000 that the model has. A real engine has
 less room than that, and throws a RangeError sooner. -/
-theorem render_right {f : Ref} {c : Config Js host} (loaded : load standard = some (f, c)) {o : Ref} (ho : prototype c = some o) (t : Tree) (short : t.html.length ≤ longest) {more : List Ref}
+theorem render_right {f : Ref} {c : Config Js host} (loaded : load standard = some (f, c)) {O : Protos} (ho : prototypes c = some O) (t : Tree) (short : t.html.length ≤ longest) {more : List Ref}
     (deep : t.depth + 3 + more.length < 10000) {τ : Store} (later : Grows c.store τ) {l : Ref} {e : Cell} {w : LanguageValue sorts} (hl : c.store.size ≤ (l : Nat)) (he : τ.cell? l = some e)
-    (is : IsList e [w.val]) (stands : Stands .same ⟨o⟩ (beside c.store.size l τ) w.val t.data) (H : HostOps Js) :
+    (is : IsList e [w.val]) (stands : Stands .same O (beside c.store.size l τ) w.val t.data) (H : HostOps Js) :
     Returns (p := .v8) (answers := answers) standard.plain H (c.context ++ more) c.agent τ f l fun u τ' => Grows τ τ' ∧ ∃ s : Text, u = .str s ∧ s.units = t.html := by
-  obtain ⟨f', c', G, o', hl', store, ho', good, hf, hcx, hsmall⟩ := found_spec checked
+  obtain ⟨f', c', G, O', hl', store, ho', good, hf, hcx, hsmall⟩ := found_spec checked
   cases loaded.symm.trans hl'
   cases ho.symm.trans ho'
   obtain ⟨q, first⟩ := first_piece hsmall nofun
   obtain ⟨s, hs, units⟩ := prints t (n := t.depth) (room := t.depth + 3) (i := 0) (by omega) (Nat.le_refl _) (Nat.le_refl _) short
   rw [← store] at later hl stands
-  have right := call_right (p := .v8) (answers := answers) (W := world standard G o c) (τ := τ) (more := more) (ds := [t.data]) (args := [w]) (fun _ h => by cases h) (isPlain_plain standard) good hsmall first
+  have right := call_right (p := .v8) (answers := answers) (W := world standard G O c) (τ := τ) (more := more) (ds := [t.data]) (args := [w]) (fun _ h => by cases h) (isPlain_plain standard) good hsmall first
     (known := nothingKnown) (fun h => by cases h) hs later hf hcx hl he is rfl
     (fun i w' d hw hd => by
       cases i with
@@ -376,58 +378,58 @@ theorem render_right {f : Ref} {c : Config Js host} (loaded : load standard = so
 The theorem would say nothing if no store had a value that stands for the tree. So here one is made, for every tree. -/
 
 /-- Puts a tree into a store: its value, and the store with its objects. -/
-def Tree.put (o : Ref) : Tree → Store → LanguageValue sorts × Store
+def Tree.put (O : Protos) : Tree → Store → LanguageValue sorts × Store
   | .nothing, σ => (⟨.null, rfl⟩, σ)
   | .text t, σ => (⟨.str t, rfl⟩, σ)
   | .element tag child next, σ =>
-    let (a, σ) := child.put o σ
-    let (b, σ) := next.put o σ
-    (⟨.obj (σ.size + 1), rfl⟩, grown σ [listCell.cell, objectCell (objectFields o σ.size) (named [(str "tag", ⟨.str tag, rfl⟩), (str "child", a), (str "next", b)])])
+    let (a, σ) := child.put O σ
+    let (b, σ) := next.put O σ
+    (⟨.obj (σ.size + 1), rfl⟩, grown σ [listCell.cell, objectCell (objectFields O.object σ.size) (named [(str "tag", ⟨.str tag, rfl⟩), (str "child", a), (str "next", b)])])
 
 theorem grown_grows (σ : Store) (cs : List Cell) : Grows σ (grown σ cs) :=
   ⟨by rw [grown_size]; exact Nat.le_add_right _ _, fun r hr => by rw [grown_cell, ite_eq_left hr]⟩
 
-theorem put_grows (o : Ref) : ∀ (t : Tree) (σ : Store), Grows σ (t.put o σ).2
+theorem put_grows (O : Protos) : ∀ (t : Tree) (σ : Store), Grows σ (t.put O σ).2
   | .nothing, σ | .text _, σ => .refl σ
-  | .element _ child next, σ => ((put_grows o child σ).trans (put_grows o next _)).trans (grown_grows _ _)
+  | .element _ child next, σ => ((put_grows O child σ).trans (put_grows O next _)).trans (grown_grows _ _)
 
 /-- The value that was put there stands for the tree, in that store and in every later one. -/
-theorem put_stands (o : Ref) {τ : Store} {m l : Nat} : ∀ (t : Tree) (σ : Store), m ≤ σ.size → Grows (t.put o σ).2 τ → (t.put o σ).2.size ≤ l → Stands .same ⟨o⟩ (beside m l τ) (t.put o σ).1.val t.data
+theorem put_stands (O : Protos) {τ : Store} {m l : Nat} : ∀ (t : Tree) (σ : Store), m ≤ σ.size → Grows (t.put O σ).2 τ → (t.put O σ).2.size ≤ l → Stands .same O (beside m l τ) (t.put O σ).1.val t.data
   | .nothing, _, _, _, _ => .val .null
   | .text t, _, _, _, _ => .val (.str t)
   | .element tag child next, σ, hm, hg, hl => by
-    let σ₁ := (child.put o σ).2
-    let σ₂ := (next.put o σ₁).2
-    let cells := [listCell.cell, objectCell (objectFields o σ₂.size) (named [(str "tag", ⟨.str tag, rfl⟩), (str "child", (child.put o σ).1), (str "next", (next.put o σ₁).1)])]
+    let σ₁ := (child.put O σ).2
+    let σ₂ := (next.put O σ₁).2
+    let cells := [listCell.cell, objectCell (objectFields O.object σ₂.size) (named [(str "tag", ⟨.str tag, rfl⟩), (str "child", (child.put O σ).1), (str "next", (next.put O σ₁).1)])]
     have hg : Grows (grown σ₂ cells) τ := hg
     have hl : (grown σ₂ cells).size ≤ l := hl
     have size : (grown σ₂ cells).size = σ₂.size + 2 := grown_size _ _
-    have g₁ : Grows σ σ₁ := put_grows o child σ
-    have g₂ : Grows σ₁ σ₂ := put_grows o next σ₁
+    have g₁ : Grows σ σ₁ := put_grows O child σ
+    have g₂ : Grows σ₁ σ₂ := put_grows O next σ₁
     have g₃ : Grows σ₂ τ := (grown_grows _ _).trans hg
     have big : m ≤ σ₂.size := Nat.le_trans hm (g₁.trans g₂).size
     have at_ (j : Nat) (hj : j < 2) : beside m l τ (σ₂.size + j) = cells[j]? := by
       rw [show beside m l τ (σ₂.size + j) = τ.cell? (σ₂.size + j) from ite_eq_right (by omega), hg.same _ (by omega), grown_cell, ite_eq_right (by omega), Nat.add_sub_cancel_left]
-    refine .object (ws := [⟨.str tag, rfl⟩, (child.put o σ).1, (next.put o σ₁).1]) (at_ 1 (by omega)) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ (at_ 0 (by omega)) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl fun i s d w hp hw => ?_
+    refine .object (ws := [⟨.str tag, rfl⟩, (child.put O σ).1, (next.put O σ₁).1]) (at_ 1 (by omega)) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ (at_ 0 (by omega)) ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ rfl fun i s d w hp hw => ?_
     have l₂ : σ₂.size ≤ l := by omega
     have l₁ : σ₁.size ≤ l := Nat.le_trans g₂.size l₂
     match i with
     | 0 => cases hp; cases hw; exact .val (.str tag)
-    | 1 => cases hp; cases hw; exact put_stands o child σ hm (g₂.trans g₃) l₁
-    | 2 => cases hp; cases hw; exact put_stands o next σ₁ (Nat.le_trans hm g₁.size) g₃ l₂
+    | 1 => cases hp; cases hw; exact put_stands O child σ hm (g₂.trans g₃) l₁
+    | 2 => cases hp; cases hw; exact put_stands O next σ₁ (Nat.le_trans hm g₁.size) g₃ l₂
     | i + 3 => cases hp
 
 /-- spec 031 FR10: the script is loaded, a tree is put into the store, whichever it is, and the function is called with it. That returns the tree's text as HTML. -/
-theorem render_prints (t : Tree) (short : t.html.length ≤ longest) (deep : t.depth + 3 < 10000) : ∃ (f : Ref) (c : Config Js host) (o : Ref), load standard = some (f, c) ∧ prototype c = some o ∧
-    ∀ H : HostOps Js, Returns (p := .v8) (answers := answers) standard.plain H c.context c.agent (grown (t.put o c.store).2 [{ listCell.cell with last := #[(t.put o c.store).1.val] }]) f (t.put o c.store).2.size
+theorem render_prints (t : Tree) (short : t.html.length ≤ longest) (deep : t.depth + 3 < 10000) : ∃ (f : Ref) (c : Config Js host) (O : Protos), load standard = some (f, c) ∧ prototypes c = some O ∧
+    ∀ H : HostOps Js, Returns (p := .v8) (answers := answers) standard.plain H c.context c.agent (grown (t.put O c.store).2 [{ listCell.cell with last := #[(t.put O c.store).1.val] }]) f (t.put O c.store).2.size
       fun u _ => ∃ s : Text, u = .str s ∧ s.units = t.html := by
-  obtain ⟨f, c, G, o, loaded, -, ho, -⟩ := found_spec checked
-  refine ⟨f, c, o, loaded, ho, fun H => ?_⟩
-  have grows := put_grows o t c.store
-  let args : Cell := { listCell.cell with last := #[(t.put o c.store).1.val] }
-  have here : (grown (t.put o c.store).2 [args]).cell? (t.put o c.store).2.size = some args := by rw [grown_cell, ite_eq_right (Nat.lt_irrefl _), Nat.sub_self]; rfl
+  obtain ⟨f, c, G, O, loaded, -, ho, -⟩ := found_spec checked
+  refine ⟨f, c, O, loaded, ho, fun H => ?_⟩
+  have grows := put_grows O t c.store
+  let args : Cell := { listCell.cell with last := #[(t.put O c.store).1.val] }
+  have here : (grown (t.put O c.store).2 [args]).cell? (t.put O c.store).2.size = some args := by rw [grown_cell, ite_eq_right (Nat.lt_irrefl _), Nat.sub_self]; rfl
   have right := render_right loaded ho t short (more := []) (by simpa using deep) (grows.trans (grown_grows _ _)) grows.size here ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    (put_stands o t c.store (Nat.le_refl _) (grown_grows _ _) (Nat.le_refl _)) H
+    (put_stands O t c.store (Nat.le_refl _) (grown_grows _ _) (Nat.le_refl _)) H
   rw [List.append_nil] at right
   intro to a pc L dst below hq
   obtain ⟨u, τ', k, ⟨_, h⟩, goes⟩ := right to a pc L dst below hq

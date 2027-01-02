@@ -64,7 +64,7 @@ def asFree : List Data → Option (List (Val sorts))
   | .val v :: ds => match isFree v, asFree ds with
     | true, some vs => some (v :: vs)
     | _, _ => none
-  | .object _ :: _ => none
+  | .object _ :: _ | .list _ :: _ => none
 
 /-- What an operation gives, when its arguments are these data. -/
 noncomputable def valueOf (p : Profile) (answers : Answers) (env : List Data) (op : Op) (args : List (Val sorts)) : Option (Val sorts) :=
@@ -89,14 +89,6 @@ structure Piece where
   gives : Shape
   /-- the forms that the unknowns can have, with what happens then -/
   cases : List (List Form × Plan)
-
-/-- What is at the unknown places of some forms, when each thing has its form. -/
-def allParts : List Form → List Data → Option (List Data)
-  | [], [] => some []
-  | f :: fs, d :: ds => match f.parts d, allParts fs ds with
-    | some a, some b => some (a ++ b)
-    | _, _ => none
-  | _, _ => none
 
 /-- The first case whose forms fit. -/
 def firstOf : List (List Form × Plan) → List Data → Option (List Data × Plan)
@@ -174,11 +166,6 @@ def cellWith (F : Filling sorts) (c : Cell) : Cell where
   props := .of (.few (c.props.toList.map fun p => (F.key p.1, F.property p.2)))
   bindings := .of (.few (c.bindings.toList.map fun p => (p.1, F.binding p.2)))
   suspended := c.suspended.map F.frame
-
-/-- What stands for some forms, one after the other. -/
-def buildEach (O : Protos) (n k : Nat) : List Form → List Built
-  | [] => []
-  | f :: fs => let b := f.build O n k; b :: buildEach O (n + b.cells.length) (k + b.shapes.length) fs
 
 /-- What is known where a piece begins: the shapes of its unknowns. All cells stay as they are. Those from `n` on are the cells of data, and some of these can be one in the real store. -/
 def knownAt (shapes : List Shape) (n size : Nat) : Knowledge sorts where
@@ -311,8 +298,8 @@ def check (ps : List Piece) (q : Piece) : Plan → (isFirst : Bool) → Sit → 
 
 /-- Whether the run with unknowns does what the plans of a piece say, for each form of its unknowns. -/
 def checkPiece (ps : List Piece) (q : Piece) : Bool :=
-  !q.gives.isMarked && Nat.blt W.protos.object W.ground.store.size && Nat.blt W.agent W.ground.store.size && (q.sit W).whole W.agent W.ground.store &&
-    q.cases.all fun (fs, plan) => Nat.beq fs.length q.vars && fs.all (·.isClosed W.ground.store.size) && (q.sitWith W fs).whole W.agent W.ground.store && check W ps q plan true (q.sitWith W fs)
+  !q.gives.isMarked && W.protos.isIn W.ground.store.size && Nat.blt W.agent W.ground.store.size && (q.sit W).whole W.agent W.ground.store &&
+    q.cases.all fun (fs, plan) => Nat.beq fs.length q.vars && allClosed W.ground.store.size fs && (q.sitWith W fs).whole W.agent W.ground.store && check W ps q plan true (q.sitWith W fs)
 
 end
 

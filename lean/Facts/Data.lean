@@ -4,8 +4,9 @@ import Facts.JsonFill
 /-!
 # Data
 
-What a theorem for every piece of data speaks of (spec 031 DEC-5): a value without parts, or an object with names. A real value stands for it when its object has exactly these properties, each
-with a value that stands for the part. The cells of the data are kept apart, in a `Heap`, and nobody changes them. So they stand for the same all the time.
+What a theorem for every piece of data speaks of (spec 031 DEC-5): a value without parts, an object with names, or a list. A real value stands for it when its object has exactly these
+properties, or its Array exactly these elements, each with a value that stands for the part. The cells of the data are kept apart, in a `Heap`, and nobody changes them. So they stand for the
+same all the time.
 
 A `Form` takes such a thing apart as far as a run needs it: what is at each place, or that it is an unknown there. `Form.build` has the cells that stand for a form in a run with unknowns, and
 `build_stands` says that they stand for it in every real store that has the data.
@@ -15,18 +16,23 @@ namespace Facts.Pieces
 
 open Ecma Ecma.Machine EcmaEngine Facts.Exact Facts.Json
 
-/-- A value without parts, where that can be one that refers to a cell of the loaded program, such as a function, or an object with these names in this order. -/
+/-- A value without parts, where that can be one that refers to a cell of the loaded program, such as a function, or an object with these names in this order, or an Array with these elements. -/
 inductive Data where
   | val (v : Val sorts)
   | object (ps : List (Text × Data))
+  | list (ds : List Data)
 deriving Inhabited
 
 /-- The cells of the data. -/
 abbrev Heap := Nat → Option Cell
 
-/-- Where the prototype of all objects is, in the store of the loaded program. -/
+/-- Where the prototypes of all objects and of all Arrays are, in the store of the loaded program. -/
 structure Protos where
   object : Ref
+  array : Ref
+
+/-- Whether both are in a store of this size. -/
+def Protos.isIn (O : Protos) (n : Nat) : Bool := Nat.blt O.object n && Nat.blt O.array n
 
 /-- A real value stands for data: the cells of the loaded program are where `B` says, and those of the data are in `Φ`. -/
 inductive Stands (B : Filling sorts) (O : Protos) (Φ : Heap) : Val sorts → Data → Prop where
@@ -34,6 +40,16 @@ inductive Stands (B : Filling sorts) (O : Protos) (Φ : Heap) : Val sorts → Da
   | object {ps : List (Text × Data)} {ws : List Lang} {r l : Ref} {c e : Cell} (here : Φ r = some c) (is : Only c n%"Object" (objectFields (B.addr O.object) l) (named ((ps.map (·.1)).zip ws)))
       (list : Φ l = some e) (empty : Only e n%"List" [] []) (size : ws.length = ps.length)
       (each : ∀ (i : Nat) (s : Text) (d : Data) (w : Lang), ps[i]? = some (s, d) → ws[i]? = some w → Stands B O Φ w.val d) : Stands B O Φ (.obj r) (.object ps)
+  | list {ds : List Data} {ws : List Lang} {r l : Ref} {c e : Cell} (here : Φ r = some c) (is : Only c n%"Object" (arrayFields (B.addr O.array) l) (elements ws))
+      (list : Φ l = some e) (empty : Only e n%"List" [] []) (size : ws.length = ds.length) (few : ds.length ≤ mostLength)
+      (each : ∀ (i : Nat) (d : Data) (w : Lang), ds[i]? = some d → ws[i]? = some w → Stands B O Φ w.val d) : Stands B O Φ (.obj r) (.list ds)
+
+/-- What stands for something still does when the heap has more cells. -/
+theorem Stands.more {B : Filling sorts} {O : Protos} {Φ Φ' : Heap} (h : ∀ r c, Φ r = some c → Φ' r = some c) {v : Val sorts} {d : Data} (hs : Stands B O Φ v d) : Stands B O Φ' v d := by
+  induction hs with
+  | val v => exact .val v
+  | object here is list empty size _ ih => exact .object (h _ _ here) is (h _ _ list) empty size ih
+  | list here is list empty size few _ ih => exact .list (h _ _ here) is (h _ _ list) empty size few ih
 
 /-! ## Forms -/
 
@@ -49,6 +65,8 @@ inductive Form where
   | any
   /-- an object with exactly these names, and a form for each part -/
   | object (fs : List (Text × Form))
+  /-- an Array with as many elements, and a form for each -/
+  | list (fs : List Form)
 deriving Inhabited
 
 mutual
@@ -59,6 +77,7 @@ def Form.parts : Form → Data → Option (List Data)
   | .number, .val (.num x) => some [.val (.num x)]
   | .any, d => some [d]
   | .object fs, .object ps => partsOf fs ps
+  | .list fs, .list ds => if ds.length ≤ mostLength then allParts fs ds else none
   | _, _ => none
 def partsOf : List (Text × Form) → List (Text × Data) → Option (List Data)
   | [], [] => some []
@@ -67,6 +86,13 @@ def partsOf : List (Text × Form) → List (Text × Data) → Option (List Data)
       | some a, some b => some (a ++ b)
       | _, _ => none
     else none
+  | _, _ => none
+/-- The same for some forms, one after the other. -/
+def allParts : List Form → List Data → Option (List Data)
+  | [], [] => some []
+  | f :: fs, d :: ds => match f.parts d, allParts fs ds with
+    | some a, some b => some (a ++ b)
+    | _, _ => none
   | _, _ => none
 end
 
@@ -88,9 +114,18 @@ def Form.build (O : Protos) (n k : Nat) : Form → Built
     { val := ⟨.obj n, rfl⟩
       cells := objectCell (objectFields O.object (n + 1)) (named (ss.map fun s => (s.1, s.2.val))) :: listCell.cell :: ss.flatMap (·.2.cells)
       shapes := ss.flatMap (·.2.shapes) }
+  | .list fs =>
+    let ss := buildEach O (n + 2) k fs
+    { val := ⟨.obj n, rfl⟩
+      cells := objectCell (arrayFields O.array (n + 1)) (elements (ss.map (·.val))) :: listCell.cell :: ss.flatMap (·.cells)
+      shapes := ss.flatMap (·.shapes) }
 def buildAll (O : Protos) (n k : Nat) : List (Text × Form) → List (Text × Built)
   | [] => []
   | (s, f) :: fs => let b := f.build O n k; (s, b) :: buildAll O (n + b.cells.length) (k + b.shapes.length) fs
+/-- What stands for some forms, one after the other. -/
+def buildEach (O : Protos) (n k : Nat) : List Form → List Built
+  | [] => []
+  | f :: fs => let b := f.build O n k; b :: buildEach O (n + b.cells.length) (k + b.shapes.length) fs
 end
 
 mutual
@@ -98,10 +133,14 @@ mutual
 def Form.isClosed (n : Nat) : Form → Bool
   | .exactly v => (Knowledge.nothing (S := sorts)).within n v.val
   | .object fs => areClosed n fs
+  | .list fs => allClosed n fs
   | _ => true
 def areClosed (n : Nat) : List (Text × Form) → Bool
   | [] => true
   | (_, f) :: fs => f.isClosed n && areClosed n fs
+def allClosed (n : Nat) : List Form → Bool
+  | [] => true
+  | f :: fs => f.isClosed n && allClosed n fs
 end
 
 /-! ## They stand for it -/
@@ -175,9 +214,11 @@ theorem Fits.append (h : Fits B O Φ m n k cs ss ds Q) (h' : Fits B O Φ m (n + 
       exact ⟨r, d, getElem?_right h₁ hr, hd, by rw [← Nat.add_assoc]; exact hf⟩
 
 /-- An object and the List of its private elements, in front of what its properties lead to. -/
-theorem Fits.object {r l : Ref} {c e : Cell} {vs : List (Text × Lang)} {qs : Props} (hO : O.object < m) (here : Φ r = some c) (is : Only c n%"Object" (objectFields (B.addr O.object) l) qs)
-    (list : Φ l = some e) (empty : Only e n%"List" [] []) (h : Fits B O Φ m (n + 2) k cs ss ds Q) (props : ∀ G, Q G → qs = (named vs).map fun p => (G.key p.1, G.property p.2)) :
-    Fits B O Φ m n k (objectCell (objectFields O.object (n + 1)) (named vs) :: listCell.cell :: cs) ss ds fun G => G.lang ⟨.obj n, rfl⟩ = ⟨.obj r, rfl⟩ := by
+theorem Fits.object {r l : Ref} {c e : Cell} {fields fields' : List (Name × Val sorts)} {ps qs : Props} (here : Φ r = some c) (is : Only c n%"Object" fields' qs) (list : Φ l = some e)
+    (empty : Only e n%"List" [] []) (h : Fits B O Φ m (n + 2) k cs ss ds Q)
+    (slots : ∀ G : Filling sorts, Agree (Knowledge.nothing (S := sorts)) m B G → G.addr (n + 1) = l → fields' = G.fields fields) (keys : ∀ p ∈ ps, ∃ s, p.1 = .str s)
+    (props : ∀ G, Q G → qs = ps.map fun p => (G.key p.1, G.property p.2)) :
+    Fits B O Φ m n k (objectCell fields ps :: listCell.cell :: cs) ss ds fun G => G.lang ⟨.obj n, rfl⟩ = ⟨.obj r, rfl⟩ := by
   obtain ⟨to, us, h₁, h₂, h₃, h₀, h₄, h₅, h₆⟩ := h
   refine ⟨r :: l :: to, us, by simp only [List.length_cons, h₁], h₂, h₃, fun t ht => ?_, h₄, h₅, fun G hp => ?_⟩
   · rcases List.mem_cons.1 ht with rfl | ht
@@ -187,15 +228,13 @@ theorem Fits.object {r l : Ref} {c e : Cell} {vs : List (Text × Lang)} {qs : Pr
       · exact h₀ t ht
   have a₀ : G.addr n = r := hp.addr 0 r rfl
   have a₁ : G.addr (n + 1) = l := hp.addr 1 l rfl
-  have a₂ : G.addr O.object = B.addr O.object := (hp.ground.addr _ hO).symm
   obtain ⟨hq, hf⟩ := h₆ G ⟨hp.ground, fun i x hx => by rw [Nat.add_assoc, Nat.add_comm 2]; exact hp.addr (i + 2) x hx, hp.unknown, hp.unsaid, hp.secret⟩
   refine ⟨LanguageValue.same (congrArg Val.obj a₀), fun i o ho => ?_⟩
   match i, ho with
   | 0, ho =>
     cases ho
-    refine ⟨r, c, rfl, here, object_filled is (hp.secret _) ?_ (.of_others (fun p hp => by obtain ⟨s, e⟩ := named_keys p hp; rw [e]; rfl) ?_) named_keys⟩
-    · simp only [objectFields, Filling.fields, List.map_cons, List.map_nil, Filling.val, a₁, a₂]
-    · rw [others_none (isNamed_none (hp.unsaid _)), others_none (isNamed_none (hp.unsaid _))]; exact props G hq
+    refine ⟨r, c, rfl, here, object_filled is (hp.secret _) (slots G hp.ground a₁) (.of_others (fun p hp => by obtain ⟨s, e⟩ := keys p hp; rw [e]; rfl) ?_) keys⟩
+    rw [others_none (isNamed_none (hp.unsaid _)), others_none (isNamed_none (hp.unsaid _))]; exact props G hq
   | 1, ho => cases ho; exact ⟨l, e, rfl, list, list_filled empty⟩
   | i + 2, ho =>
     obtain ⟨r', d, hr, hd, hf⟩ := hf i o ho
@@ -213,11 +252,11 @@ theorem Stands.val_eq {u v : Val sorts} (h : Stands B O Φ u (.val v)) : u = B.v
 
 mutual
 /-- spec 031 DEC-5: what stands for a form in a run with unknowns stands in the real store for everything that has the form, wherever its cells are and whether some of them are the same. -/
-theorem build_stands (hO : O.object < m) : ∀ (f : Form) {n k : Nat} {w : Lang} {d : Data} {ds : List Data}, f.isClosed m = true → Stands B O Φ w.val d → f.parts d = some ds →
+theorem build_stands (hO : O.isIn m = true) : ∀ (f : Form) {n k : Nat} {w : Lang} {d : Data} {ds : List Data}, f.isClosed m = true → Stands B O Φ w.val d → f.parts d = some ds →
     Fits B O Φ m n k (f.build O n k).cells (f.build O n k).shapes ds fun G => G.lang (f.build O n k).val = w
   | .exactly v, n, k, w, d, ds, hc, h, hp => by
     cases d with
-    | object => cases hp
+    | object | list => cases hp
     | val u =>
       simp only [Form.parts] at hp
       split at hp
@@ -229,7 +268,7 @@ theorem build_stands (hO : O.object < m) : ∀ (f : Form) {n k : Nat} {w : Lang}
       exact (hG.val (show (Knowledge.nothing (S := sorts)).within m v.val = true from hc)).symm
   | .text most, n, k, w, d, ds, _, h, hp => by
     cases d with
-    | object => cases hp
+    | object | list => cases hp
     | val u => cases u with
       | str s =>
         simp only [Form.parts] at hp
@@ -242,7 +281,7 @@ theorem build_stands (hO : O.object < m) : ∀ (f : Form) {n k : Nat} {w : Lang}
       | _ => cases hp
   | .number, n, k, w, d, ds, _, h, hp => by
     cases d with
-    | object => cases hp
+    | object | list => cases hp
     | val u => cases u with
       | num x =>
         cases hp
@@ -255,13 +294,25 @@ theorem build_stands (hO : O.object < m) : ∀ (f : Form) {n k : Nat} {w : Lang}
     exact .unknown (.any _ w.isLanguageValue) h
   | .object fs, n, k, w, d, ds, hc, h, hp => by
     cases d with
-    | val => cases hp
+    | val | list => cases hp
     | object ps =>
       obtain ⟨u, hu⟩ := w
       cases h with
       | @object _ ws r l c e here is list empty size each =>
-        exact (Fits.object hO here is list empty (buildAll_stands hO fs hc size each hp) fun G hq => by rw [hq]; exact named_map G _).imp fun _ h => h
-theorem buildAll_stands (hO : O.object < m) : ∀ (fs : List (Text × Form)) {n k : Nat} {ps : List (Text × Data)} {ws : List Lang} {ds : List Data}, areClosed m fs = true → ws.length = ps.length →
+        refine (Fits.object here is list empty (buildAll_stands hO fs hc size each hp) (fun G hG a => ?_) named_keys fun G hq => by rw [hq]; exact named_map G _).imp fun _ h => h
+        simp only [objectFields, Filling.fields, List.map_cons, List.map_nil, Filling.val, a, hG.addr _ (Nat.blt_eq.mp (Bool.and_eq_true_iff.1 hO).1)]
+  | .list fs, n, k, w, d, parts, hc, h, hp => by
+    cases d with
+    | val | object => cases hp
+    | list ds =>
+      obtain ⟨u, hu⟩ := w
+      cases h with
+      | @list _ ws r l c e here is list empty size few each =>
+        have hp : (if ds.length ≤ mostLength then allParts fs ds else none) = some parts := hp
+        rw [ite_eq_left few] at hp
+        refine (Fits.object here is list empty (buildEach_stands hO fs hc size each hp) (fun G hG a => ?_) elements_keys fun G hq => by rw [hq]; exact elements_map G _).imp fun _ h => h
+        simp only [arrayFields, objectFields, Filling.fields, List.cons_append, List.nil_append, List.map_cons, List.map_nil, Filling.val, a, hG.addr _ (Nat.blt_eq.mp (Bool.and_eq_true_iff.1 hO).2)]
+theorem buildAll_stands (hO : O.isIn m = true) : ∀ (fs : List (Text × Form)) {n k : Nat} {ps : List (Text × Data)} {ws : List Lang} {ds : List Data}, areClosed m fs = true → ws.length = ps.length →
     (∀ (i : Nat) (s : Text) (d : Data) (w : Lang), ps[i]? = some (s, d) → ws[i]? = some w → Stands B O Φ w.val d) → partsOf fs ps = some ds →
     Fits B O Φ m n k ((buildAll O n k fs).flatMap (·.2.cells)) ((buildAll O n k fs).flatMap (·.2.shapes)) ds
       fun G => (ps.map (·.1)).zip ws = ((buildAll O n k fs).map fun s => (s.1, s.2.val)).map fun p => (p.1, G.lang p.2)
@@ -290,6 +341,32 @@ theorem buildAll_stands (hO : O.object < m) : ∀ (fs : List (Text × Form)) {n 
         have first := build_stands hO f (n := n) (k := k) hf (each 0 s d w rfl rfl) ha
         have rest := buildAll_stands hO fs (n := n + (f.build O n k).cells.length) (k := k + (f.build O n k).shapes.length) hs (Nat.succ.inj size) (fun i t d w hp hw => each (i + 1) t d w hp hw) hb
         exact (first.append rest).imp fun G h => named_zip h.1 h.2
+theorem buildEach_stands (hO : O.isIn m = true) : ∀ (fs : List Form) {n k : Nat} {ws : List Lang} {ds parts : List Data}, allClosed m fs = true → ws.length = ds.length →
+    (∀ (i : Nat) (d : Data) (w : Lang), ds[i]? = some d → ws[i]? = some w → Stands B O Φ w.val d) → allParts fs ds = some parts →
+    Fits B O Φ m n k ((buildEach O n k fs).flatMap (·.cells)) ((buildEach O n k fs).flatMap (·.shapes)) parts fun G => ws = ((buildEach O n k fs).map (·.val)).map G.lang
+  | [], n, k, ws, ds, parts, _, size, _, hp => by
+    cases ds with
+    | cons => cases hp
+    | nil => cases ws with
+      | cons => cases size
+      | nil => cases hp; exact .known fun _ _ => rfl
+  | f :: fs, n, k, ws, ds, parts, hc, size, each, hp => by
+    obtain ⟨hf, hs⟩ := Bool.and_eq_true_iff.1 hc
+    cases ds with
+    | nil => cases hp
+    | cons d ds => cases ws with
+      | nil => cases size
+      | cons w ws =>
+        simp only [allParts] at hp
+        split at hp
+        case h_2 => cases hp
+        next a b ha hb =>
+        cases hp
+        have first := build_stands hO f (n := n) (k := k) hf (each 0 d w rfl rfl) ha
+        have rest := buildEach_stands hO fs (n := n + (f.build O n k).cells.length) (k := k + (f.build O n k).shapes.length) hs (Nat.succ.inj size) (fun i d w hd hw => each (i + 1) d w hd hw) hb
+        exact (first.append rest).imp fun G h => by
+          show w :: ws = G.lang (f.build O n k).val :: _
+          rw [h.1, h.2]
 end
 
 end

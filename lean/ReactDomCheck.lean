@@ -1,17 +1,19 @@
 import ReactDom.Try
+import ReactDom.TryElements
 
 /-!
 # `react-dom-check`
 
-`lake exe react-dom-check html <node_modules> [count] [seed]` makes random trees and compares what React DOM 19.3.1 writes for each on a server with `ReactDom.html`, and `page` compares what it puts on a
-page with `ReactDom.Page.nodes`. These are the descriptions that the theorems about React speak of (spec 031 FR7). `node` has to be there, and the folder has to have `react` and `react-dom` as npm has them,
-and `jsdom` for `page`.
+Holds what the theorems about React speak of against React 19.3.1 itself (spec 031 FR7). `node` has to be there, and the folder has to have `react` and `react-dom` as npm has them, and `jsdom` for `page`.
 
-`lake exe react-dom-check functions <node_modules> [count] [seed]` calls React's own functions one at a time with random arguments, and compares what each gives back, writes and remembers with the
-function of `ReactDom/Server.lean` that stands for it.
+- `lake exe react-dom-check html <node_modules> [count] [seed]` makes random trees and compares what React DOM writes for each on a server with `ReactDom.html`.
+- `lake exe react-dom-check page <node_modules> [count] [seed]` compares what it puts on a page with `ReactDom.Page.nodes`.
+- `lake exe react-dom-check functions <node_modules> [count] [seed]` calls React's own functions one at a time with random arguments, and compares what each gives back, writes and remembers with the
+  function of `ReactDom/Server.lean` that stands for it.
+- `lake exe react-dom-check elements <node_modules> [count] [seed]` calls `jsx` and `createElement`, and compares what comes back with the functions of `ReactDom/Elements.lean`.
 -/
 
-def usage : String := "usage: react-dom-check (html | page | functions) <node_modules> [count] [seed]"
+def usage : String := "usage: react-dom-check (html | page | functions | elements) <node_modules> [count] [seed]"
 
 open ReactDom Try in
 def main (args : List String) : IO UInt32 := do
@@ -22,4 +24,5 @@ def main (args : List String) : IO UInt32 := do
   | "html" => check "tests/react-dom/render.js" server folder (·.isDescribed) (plain ∘ html) count seed
   | "page" => check "tests/react-dom/page.js" client folder (fun t => t.isDescribed && t.isOnPage) (nodesText ∘ Page.nodes) count seed
   | "functions" => checkFunctions folder "tests/react-dom/functions.js" (ns[0]?.getD 50000) seed
+  | "elements" => Elements.Try.check folder "tests/react-dom/elements.js" count seed
   | _ => IO.eprintln usage; return 2

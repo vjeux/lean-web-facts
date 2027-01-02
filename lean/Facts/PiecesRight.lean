@@ -137,7 +137,7 @@ theorem free_args : ∀ {vs us : List (Val sorts)} {es : List Data}, es.length =
     cases es with
     | nil => cases size
     | cons e es => cases e with
-      | object => cases hu
+      | object | list => cases hu
       | val w =>
         unfold asFree at hu
         split at hu
@@ -169,7 +169,7 @@ theorem At.value (h : At W B Φ first n s env F d) {op : Op} {args : List (Val s
 /-- What stands for data and has no address in it is the data. -/
 theorem stands_free {O : Protos} {u : Val sorts} {e : Data} (bare : ∀ r : Nat, B.unknown r = none ∧ B.marks r = none) (h : Stands B O Φ u e) (free : isFree u = true) : e = .val u := by
   cases h with
-  | object => cases free
+  | object | list => cases free
   | val v =>
     cases v with
     | sym r => rw [B.val_sym (bare r).1] at free; cases free
@@ -921,33 +921,6 @@ theorem At.back (h : At W B Φ first n s env F d) (hw : Whole W.agent s) (size :
 
 /-! ## The forms of what a piece gets -/
 
-theorem buildEach_stands {O : Protos} {m : Nat} (hO : O.object < m) : ∀ (fs : List Form) {n k : Nat} {ws : List Lang} {ds parts : List Data}, fs.all (·.isClosed m) = true → ws.length = ds.length →
-    (∀ (i : Nat) (w : Lang) (d : Data), ws[i]? = some w → ds[i]? = some d → Stands B O Φ w.val d) → allParts fs ds = some parts →
-    Fits B O Φ m n k ((buildEach O n k fs).flatMap (·.cells)) ((buildEach O n k fs).flatMap (·.shapes)) parts fun G => ws = ((buildEach O n k fs).map (·.val)).map G.lang
-  | [], n, k, ws, ds, parts, _, size, _, hp => by
-    cases ds with
-    | cons => cases hp
-    | nil => cases ws with
-      | cons => cases size
-      | nil => cases hp; exact .known fun _ _ => rfl
-  | f :: fs, n, k, ws, ds, parts, hc, size, each, hp => by
-    obtain ⟨hf, hs⟩ := Bool.and_eq_true_iff.1 hc
-    cases ds with
-    | nil => cases hp
-    | cons d ds => cases ws with
-      | nil => cases size
-      | cons w ws =>
-        unfold allParts at hp
-        split at hp
-        case h_2 => cases hp
-        next a b ha hb =>
-        cases hp
-        have first := build_stands hO f (n := n) (k := k) hf (each 0 w d rfl rfl) ha
-        have rest := buildEach_stands hO fs (n := n + (f.build O n k).cells.length) (k := k + (f.build O n k).shapes.length) hs (Nat.succ.inj size) (fun i w d hw hd => each (i + 1) w d hw hd) hb
-        exact (first.append rest).imp fun G h => by
-          show w :: ws = G.lang (f.build O n k).val :: _
-          rw [h.1, h.2]
-
 theorem later_inj {n l a b : Nat} (ha : ¬ a < n) (hb : ¬ b < n) (la : l ≤ a - n) (lb : l ≤ b - n) (e : a - n - l = b - n - l) : a = b := by omega
 
 /-- The filling where what a piece gets has some forms: the cells of these are at `to`, in the data, and some of them can be one. -/
@@ -985,8 +958,8 @@ def parted (F : Filling sorts) (n size : Nat) (to : List Ref) (us : List Lang) (
   marks := F.marks
 
 /-- spec 031 DEC-5: where a piece begins with things that have some forms, the run with unknowns for these forms is at the same place. -/
-theorem At.split {q : Piece} {ds parts : List Data} (h : At W B Φ d.store (storeOf W q).size (q.sit W) ds F d) (hw : Whole W.agent (q.sit W)) (object : W.protos.object < W.ground.store.size)
-    (heap : ∀ t c, Φ t = some c → d.store.cell? t = some c) {fs : List Form} (closed : fs.all (·.isClosed W.ground.store.size) = true) (hp : allParts fs ds = some parts) :
+theorem At.split {q : Piece} {ds parts : List Data} (h : At W B Φ d.store (storeOf W q).size (q.sit W) ds F d) (hw : Whole W.agent (q.sit W)) (object : W.protos.isIn W.ground.store.size = true)
+    (heap : ∀ t c, Φ t = some c → d.store.cell? t = some c) {fs : List Form} (closed : allClosed W.ground.store.size fs = true) (hp : allParts fs ds = some parts) :
     ∃ G : Filling sorts, At W B Φ d.store (q.sitWith W fs).store.size (q.sitWith W fs) parts G d := by
   let m := W.ground.store.size
   let n := (storeOf W q).size
@@ -1019,7 +992,7 @@ theorem At.split {q : Piece} {ds parts : List Data} (h : At W B Φ d.store (stor
     refine ⟨w, ?_, hu, hs⟩
     rw [List.getElem?_map, List.getElem?_range hi]
     exact congrArg some (show (F.unknown (unknownsFrom + i)).getD _ = w by rw [hu]; rfl)
-  obtain ⟨to, us, toLen, usLen, partsLen, there, stands, has, puts⟩ := buildEach_stands (B := B) (Φ := Φ) (O := W.protos) object fs (n := m + q.cells.length) (k := unknownsFrom) closed wsLen (fun i w e hw' he => by
+  obtain ⟨to, us, toLen, usLen, partsLen, there, stands, has, puts⟩ := buildEach_stands (B := B) (Φ := Φ) (O := W.protos) object fs (n := m + q.cells.length) (k := unknownsFrom) closed wsLen (fun i e w he hw' => by
     have hi := (List.getElem?_eq_some_iff.1 he).1
     obtain ⟨w', hw₁, _, hs⟩ := wsAt i hi
     rw [hw₁] at hw'; cases hw'
