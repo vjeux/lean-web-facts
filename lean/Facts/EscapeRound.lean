@@ -52,6 +52,9 @@ variable {M : Model}
 /-- A place as a Number. -/
 def num (M : Model) (i : Nat) : M.Number := M.numOf (.int i)
 
+/-- In the model of an engine, the kernel would compute the number instead of looking at the two sides. So this is the way from one to the other. -/
+theorem num_eq (M : Model) (i : Nat) : num M i = M.numOf (.int i) := rfl
+
 /-- No text is so long that a place in it, or the next one, isn't a Number. -/
 def most : Nat := 2 ^ 53
 
