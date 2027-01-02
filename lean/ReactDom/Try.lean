@@ -1,5 +1,5 @@
 import Facts.Syntax.Random
-import ReactDom.Client
+import ReactDom.Fibers
 import ReactDom.Dom
 import ReactDom.Right
 
@@ -456,5 +456,39 @@ def checkClient (folder : String) (count seed : Nat) : IO UInt32 := do
   return if wrong.isEmpty && lines.length == calls.length + 2 then 0 else 1
 where
   drop (_ : IO.FS.Handle) : IO Unit := pure ()
+
+/-! ## The functions for fibers -/
+
+/-- What React gets for a tree: the content of an element stands last among its properties. -/
+partial def nodeOfTree : Tree → Node
+  | .nothing => .undefined
+  | .bool b => .bool b
+  | .text s => .text s
+  | .number x => .number x
+  | .list items => .array (items.map nodeOfTree)
+  | .fragment key content => .element .fragment key [(Client.children, nodeOfTree content)]
+  | .element tag key attributes content => .element (.tag tag) key (attributes.map (fun (name, v) => (name, match v with
+    | .nothing => .null | .bool b => .bool b | .text s => .text s | .number x => .number x | .code => .code)) ++ [(Client.children, nodeOfTree content)])
+
+/-- What React's functions ask for some renders of one root, by those of `Fibers.lean`. -/
+def fiberRenders (ts : List Tree) : Option (List String) := do
+  let (s, root) := Client.createRoot
+  let (_, _, out) ← ts.foldlM (init := (s, root, [])) fun (s, root, out) t => do
+    let (root, s) ← (Client.render root (nodeOfTree t)).run { s with ops := [] }
+    return (s, root, out ++ [", ".intercalate (s.ops.map opText)])
+  return out
+
+/-- The same by `Root.render`. -/
+def pageRenders (ts : List Tree) : List String :=
+  (ts.foldl (init := (({} : Page.Root), [])) fun (root, out) t => let (root, ops) := root.render t; (root, out ++ [", ".intercalate (ops.map opText)])).2
+
+/-- Holds the functions of `Fibers.lean` against `Root.render`, for some renders of one root each. React isn't asked: `updates` does that for `Root.render`. -/
+def checkFibers (count seed : Nat) : IO UInt32 := do
+  let all := ((List.range count).mapM fun i => someRenders (i % 5) : Gen (List (List Tree))).run (UInt64.ofNat (2 * seed + 1)) |>.1
+  let all := all.filter fun ts => ts.all fun t => t.isDescribed && t.isOnPage
+  let wrong := (all.filter fun ts => fiberRenders ts != some (pageRenders ts)).mergeSort fun a b => (a.map sizeOf).sum ≤ (b.map sizeOf).sum
+  for ts in wrong.take 4 do IO.println s!"{listed (ts.map treeJson)}\n  fibers: {(fiberRenders ts).map (" | ".intercalate ·)}\n  page:   {" | ".intercalate (pageRenders ts)}"
+  IO.println s!"{all.length - wrong.length} of {all.length} roots, with {(all.map List.length).sum} renders, do the same"
+  return if wrong.isEmpty then 0 else 1
 
 end ReactDom.Try
