@@ -18,7 +18,8 @@ With `--page html` the files are whole pages, each an HTML text with its scripts
 
 With `--page answers` the scripts get texts from `answer()`, as from a server, and have to show the same whatever these are. A no comes with answers that show a difference (spec 027 FR8).
 
-`lake exe facts-check named [--page print|button|dom|html|answers] <script.js> <other.js>…` is for the tests. The answer has to be yes for a file whose name begins with `same`, and no for the others.
+`lake exe facts-check named [--page print|button|dom|html|answers] <script.js> <other.js>…` is for the tests. The answer has to be yes for a file whose name begins with `same`, no for one with `other`, and for one with
+`covered` yes on the pages `dom` and `html`, and no on the others.
 
 `lake exe facts-check answers <page.js>…` asks of a page that gets texts from `answer()`, as from a server, whether some text leads to an error that nobody catches. It says that none does, or
 shows the texts that do, or says that it doesn't know (spec 027 FR6). With `--test` the name of a file begins with what it has to say: `never`, `breaks` or `unknown`.
@@ -84,14 +85,24 @@ where
       let answers ← (loaded.map fun l => Task.spawn fun _ => answerOf l out).mapM fun t => IO.wait t
       return (answers.all (·.1), ", ".intercalate (answers.map (·.2)))
 
-/-- Compares scripts with the first one. In a test the name of a file says what the answer has to be. -/
+/-- What the name of a test says that the answer has to be on a page. `covered` is for a script that writes something else which the next text covers before the task ends. Where each text is logged,
+that is another log. Where one sees the document while the page waits, nobody sees it. -/
+def hasToBeTheSame (page path : String) : Option Bool :=
+  let name := (path.splitOn "/").getLastD path
+  match name.startsWith "same", name.startsWith "other", name.startsWith "covered" with
+  | true, _, _ => some true
+  | _, true, _ => some false
+  | _, _, true => some (page == "dom" || page == "html")
+  | _, _, _ => none
+
+/-- Compares scripts with the first one. In a test the name of a file says what the answer has to be (`hasToBeTheSame`). -/
 def compare (page first : String) (others : List String) (isTest : Bool) : IO UInt32 := do
   let some answer := pageNamed page | IO.eprintln s!"no page {page}: there are print, button, dom, html and answers"; return 2
   let answer := answer (Source.ofString (← IO.FS.readFile first))
   let mut bad := 0
   for path in others do
     let (isSame, says) ← answer (Source.ofString (← IO.FS.readFile path))
-    let isRight := if isTest then isSame == ((path.splitOn "/").getLastD path).startsWith "same" else isSame
+    let isRight := if isTest then hasToBeTheSame page path == some isSame else isSame
     unless isRight do bad := bad + 1
     IO.println s!"{if isTest && !isRight then "WRONG: " else ""}{path}: {if isTest then (says.splitOn "\n").headD "" else says}"
     (← IO.getStdout).flush
