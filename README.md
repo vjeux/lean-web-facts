@@ -25,6 +25,8 @@ Put 41 in the place of A. Then B is 42, C is "42" and D is "Clicked 42 times", a
 - **Theorems.** Lean's kernel has checked each of them, down to the three axioms. Some are about one program, and the kernel itself has run it: [a function that calls itself](lean/Example/Recursion.lean), for every tree, and [functions that make new objects](lean/Example/NewObjects.lean).
 - **Answers of `facts-check`.** The theorem says that a yes of the check is right. That it says yes to your page is the answer of a compiled program, and no theorem, just as with `native_decide`. So whoever believes it trusts Lean's compiler, too. We work on having the kernel do this, cut into many small theorems.
 
+**A base for proofs about any program is being built** in [lean/Base](lean/Base), and [spec 040](specs/040-base-for-proofs/spec.md) is its plan. What the library did before follows lean-web's machine step by step, and that is too fine for proofs about real programs. In the base, each of the 2,576 algorithms of ECMA-262 is a function: `theorem Base.sound` says that lean-web's machine does what these functions say, also for generators and async functions. On top of it there is a logic in which a theorem about one function holds on every page that has that function (`theorem Base.Runs.frame`). The rules for the syntax of JavaScript and for its built-in functions come next. React is going to be a test of the base, and not its purpose.
+
 [lean-js-minifier](https://github.com/vjeux/lean-js-minifier) uses this to check that a shorter script does the same as the original. It is a library of its own so that other tools that need to know what a program can do can use it, too.
 
 ## Ask whether two scripts do the same

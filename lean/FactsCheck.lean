@@ -39,7 +39,7 @@ say, or to stop. `browsers --join <posts> <folder>` makes the files of that fold
 `lake exe facts-check names <data.json> <names.txt>` prints `lean/Facts/Pages/Names.lean`, which says what browsers have that the pages don't: `data.json` is that of the npm package
 `@mdn/browser-compat-data`, and `names.txt` that of `tests/browsers`.
 
-`lake exe facts-check axioms [library…]` loads every module of each library (`Facts` and `Example` when none is named) and fails when a theorem or a definition rests on an axiom
+`lake exe facts-check axioms [library…]` loads every module of each library (`Base`, `Facts`, `Example` and `ReactDom` when none is named) and fails when a theorem or a definition rests on an axiom
 other than `propext`, `Quot.sound` and `Classical.choice`, when a definition that a theorem's statement speaks of is `implemented_by`, `extern` or `partial`, and when a module
 isn't built.
 
