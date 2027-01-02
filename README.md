@@ -185,7 +185,9 @@ For now a page can ask whether the text is this or that one, and put it between 
 
 The name is unknown in both runs, and what they print has the same unknown in the same place. So nobody has to try names. The two scripts don't read one object, since each of them calls `JSON.parse` itself: what is the same is the text, and the text alone says which value it is. That is taken for granted, too, as above. Each difference that it shows was run on lean-web's machine with both scripts before.
 
-This takes 15 seconds for all three engines on a machine with 160 cores. Nothing is escaped in this page: a page with a loop over the characters of a name got no answer within 90 seconds.
+This takes 15 seconds for all three engines on a machine with 160 cores. Nothing is escaped in this page.
+
+**A loop can go round as often as a name is long,** as in React DOM's function that puts `&lt;` in the place of `<` ([tests/server/escape.js](tests/server/escape.js)). One round is run with unknowns, and the next one has to begin in such a state again (`theorem Facts.Answers.Loop.leaves_sound`). Two scripts whose rounds do the same have the same value behind the loop. This takes 13 seconds. There is no answer yet for `for (let i = 0; …)`, which has a new variable in each round, and a wrong script can take longer than anybody waits, when nothing can be said of its loop.
 
 **A regular expression can look through a name,** when it is one set of characters without flags, as `/["'&<>]/`. `exec`, `test` and `search` then find nothing, or the first character that is in the set (`theorem Facts.Matching.looks_for`), and two scripts that look for the same set find the same place ([tests/server/markup.js](tests/server/markup.js)). Any other regular expression on a text that nobody knows stops the run.
 
