@@ -1,4 +1,5 @@
 import Facts.ArrayReading
+import Facts.ArrayWriting
 import Facts.JsonStore
 
 /-!
@@ -134,6 +135,13 @@ theorem IsArrayAt.above (h : IsArrayAt σ o proto ws) : (Js).field σ o n%"Proto
 theorem IsArrayAt.plain (h : IsArrayAt σ o proto ws) : Properties.IsPlain (M := Js) σ o true := by
   obtain ⟨l, field⟩ := h.field
   exact ⟨by rw [h.kind]; exact nofun, h.ordinary fun _ => rfl, h.ordinary fun _ => rfl, field _⟩
+
+/-- It has what an algorithm that writes to it asks for. -/
+theorem IsArrayAt.array (h : IsArrayAt σ o proto ws) : IsArray (M := Js) σ o ws.length true where
+  toIsPlain := h.plain
+  array := h.has.array
+  length := h.length.trans (congrArg (fun x : (Js).Number => some (Property.data (S := (Js).toSorts) (.num x) true false false)) (EscapeRound.num_eq Js ws.length).symm)
+  few := by have := h.few; unfold mostLength at this; exact this
 
 end
 

@@ -117,7 +117,7 @@ theorem get_value_at (room : 100 ≤ M.limits.stringLength) {ref o : Ref} {x : M
   have base : M.field σ₂ ref n%"Base" = .obj o := (alike.field ref there _ (by decide)).trans refers.base
   have this : M.field σ₂ ref n%"ThisValue" = .enum n%"empty" := (alike.field ref there _ (by decide)).trans refers.this
   have name : M.field σ₂ ref n%"ReferencedName" = .str (textOf x) := by rw [M.laws.field_setField σ₁ ref _ _ _ kind₁]; exact ite_eq_left rfl
-  have wrote : Wrote [.field ref n%"ReferencedName" (.str (textOf x))] σ σ₂ := .one adds (.field ..)
+  have wrote : Wrote [.field ref n%"ReferencedName" (.str (textOf x))] σ σ₂ := .one adds (.field ..) kind
   have h₂ := found_alike alike _ _ h
   have method : hasOrdinary σ₂ o n%"Get" = true := by
     cases fuel with
