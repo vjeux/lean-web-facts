@@ -217,7 +217,13 @@ All of it is in [lean/Facts](lean/Facts).
 - **Functions for every piece of data** (`Anywhere`, `Deeper`, `Data`, `Pieces*`): a function that calls itself can be run for no tree of any size. So each call of it is run once, with unknowns, and what it does is written down as a small program over data. A theorem says that every real call does what this program says, whatever the data are. What the program gives for every tree is then an ordinary induction. The example is a function that prints a tree, with its theorem for every tree, checked by Lean's kernel alone ([lean/Example/Recursion.lean](lean/Example/Recursion.lean), [docs/pieces.md](docs/pieces.md)).
 - **Syntax** (`Syntax/`): a typed syntax tree for all of ES2026 with Annex B, read from lean-web's parse, and printed as the shortest text that means the same. It has no theorems: what was printed can be parsed again and compared.
 
-Every theorem rests on `propext`, `Quot.sound` and `Classical.choice` alone, and on lean-web's model of JavaScript being right.
+## What you have to trust
+
+- **Lean's kernel.** [lean-toolchain](lean-toolchain) pins [slean](https://github.com/vjeux/slean), which is Lean 4.37.1 written in Rust, with a kernel of its own. Nobody has to take that one: Lean's own release of the same version builds everything here, too, with its own kernel.
+- **Three axioms,** `propext`, `Quot.sound` and `Classical.choice`. `lake exe facts-check axioms` goes through every theorem and definition and fails when one rests on anything else, such as `sorry` or `native_decide`.
+- **lean-web's model of JavaScript and of pages:** that it runs the steps of the standard, and that the three engines do what it says they do.
+- **The compiled program, for an answer of `facts-check`.** The theorems say what a yes of the check means. That it says yes is found by running it as a compiled program, and not in the kernel, since that would take thousands of times as long. Where a theorem has a run in it, as in [lean/Example/Recursion.lean](lean/Example/Recursion.lean), the kernel has done that run.
+- **What a tool says it takes for granted:** for a page that calls `JSON.parse` on an unknown text, `Facts.Json.ParsesJson`. It's a hypothesis of the theorem, and the tool prints it each time.
 
 ## What is missing
 
