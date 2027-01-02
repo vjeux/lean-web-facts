@@ -32,9 +32,20 @@ structure Timed (l : Host.Ledger) (k : Nat) (ts : List (Nat × Entry)) : Prop wh
 
 def Logged (l : Host.Ledger) (k : Nat) (es : List Entry) : Prop := ∃ ts, Timed l k ts ∧ ts.map (·.2) = es
 
+/-- Two lists of entries as one, in the order of their steps when both are in order. `n` is how many entries there are at most. `List.merge` is the same, but the kernel can't compute it. -/
+def merged : (n : Nat) → List (Nat × Entry) → List (Nat × Entry) → List (Nat × Entry)
+  | 0, _, _ => []
+  | _ + 1, [], bs => bs
+  | _ + 1, as, [] => as
+  | n + 1, a :: as, b :: bs => match Nat.ble a.1 b.1 with
+    | true => a :: merged n as (b :: bs)
+    | false => b :: merged n (a :: as) bs
+
 /-- What a ledger has logged by a step, when its entries are in the order of their steps. -/
 def logged? (l : Host.Ledger) (k : Nat) : Option (List Entry) :=
-  let ts := (effectsOf l).merge (errorsOf l) fun a b => a.1 ≤ b.1
+  let es := effectsOf l
+  let us := errorsOf l
+  let ts := merged (es.length + us.length + 1) es us
   if ts.Pairwise (fun a b => a.1 < b.1) ∧ (∀ t ∈ ts, t.1 ≤ k) ∧ effectsOf l = ts.filter (fun t => t.2.isEffect) ∧
       errorsOf l = ts.filter (fun t => !t.2.isEffect) then some (ts.map (·.2)) else none
 

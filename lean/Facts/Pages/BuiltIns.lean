@@ -50,8 +50,18 @@ def completing (id : Name) (params : List Name) (steps : List Notation.Step) : A
 
 /-! ## Names -/
 
+/-- The words of a text with spaces between them. `word` is what was read of the next one, backwards. It's a recursion over the characters, so the kernel can compute it. `String.splitOn` is
+none, and then nothing that hangs on these names could be computed in a proof. -/
+def wordsOf : (word : List Char) → List Char → List String
+  | [], [] => []
+  | word, [] => [String.ofList word.reverse]
+  | word, c :: cs => match c == ' ', word with
+    | true, [] => wordsOf [] cs
+    | true, word => String.ofList word.reverse :: wordsOf [] cs
+    | false, word => wordsOf (c :: word) cs
+
 /-- The names in a text with spaces between them. -/
-def namesIn (s : String) : List Utf16 := ((s.splitOn " ").filter (· != "")).map Utf16.ofString
+def namesIn (s : String) : List Utf16 := (wordsOf [] s.toList).map Utf16.ofString
 
 /-- What ES2026 has and not every engine, by the object that has it: V8 has no `Math.sumPrecise`. It is as if it weren't there, so the guard of the object stops a script that asks. -/
 def lacking : List (Name × List Utf16) := [(n%"Math", [u%"sumPrecise"])]
