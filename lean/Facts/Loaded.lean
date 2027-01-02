@@ -58,7 +58,7 @@ def standard : Machine.Program := lower Ecma.Gen.Es2026.program parser
 /-- Runs one algorithm of the standard to its end. -/
 def perform (P : Machine.Program) (a : AlgId) (args : List (Value Js)) (c : Config Js host) : Option (Value Js × Config Js host) :=
   match activate P a args c.store with
-  | .ok (f, σ) => match Machine.run 100000 P host { c with frames := [f], store := σ } [] with
+  | .ok (f, σ) => match Machine.run 1000000 P host { c with frames := [f], store := σ } [] with
     | .done (.completion t v _) c _ => match Nat.beq t n%"normal" with
       | true => some (v, c)
       | false => none
@@ -68,7 +68,7 @@ def perform (P : Machine.Program) (a : AlgId) (args : List (Value Js)) (c : Conf
 
 /-- A realm of ES2026 (§9.6). -/
 def realm (P : Machine.Program) : Option (Config Js host) := match start P host n%"InitializeHostDefinedRealm" [] () with
-  | .ok c => match Machine.run 100000 P host c [] with
+  | .ok c => match Machine.run 1000000 P host c [] with
     | .done _ c _ => some c
     | _ => none
   | .error _ => none
@@ -209,11 +209,12 @@ theorem call_loaded {script name : String} {told : List Told} {n : Nat} {code : 
 /-! ## There is such a call for all data -/
 
 mutual
-/-- Whether some data can be in a store: each value without parts is one of the language, and no Array is too long. -/
+/-- Whether some data can be in a store: each value without parts is one of the language, no Array is too long, and nothing is only what is in something. -/
 def isOfLanguage : Data → Bool
   | .val v => v.isLanguageValue
   | .object ps => areOfLanguage ps
   | .list ds => decide (ds.length ≤ mostLength) && allOfLanguage ds
+  | .content _ => false
 def areOfLanguage : List (Text × Data) → Bool
   | [] => true
   | (_, d) :: ps => isOfLanguage d && areOfLanguage ps
@@ -232,6 +233,7 @@ def put (O : Protos) : Data → Store → Lang × Store
   | .list ds, σ =>
     let (vs, σ) := putAll O ds σ
     (⟨.obj (σ.size + 1), rfl⟩, grown σ [listCell.cell, objectCell (arrayFields O.array σ.size) (elements vs)])
+  | .content _, σ => (⟨.undefined, rfl⟩, σ)
 def putParts (O : Protos) : List (Text × Data) → Store → List Lang × Store
   | [], σ => ([], σ)
   | (_, d) :: ps, σ =>
@@ -254,6 +256,7 @@ theorem put_grows (O : Protos) : ∀ (d : Data) (σ : Store), Grows σ (put O d 
   | .val _, _ => .refl _
   | .object ps, σ => (putParts_grows O ps σ).trans (grown_grows _ _)
   | .list ds, σ => (putAll_grows O ds σ).trans (grown_grows _ _)
+  | .content _, _ => .refl _
 theorem putParts_grows (O : Protos) : ∀ (ps : List (Text × Data)) (σ : Store), Grows σ (putParts O ps σ).2
   | [], σ => .refl σ
   | (_, d) :: ps, σ => (put_grows O d σ).trans (putParts_grows O ps _)
@@ -296,6 +299,7 @@ theorem put_stands (O : Protos) {τ : Store} {m l : Nat} : ∀ (d : Data) (σ : 
     obtain ⟨few, hd⟩ := Bool.and_eq_true_iff.1 hd
     obtain ⟨h₁, h₂, h₃, h₄⟩ := put_cells (Nat.le_trans hm grows.size) hg hl
     exact .list h₁ ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ h₂ ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩ (putAll_length O ds σ) (of_decide_eq_true few) fun i d w hp hw => putAll_stands O ds σ hd hm h₃ h₄ i d w hp hw
+  | .content _, _, hd, _, _, _ => by cases hd
 theorem putParts_stands (O : Protos) {τ : Store} {m l : Nat} : ∀ (ps : List (Text × Data)) (σ : Store), areOfLanguage ps = true → m ≤ σ.size → Grows (putParts O ps σ).2 τ → (putParts O ps σ).2.size ≤ l →
     ∀ (i : Nat) (s : Text) (d : Data) (w : Lang), ps[i]? = some (s, d) → (putParts O ps σ).1[i]? = some w → Stands .same O (beside m l τ) w.val d
   | [], _, _, _, _, _ => fun _ _ _ _ hp => by cases hp
@@ -348,13 +352,13 @@ The kernel gets the algorithms that are run as literal code. Which ones these ar
 
 def calledBy (a : AlgId) (args : List (Value Js)) (c : Config Js host) (seen : List AlgId) : List AlgId :=
   match activate standard a args c.store with
-  | .ok (f, σ) => Meta.calledBy standard 100000 { c with frames := [f], store := σ } 0 seen
+  | .ok (f, σ) => Meta.calledBy standard 1000000 { c with frames := [f], store := σ } 0 seen
   | .error _ => seen
 
 /-- The algorithms that run when a script is loaded, and its function is called with each of some lists of arguments. -/
 def used (script name : String) (samples : List (List Data)) : List AlgId := Id.run do
   let mut seen := match start standard host n%"InitializeHostDefinedRealm" [] () with
-    | .ok c => Meta.calledBy standard 100000 c 0 []
+    | .ok c => Meta.calledBy standard 1000000 c 0 []
     | .error _ => []
   let some c := realm standard | return seen
   seen := calledBy n%"ParseScript" [.text (str script), realmOf c, .undefined] c seen

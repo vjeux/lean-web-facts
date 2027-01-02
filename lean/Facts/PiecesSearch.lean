@@ -166,8 +166,9 @@ def Entry.piece (e : Entry) (h : Hint) (cases_ : Plans) : Piece :=
   { frames := e.frames, context := e.context, cells := e.cells, vars := e.vars, height := h.height, cases := cases_ }
 
 mutual
-/-- The plan from some place on, with at most `n` terms, questions and calls on the way, and the pieces that were found until then. The piece has `first` cells with those of the ground. -/
-def planFrom (height first : Nat) : (n : Nat) → (isFirst : Bool) → Sit → Found → Except String (Plan × Found)
+/-- The plan of the piece `q` from some place on, with at most `n` terms, questions and calls on the way, and the pieces that were found until then. The piece has `first` cells with those of the
+ground. -/
+def planFrom (q : Piece) (first : Nat) : (n : Nat) → (isFirst : Bool) → Sit → Found → Except String (Plan × Found)
   | 0, _, _, _ => .error "too many terms and questions"
   | n + 1, isFirst, s, found =>
   let over := fun (v : Val sorts) (σ : Store) => match v with
@@ -179,7 +180,7 @@ def planFrom (height first : Nat) : (n : Nat) → (isFirst : Bool) → Sit → F
   | some v => over v s.store
   | none =>
   let wants := fun (c : Config (withAnswers p answers) nobody) => !(isFirst && Nat.beq c.steps 0) && (hintOf hints c).isSome
-  match placeOf s.K W.ss W.P wants height W.budget (s.conf W.agent) with
+  match placeOf s.K W.ss W.P wants q.height W.budget (s.conf W.agent) with
   | .lacks op args c =>
     -- first the run goes there
     let isFirst := isFirst && Nat.beq c.steps 0
@@ -189,14 +190,14 @@ def planFrom (height first : Nat) : (n : Nat) → (isFirst : Bool) → Sit → F
     | none => .error s!"what {reprStr op} gives for values of which nothing is known, {Place.say.whereIs c}"
     | some ss => match op.asks ss with
       | true => do
-        let (yes, found) ← planFrom height first n isFirst { s with K := Knowledge.assume (M := withAnswers p answers) s.K op args true } found
-        let (no, found) ← planFrom height first n isFirst { s with K := Knowledge.assume (M := withAnswers p answers) s.K op args false } found
+        let (yes, found) ← planFrom q first n isFirst { s with K := Knowledge.assume (M := withAnswers p answers) s.K op args true } found
+        let (no, found) ← planFrom q first n isFirst { s with K := Knowledge.assume (M := withAnswers p answers) s.K op args false } found
         return (go (.ask op args yes no), found)
       | false => match Knowledge.shapeOfTerm (M := withAnswers p answers) s.K op args with
         | none => .error s!"no shape for what {reprStr op} gives, {Place.say.whereIs c}"
         | some shape => do
           let t : Term sorts := { ref := s.next, op, args, shape }
-          let (rest, found) ← planFrom height first n isFirst { s with K := Knowledge.also (M := withAnswers p answers) s.K t, next := s.next + 1 } found
+          let (rest, found) ← planFrom q first n isFirst { s with K := Knowledge.also (M := withAnswers p answers) s.K t, next := s.next + 1 } found
           return (go (.term t rest), found)
   | .halts (.over v _ σ) => over v σ
   | .halts (.sees c) => match hintOf hints c, entryOf W.ground.store.size c with
@@ -206,20 +207,20 @@ def planFrom (height first : Nat) : (n : Nat) → (isFirst : Bool) → Sit → F
         | none => (found.length, found ++ [(e, hint)])
       let s : Sit := { s with frames := c.frames, context := c.context, store := c.store }
       let some args := g.args.mapM (takeValue W.protos c.store first) | .error "an argument that isn't a value"
-      let gone := madeCells args
-      let q := e.piece hint .none
-      let some (S, below) := beginsAt W q (args.map Made.value) g.depth g.cells g.hidden gone s | .error s!"a call that isn't where its piece begins, {Place.say.whereIs c}"
-      let (rest, found) ← plansFrom height first n (fun fs => s.back W q S gone (returnsTo (M := withAnswers p answers) (c.frames.take e.frames.length) 0) below fs) (hint.results.map ([·])) found
-      return (.call c.steps i args g.depth g.cells g.hidden rest, found)
+      let call : Call := { steps := c.steps, piece := i, args, depth := g.depth, cells := g.cells, hidden := g.hidden }
+      let callee := e.piece hint .none
+      let some (S, below) := beginsAt W q callee call s | .error s!"a call that isn't where its piece begins, {Place.say.whereIs c}"
+      let (rest, found) ← plansFrom q first n (fun fs => s.back W callee S call (returnsTo (M := withAnswers p answers) (c.frames.take e.frames.length) 0) below fs) (hint.results.map ([·])) found
+      return (.call call rest, found)
     | _, _ => .error "a call of another kind"
-  | other => other.fail height
+  | other => other.fail q.height
 /-- The same for each of some forms. -/
-def plansFrom (height first : Nat) : (n : Nat) → (List Form → Sit) → List (List Form) → Found → Except String (Plans × Found)
+def plansFrom (q : Piece) (first : Nat) : (n : Nat) → (List Form → Sit) → List (List Form) → Found → Except String (Plans × Found)
   | 0, _, _, _ => .error "too many terms and questions"
   | _ + 1, _, [], found => .ok (.none, found)
   | n + 1, at_, fs :: more, found => do
-    let (plan, found) ← planFrom height first n false (at_ fs) found
-    let (rest, found) ← plansFrom height first n at_ more found
+    let (plan, found) ← planFrom q first n false (at_ fs) found
+    let (rest, found) ← plansFrom q first n at_ more found
     return (.case fs plan rest, found)
 end
 
@@ -228,7 +229,7 @@ def casesFrom (e : Entry) (hint : Hint) : List (List Form) → Found → Except 
   | [], found => .ok (.none, found)
   | fs :: more, found => do
     let q := e.piece hint .none
-    let (plan, found) ← planFrom W hints hint.height (storeOf W q).size 10000 true (q.sitWith W fs) found
+    let (plan, found) ← planFrom W hints q (storeOf W q).size 10000 true (q.sitWith W fs) found
     let (cases_, found) ← casesFrom e hint more found
     return (.case fs plan cases_, found)
 

@@ -79,6 +79,7 @@ partial def dataText : Data → String
   | .val v => valText v
   | .object ps => listed ["\"o\"", listed ((inOrder ps).map fun p => listed [quoted p.1.units, dataText p.2])]
   | .list ds => listed ["\"l\"", listed (ds.map dataText)]
+  | .content _ => "?"
 
 /-! ## A call for each line -/
 

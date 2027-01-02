@@ -211,8 +211,8 @@ def Plan.small : Plan → (names : List Atom) → (n : Nat) → Option Prog
   | .ask op args yes no, names, n => match atomsAt names args, yes.small names n, no.small names n with
     | some as, some y, some n => some (.ask op as y n)
     | _, _, _ => none
-  | .call _ i args depth _ _ rest, names, n => match allSmall names args, rest.small names n with
-    | some as, some r => some (.call i as depth r)
+  | .call c rest, names, n => match allSmall names c.args, rest.small names n with
+    | some as, some r => some (.call c.piece as c.depth r)
     | _, _ => none
   | .nothing, _, _ => some .nothing
 def Plans.small : Plans → (names : List Atom) → (n : Nat) → Option Cases
@@ -501,28 +501,28 @@ mutual
 theorem parts_length : ∀ {f : Form} {d : Data} {ds : List Data}, f.parts d = some ds → ds.length = f.places
   | .exactly v, d, ds, h => by
     cases d with
-    | object | list => cases h
+    | object | list | content => cases h
     | val u => simp only [Form.parts] at h; split at h <;> cases h; rfl
   | .text most, d, ds, h => by
     cases d with
-    | object | list => cases h
+    | object | list | content => cases h
     | val u => cases u with
       | str s => simp only [Form.parts] at h; split at h <;> cases h; rfl
       | _ => cases h
   | .number, d, ds, h => by
     cases d with
-    | object | list => cases h
+    | object | list | content => cases h
     | val u => cases u <;> cases h; rfl
   | .any, d, ds, h => by
     have h : some [d] = some ds := by cases d <;> exact h
     cases h; rfl
   | .object fs, d, ds, h => by
     cases d with
-    | val | list => cases h
+    | val | list | content => cases h
     | object ps => exact partsOf_length (fs := fs) h
   | .list fs, d, ds, h => by
     cases d with
-    | val | object => cases h
+    | val | object | content => cases h
     | list es =>
       simp only [Form.parts] at h
       split at h
@@ -586,7 +586,7 @@ theorem plan_small : ∀ {plan : Plan} {names : List Atom} {n : Nat} {prog : Pro
       · next hv => simp only [Plan.run, app_sound h has hv]; exact plan_small hno h hn hr
       · cases hr
     · cases hp
-  | .call _ i args depth cells hidden rest, names, n, prog, env, env', hp, h, hn, hr => by
+  | .call c rest, names, n, prog, env, env', hp, h, hn, hr => by
     unfold Plan.small at hp
     split at hp
     · next as r' has hr' =>

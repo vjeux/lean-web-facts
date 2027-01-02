@@ -25,29 +25,30 @@ theorem put_with (σ : Store) {T : Filling sorts} (hT : ∀ r, T.addr r = r) (cs
 variable {W : World p answers} {B : Filling sorts} {Φ : Heap} {F : Filling sorts} {d : Config (withAnswers p answers) nobody}
 
 /-- spec 031 DEC-5: where a piece begins with things that have some forms, the run with unknowns for these forms is at the same place. -/
-theorem At.split {q : Piece} {ds parts : List Data} (h : At W B q.mine d.store (storeOf W q).size Φ (q.sit W) ds F d) (hw : Whole W.agent (q.sit W)) (proto : W.protos.isIn W.ground.store.size = true)
+theorem At.split {q : Piece} {Own : Nat → Prop} {ds parts : List Data} (h : At W B q Own d.store (storeOf W q).size Φ (q.sit W) ds F d) (hw : Whole W.agent (q.sit W)) (proto : W.protos.isIn W.ground.store.size = true)
     {fs : List Form} (closed : allClosed W.ground.store.size fs = true) (hp : allParts fs ds = some parts) :
-    ∃ G : Filling sorts, At W B q.mine d.store (storeOf W q).size Φ (q.sitWith W fs) parts G d ∧ Since d.store (storeOf W q).size F G Φ Φ := by
+    ∃ G : Filling sorts, At W B q Own d.store (storeOf W q).size Φ (q.sitWith W fs) parts G d ∧ Since d.store (storeOf W q).size q.passes F G Φ Φ := by
   let m := W.ground.store.size
   let n := (storeOf W q).size
   let size := Store.size d.store
   have nEq : n = m + q.cells.length := storeOf_size q
   have le : m ≤ n := by rw [nEq]; exact Nat.le_add_right _ _
-  have nU : n ≤ unknownsFrom := hw.size
+  have nU : n ≤ opaqueFrom := hw.size
+  have most : q.passes ≤ opaqueFrom := hw.passes
   have lone (r : Ref) : F.shared r = false := h.knows.alone (by
     show (Nat.ble n r && Nat.blt r n) = false
     cases h₁ : Nat.ble n r with
     | false => rfl
     | true => rw [Nat.ble_eq] at h₁; rw [Bool.true_and, ← Bool.not_eq_true, Nat.blt_eq]; omega)
-  have shapes (r : Nat) : (q.sit W).K.shape r = atFrom unknownsFrom (List.replicate q.vars Shape.any) r := rfl
-  have unknown_low (r : Nat) (hr : r < unknownsFrom) : F.unknown r = none := h.knows.known r (by rw [shapes, atFrom_below hr])
+  have shapes (r : Nat) : (q.sit W).K.shape r = shapeAt (List.replicate q.vars Shape.any) q.passes r := rfl
+  have unknown_low (r : Nat) (hr : r < opaqueFrom) : F.unknown r = none := h.unknown_less hr
   have dsLen : ds.length = q.vars := by
     have : unknownsFrom + q.vars = unknownsFrom + ds.length := h.next
     omega
   -- the values that the piece gets
   have valued (i : Nat) (hi : i < ds.length) : ∃ w : Lang, F.unknown (unknownsFrom + i) = some w ∧ Stands B W.protos Φ w.val ds[i] := by
     have known : ((q.sit W).K.shape (unknownsFrom + i)).isSome = true := by
-      rw [shapes, atFrom_add, List.getElem?_replicate, ite_eq_left (by omega)]; rfl
+      rw [shapes, shapeAt_add, List.getElem?_replicate, ite_eq_left (by omega)]; rfl
     obtain ⟨w, hw'⟩ := Option.ne_none_iff_exists'.1 (h.knows.unknown_ne _ known)
     have := (h.stands i ds[i] (List.getElem?_eq_getElem hi)).1 known
     rw [F.val_sym_unknown hw'] at this
@@ -74,20 +75,22 @@ theorem At.split {q : Piece} {ds parts : List Data} (h : At W B q.mine d.store (
     have := h.apart r lone; rw [e, hc] at this; cases this
   let bs := buildEach W.protos (m + q.cells.length) unknownsFrom fs
   let T := given (bs.map (·.val))
-  let G : Filling sorts := { withData F n size to unknownsFrom us [] h.low apart with unknown := fun r => atFrom unknownsFrom us r, pure := nofun }
+  let G : Filling sorts := { withData F n size to unknownsFrom unknownsFrom us [] [] h.low apart with unknown := fun r => if unknownsFrom ≤ r then us[r - unknownsFrom]? else F.unknown r, pure := nofun }
   have addr (r : Nat) (hr : r < n) : G.addr r = F.addr r := ite_eq_left hr
   have addr_new {j : Nat} {t : Ref} (ht : to[j]? = some t) : G.addr (n + j) = t := by
     show moreAddr F.addr n size to (n + j) = t
     unfold moreAddr
     rw [ite_eq_right (by omega), Nat.add_sub_cancel_left, ht]
-  have unk (r : Nat) : G.unknown r = atFrom unknownsFrom us r := rfl
+  have unk (r : Nat) : G.unknown r = if unknownsFrom ≤ r then us[r - unknownsFrom]? else F.unknown r := rfl
+  have unk_add (i : Nat) : G.unknown (unknownsFrom + i) = us[i]? := by rw [unk, ite_eq_left (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
+  have unk_old (r : Nat) (hr : r < unknownsFrom) : G.unknown r = F.unknown r := by rw [unk, ite_eq_right (Nat.not_le.2 hr)]
   have ground : Agree (Knowledge.nothing (S := sorts)) m B G := by
     refine ⟨fun r hr => (h.ground.addr r hr).trans (addr r (Nat.lt_of_lt_of_le hr le)).symm, fun r hr => ?_, fun r hr => (by cases hr),
       fun r t ht => (by have := h.ground.unsaid r t ht; rw [h.unsaid] at this; cases this), fun r hr => (by have := h.ground.secret r hr; rw [h.secret] at this; cases this)⟩
     have lt : r < m := hr.resolve_left (by exact Bool.noConfusion)
-    have low : r < unknownsFrom := Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le lt le) nU
-    rw [h.ground.sym r (.inr lt), F.val_sym (unknown_low r low), G.val_sym (r := r) (by rw [unk, atFrom_below low]), addr r (Nat.lt_of_lt_of_le lt le)]
-  obtain ⟨vals, cells⟩ := puts G ⟨ground, fun i r hr => by rw [← nEq]; exact addr_new hr, fun i u hu => by rw [unk, atFrom_add, hu], fun _ _ => rfl, fun _ => rfl⟩
+    have low : r < opaqueFrom := Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le lt le) nU
+    rw [h.ground.sym r (.inr lt), F.val_sym (unknown_low r low), G.val_sym (r := r) (by rw [unk_old r (Nat.lt_of_lt_of_le low opaque_less)]; exact unknown_low r low), addr r (Nat.lt_of_lt_of_le lt le)]
+  obtain ⟨vals, cells⟩ := puts G ⟨ground, fun i r hr => by rw [← nEq]; exact addr_new hr, fun i u hu => by rw [unk_add, hu], fun _ _ => rfl, fun _ => rfl⟩
   have given_ (r : Nat) : T.unknown r = atFrom unknownsFrom (bs.map (·.val)) r := rfl
   have bsLen : bs.length = ds.length := by
     have := congrArg List.length vals
@@ -104,14 +107,26 @@ theorem At.split {q : Piece} {ds parts : List Data} (h : At W B q.mine d.store (
       rw [vals, List.getElem?_map, hi] at hw₁
       exact (congrArg (·.val) (Option.some.inj hw₁)).symm
     | none =>
-      have lt : r < n := by
-        rcases hr with hr | hr
-        · rw [shapes, atFrom_none (ys := List.replicate q.vars Shape.any) (by rw [List.length_replicate, List.length_map, bsLen, dsLen]) hT] at hr; cases hr
-        · exact hr
-      have low : r < unknownsFrom := Nat.lt_of_lt_of_le lt nU
-      rw [T.val_sym hT, F.val_sym (unknown_low r low)]
+      rw [T.val_sym hT]
       show _ = G.val (.sym r)
-      rw [G.val_sym (r := r) (by rw [unk, atFrom_below low]), addr r lt]
+      -- it's a cell, or a value that is only passed on
+      have lt : r < n ∨ ∃ w, r < unknownsFrom ∧ F.unknown r = some w := by
+        rcases hr with hr | hr
+        · refine .inr ?_
+          obtain ⟨w, hw'⟩ := Option.ne_none_iff_exists'.1 (h.knows.unknown_ne _ hr)
+          rw [shapes] at hr
+          rcases shapeAt_where hr with ⟨h₁, h₂⟩ | ⟨_, h₂⟩
+          · have := atFrom_none (ys := List.replicate q.vars Shape.any) (by rw [List.length_replicate, List.length_map, bsLen, dsLen]) hT
+            unfold atFrom at this
+            rw [ite_eq_left h₁, List.getElem?_eq_none_iff, List.length_replicate] at this
+            rw [List.length_replicate] at h₂
+            omega
+          · exact ⟨w, Nat.lt_of_lt_of_le h₂ (by rw [← opaque_twice]; exact Nat.add_le_add_left most _), hw'⟩
+        · exact .inl hr
+      rcases lt with lt | ⟨w, lt, hw'⟩
+      · have low : r < opaqueFrom := Nat.lt_of_lt_of_le lt nU
+        rw [F.val_sym (unknown_low r low), G.val_sym (r := r) (by rw [unk_old r (Nat.lt_of_lt_of_le low opaque_less)]; exact unknown_low r low), addr r lt]
+      · rw [F.val_sym_unknown hw', G.val_sym_unknown (w := w) (by rw [unk_old r lt]; exact hw')]
   let data := bs.flatMap (·.cells)
   have size_ : (q.sitWith W fs).store.size = n + to.length := by
     show (grown (grown (put W.ground.store (cellsWith T q.state)) (q.cells.map (cellWith T))) data).size = _
@@ -237,21 +252,40 @@ theorem At.split {q : Piece} {ds parts : List Data} (h : At W B q.mine d.store (
         rw [show n + (to.length + k) = (q.sitWith W fs).store.size + k by rw [size_]; omega, next, show Store.cell? d.store (size + k) = none from Memory.get?_none _ (Nat.le_add_right _ _)]
         exact .none
   let shapes' := bs.flatMap (·.shapes)
-  have K_ : (q.sitWith W fs).K = knownAt shapes' q.mine n (n + to.length) := by
-    show knownAt shapes' q.mine (m + q.cells.length) (q.sitWith W fs).store.size = _
+  have K_ : (q.sitWith W fs).K = knownAt shapes' q.passes q.mine n (n + to.length) := by
+    show knownAt shapes' q.passes q.mine (m + q.cells.length) (q.sitWith W fs).store.size = _
     rw [size_, nEq]
-  have known_ (r : Nat) : (q.sitWith W fs).K.shape r = atFrom unknownsFrom shapes' r := rfl
-  refine ⟨G, ?_, ⟨addr, fun _ _ => rfl, fun r _ hr => (by rw [lone r] at hr; cases hr), fun _ _ h => h, fun _ _ h => .inl h⟩⟩
+  have known_ (r : Nat) : (q.sitWith W fs).K.shape r = shapeAt shapes' q.passes r := rfl
+  have passed (r : Nat) (h₁ : opaqueFrom ≤ r) (h₂ : r < opaqueFrom + q.passes) : ∃ w, G.unknown r = some w ∧ F.unknown r = some w := by
+    obtain ⟨w, hw'⟩ := Option.ne_none_iff_exists'.1 (h.knows.unknown_ne r (h.values r h₁ h₂))
+    have lt : r < unknownsFrom := Nat.lt_of_lt_of_le h₂ (by rw [← opaque_twice]; exact Nat.add_le_add_left most _)
+    exact ⟨w, by rw [unk_old r lt]; exact hw', hw'⟩
+  refine ⟨G, ?_, ⟨addr, fun _ _ => rfl, fun r hr => unk_old r (Nat.lt_of_lt_of_le hr (by rw [← opaque_twice]; exact Nat.add_le_add_left most _)), fun r _ hr => (by rw [lone r] at hr; cases hr), fun _ _ h => h,
+    fun _ _ h => .inl h⟩⟩
   exact {
     knows := {
-      known := fun r hr => by rw [unk]; exact atFrom_none usLen.symm hr
+      known := fun r hr => by
+        rw [known_] at hr
+        rw [unk]
+        split
+        · next le' =>
+          unfold shapeAt at hr
+          rw [ite_eq_left le', List.getElem?_eq_none_iff] at hr
+          exact List.getElem?_eq_none (by rw [usLen]; exact hr)
+        · next nl =>
+          refine h.knows.known r ?_
+          rw [shapes]
+          unfold shapeAt at hr ⊢
+          rw [ite_eq_right nl] at hr ⊢; exact hr
       has := fun r s' hr => by
         rw [known_] at hr
-        obtain ⟨i, rfl, hi⟩ := atFrom_some hr
-        have lt := (List.getElem?_eq_some_iff.1 hi).1
-        have lt : i < us.length := by rw [usLen]; exact lt
-        have hu : us[i]? = some us[i] := List.getElem?_eq_getElem lt
-        exact ⟨us[i], by rw [unk, atFrom_add]; exact hu, shape_any (has i s' us[i] hi hu)⟩
+        rcases shapeAt_known hr with ⟨i, rfl, hi⟩ | ⟨i, rfl, hi, rfl⟩
+        · have lt := (List.getElem?_eq_some_iff.1 hi).1
+          have lt : i < us.length := by rw [usLen]; exact lt
+          have hu : us[i]? = some us[i] := List.getElem?_eq_getElem lt
+          exact ⟨us[i], by rw [unk_add]; exact hu, shape_any (has i s' us[i] hi hu)⟩
+        · obtain ⟨w, hw', _⟩ := passed (opaqueFrom + i) (Nat.le_add_right _ _) (Nat.add_lt_add_left hi _)
+          exact ⟨w, hw', .any _ (LanguageValue.isLanguageValue _)⟩
       made := fun _ _ _ _ hm => by cases hm
       shared := fun r hr => by
         rw [sh] at hr
@@ -267,7 +301,7 @@ theorem At.split {q : Piece} {ds parts : List Data} (h : At W B q.mine d.store (
         rw [K_]
         show (_ || (Nat.blt r (n + to.length) && !q.mine.contains r)) = true
         rw [all, Bool.or_true] }
-    closed := knownAt_closed _ _ _ _
+    closed := knownAt_closed _ _ _ _ _
     both := rfl
     unsaid := fun _ _ => rfl
     secret := fun _ => rfl
@@ -279,7 +313,7 @@ theorem At.split {q : Piece} {ds parts : List Data} (h : At W B q.mine d.store (
       · exact h.under.context.trans (context_agree hA hw.context)
       · exact h.under.agent.trans (hA.addr _ hw.agent)
     bigger := Nat.le_refl _
-    rest := fun _ _ _ => rfl
+    rest := fun _ _ _ _ => rfl
     within := h.within
     low := fun r hr => by rw [addr r hr]; exact h.low r hr
     stays := fun r hr hm => by
@@ -304,17 +338,48 @@ theorem At.split {q : Piece} {ds parts : List Data} (h : At W B q.mine d.store (
       have lt : i < us.length := by rw [usLen, ← partsLen]; exact lt
       have hu : us[i]? = some us[i] := List.getElem?_eq_getElem lt
       refine ⟨fun _ => ?_, fun hk => by cases hk⟩
-      rw [G.val_sym_unknown (w := us[i]) (by rw [unk, atFrom_add]; exact hu)]
+      rw [G.val_sym_unknown (w := us[i]) (by rw [unk_add]; exact hu)]
       exact stands i us[i] e hu he
     next := by show unknownsFrom + shapes'.length = _; rw [partsLen]
-    known := fun r hr => by
-      rw [known_] at hr
-      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hr
-      obtain ⟨i, rfl, hi⟩ := atFrom_some hx
-      exact ⟨Nat.le_add_right _ _, Nat.add_lt_add_left (List.getElem?_eq_some_iff.1 hi).1 _⟩
+    known := fun r hr => by rw [known_] at hr; exact shapeAt_where hr
     marks := fun r hr => by cases hr
     heap := h.heap
     bare := h.bare
+    passes := Nat.le_refl _
+    most
+    count := by show q.things.length ≤ (q.things.map _).length; rw [List.length_map]; exact Nat.le_refl _
+    values := fun r h₁ h₂ => shapeAt_values most h₁ h₂
+    known_thing := fun {i t} ht => by
+      have ht : (q.things.map fun t => { t with content := T.val t.content })[i]? = some t := ht
+      rw [List.getElem?_map] at ht
+      obtain ⟨t₀, h₀, rfl⟩ := Option.map_eq_some_iff.1 ht
+      exact h.known_thing (t := t₀) h₀
+    things := by
+      obtain ⟨A, placed, own⟩ := h.things
+      have len : (q.sitWith W fs).things.length = q.things.length := List.length_map _
+      refine ⟨A, ⟨fun i t ht => ?_, fun i hi => placed.there i (len ▸ hi :), fun i hi => placed.data i (len ▸ hi :), fun i hi a ha r hr e => ?_,
+        fun i j hi hj => placed.once i j (len ▸ hi :) (len ▸ hj :)⟩, fun i hi => own i (len ▸ hi :)⟩
+      · have ht : (q.things.map fun t => { t with content := T.val t.content })[i]? = some t := ht
+        rw [List.getElem?_map] at ht
+        obtain ⟨t₀, h₀, rfl⟩ := Option.map_eq_some_iff.1 ht
+        obtain ⟨k, es, hk, ⟨j, hc, hj⟩, holds⟩ := placed.holds i t₀ h₀
+        obtain ⟨b, j', hb, hv, hj'⟩ := content_built W.protos fs hp (m + q.cells.length) unknownsFrom hj
+        refine ⟨k, es, hk, ⟨j', ?_, hj'⟩, ?_⟩
+        · show T.val t₀.content = _
+          have hb : bs[j]? = some b := hb
+          rw [hc, T.val_sym_unknown (r := unknownsFrom + j) (w := b.val) (by rw [given_, atFrom_add, List.getElem?_map, hb]; rfl)]; exact hv
+        · show k.holds B W.protos Φ d.store.cell? (G.val (.sym (opaqueFrom + t₀.value))) (A i) es
+          obtain ⟨w, h₁, h₂⟩ := passed (opaqueFrom + t₀.value) (Nat.le_add_right _ _) (Nat.add_lt_add_left (h.known_thing (t := t₀) h₀) _)
+          rw [G.val_sym_unknown h₁, ← F.val_sym_unknown h₂]; exact holds
+      · rw [len] at hi
+        by_cases lt : r < n
+        · rw [addr r lt] at e; exact placed.small i hi a ha r lt e
+        · rw [size_] at hr
+          obtain ⟨j, rfl⟩ : ∃ j, r = n + j := ⟨r - n, by omega⟩
+          have hj : to[j]? = some (to[j]'(by omega)) := List.getElem?_eq_getElem _
+          have some_ := there _ (List.mem_of_getElem? hj)
+          rw [addr_new hj] at e
+          rw [show (to[j]'(by omega) : Ref) = a from e, placed.data i hi a ha] at some_; cases some_
     solid := fun r hr => shLow (Nat.lt_of_lt_of_le hr le)
     apart := fun r hr => by
       rcases Nat.lt_or_ge r n with lt | ge
