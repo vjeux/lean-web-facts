@@ -4,81 +4,29 @@ import Facts.Comes
 /-!
 # The round that a run with unknowns goes through
 
-One round of a loop is run with unknowns for what it begins with, and what comes of it is a tree of cases: terms, questions, and at each leaf the values that the loop leaves with, or that the
-next round begins with. `Cases.round?` writes that as a `Round`, which knows no unknowns, only places. `Cases.round_goes` says that the two are the same: with any values for the unknowns, the
-round goes where the tree leads (spec 028 DEC-5). Whoever makes the tree is not trusted, and the round is read off it.
+One round of a loop is run with unknowns for what it begins with, as a tree of cases: terms, questions, and at each leaf the values that the loop leaves with, or that the next round begins
+with. `Knowledge.atomOf` writes such a value as an `Atom`, which knows no unknowns, only places. `Knowledge.asked?` puts the rounds for both answers of a question together. Where the two don't
+differ, or where no run comes to one of them, the round doesn't ask. So the `Round` is read off the run (`Answers.walk`, spec 028 DEC-5), and nobody has to trust who made the tree.
 -/
 
 namespace Facts
 
 open Ecma Ecma.Machine
 
-variable {M : Model} [DecidableEq (Value M)] {F G : Filling M.toSorts} {K : Knowledge M.toSorts}
-
-/-! ## Values as atoms -/
-
-/-- Values that a round can speak of, each with an atom for it. -/
-abbrev Named (S : Sorts) := List (Val S × Atom)
-
-/-- A value as an atom: the one that it has, or a text, a Boolean or an integer that is known. -/
-def atomOf (names : Named M.toSorts) (v : Value M) : Option Atom :=
-  match names.find? fun n => decide (n.1 = v) with
-  | some n => some n.2
-  | none => match v with
-    | .str s => some (.text (M.strUnits s))
-    | .bool b => some (.bool b)
-    | .math (.int n) => some (.int n)
-    | .num x => match integerOf (.num x : Value M) with
-      | some n => if (.num (M.numOf (.int n)) : Value M) = .num x then some (.num n) else none
-      | none => none
-    | _ => none
-
-def atomsOf (names : Named M.toSorts) : List (Value M) → Option Atoms
-  | [] => some .nil
-  | v :: vs => match atomOf names v, atomsOf names vs with
-    | some a, some as => some (.cons a as)
-    | _, _ => none
-
-/-- Each atom is the value that it is for, when a round has the values `vs`, and something is known of that value. -/
-def Named.Are (names : Named M.toSorts) (F : Filling M.toSorts) (K : Knowledge M.toSorts) (vs : List (Value M)) : Prop :=
-  ∀ n ∈ names, n.2.value vs = some (F.val n.1) ∧ K.settled n.1 = true
-
-variable {names : Named M.toSorts} {vs : List (Value M)}
-
-theorem atomOf_sound (h : names.Are F K vs) {v : Value M} {a : Atom} (ha : atomOf names v = some a) : a.value vs = some (F.val v) := by
-  unfold atomOf at ha
-  split at ha
-  · next n hn =>
-    cases ha
-    have e : n.1 = v := of_decide_eq_true (by simpa using List.find?_some hn)
-    rw [← e]; exact (h n (List.mem_of_find?_eq_some hn)).1
-  · split at ha
-    · next s _ => cases ha; exact congrArg (fun s => some (Val.str s)) (M.laws.strUnits_inj _ _ (M.laws.strUnits_of _ (M.laws.strUnits_lt s)))
-    · cases ha; rfl
-    · cases ha; rfl
-    · split at ha
-      · split at ha
-        · next e => cases ha; exact congrArg some e
-        · cases ha
-      · cases ha
-    · cases ha
-
-theorem atomsOf_sound (h : names.Are F K vs) : ∀ {ws : List (Value M)} {as : Atoms}, atomsOf names ws = some as → as.values vs = some (ws.map F.val)
-  | [], _, e => by cases e; rfl
-  | w :: ws, _, e => by
-    unfold atomsOf at e
-    split at e
-    · next a as ha has => cases e; simp only [Atoms.values, atomOf_sound h ha, atomsOf_sound h has]; rfl
-    · cases e
+variable {M : Model} {F G : Filling M.toSorts} {K : Knowledge M.toSorts}
 
 /-! ## Terms change nothing of what was known -/
 
+section
+variable [DecidableEq (Value M)]
+
 omit [DecidableEq (Value M)] in
-/-- With one more term that fits, a value of which something was known is the same. -/
-theorem also_val (hF : F.Knows K) {t : Term M.toSorts} (ht : t.isNew K = true ∧ K.shapeOfTerm t.op t.args = some t.shape) {v : Value M} (h : K.settled v = true) : F.val v = (F.also t).val v := by
+/-- With one more term that fits, the unknowns of which something was known are the same. -/
+theorem also_old (hF : F.Knows K) {t : Term M.toSorts} (ht : t.isNew K = true ∧ K.shapeOfTerm t.op t.args = some t.shape) :
+    (∀ r, (K.shape r).isSome = true → F.unknown r = (F.also t).unknown r) ∧ ∀ r, (K.marks r).isKnown = true → F.marks r = (F.also t).marks r := by
   obtain ⟨w, hw, has⟩ := shapeOfTerm_sound hF ht.2
   have kind := Term.cases ht.1 hw has
-  refine shapeOf_val (fun r hr => ?_) hF.unknown_ne (fun r hr => ?_) h
+  refine ⟨fun r hr => ?_, fun r hr => ?_⟩
   · show _ = if (r : Nat) = t.ref ∧ t.shape.isMarked = false then t.value F else F.unknown r
     rw [ite_eq_right]
     rintro ⟨e, hm⟩
@@ -93,12 +41,18 @@ theorem also_val (hF : F.Knows K) {t : Term M.toSorts} (ht : t.isNew K = true �
     · rw [e, hn] at hr; cases hr
 
 omit [DecidableEq (Value M)] in
+/-- And so is each value of which something was known. -/
+theorem also_val (hF : F.Knows K) {t : Term M.toSorts} (ht : t.isNew K = true ∧ K.shapeOfTerm t.op t.args = some t.shape) {v : Value M} (h : K.settled v = true) : F.val v = (F.also t).val v :=
+  shapeOf_val (also_old hF ht).1 hF.unknown_ne (also_old hF ht).2 h
+
+omit [DecidableEq (Value M)] in
 /-- A term that fits is new, and has the shape that its operation gives. -/
-theorem Term.fits_iff {t : Term M.toSorts} : t.fits K = true ↔ t.isNew K = true ∧ K.shapeOfTerm t.op t.args = some t.shape := by
+theorem Term.fits_iff [DecidableEq (Value M)] {t : Term M.toSorts} : t.fits K = true ↔ t.isNew K = true ∧ K.shapeOfTerm t.op t.args = some t.shape := by
   simp only [Term.fits, Bool.and_eq_true, decide_eq_true_eq]
 
+omit [DecidableEq (Value M)] in
 /-- It has the value that its operation gives, and something is known of it. -/
-theorem also_term (hF : F.Knows K) (hK : K.Closed) {t : Term M.toSorts} (ht : t.fits K = true) :
+theorem also_term [DecidableEq (Value M)] (hF : F.Knows K) (hK : K.Closed) {t : Term M.toSorts} (ht : t.fits K = true) :
     t.op.value (t.args.map F.val) = some ((F.also t).val t.val) ∧ (K.also t).settled t.val = true := by
   have next := hF.also hK ht
   have fits := Term.fits_iff.1 ht
@@ -118,72 +72,167 @@ theorem also_term (hF : F.Knows K) (hK : K.Closed) {t : Term M.toSorts} (ht : t.
   rw [same args] at hw ⊢
   exact ⟨hw.trans (congrArg some (next.1.made _ _ _ _ make hw).symm), (next.2 _ _ _ make).2⟩
 
+end
+
+/-! ## What an atom and a round come to -/
+
+theorem Atom.value_app {op : Op} {args : Atoms} {vs : List (Value M)} {w : Value M} (h : (Atom.app op args).value vs = some w) : ∃ ws, args.values vs = some ws ∧ op.value ws = some w := by
+  unfold Atom.value at h
+  split at h
+  · next ws hs => exact ⟨ws, hs, h⟩
+  · cases h
+
+theorem Atoms.values_cons {a : Atom} {as : Atoms} {vs ws : List (Value M)} (h : (Atoms.cons a as).values vs = some ws) :
+    ∃ w ws', a.value vs = some w ∧ as.values vs = some ws' ∧ ws = w :: ws' := by
+  unfold Atoms.values at h
+  split at h
+  · next w ws' h₁ h₂ => cases h; exact ⟨w, ws', h₁, h₂, rfl⟩
+  · cases h
+
+/-- Where a round comes to that begins with a question, it is there that the answer leads. -/
+theorem Round.goes_asks {op : Op} {args : Atoms} {yes no : Round} {vs : List (Value M)} {w : Went M} (h : (Round.ask op args yes no).goes vs = some w) :
+    ∃ ws b, args.values vs = some ws ∧ op.value ws = some (.bool b) ∧ (match b with | true => yes | false => no).goes vs = some w := by
+  unfold Round.goes at h
+  split at h
+  case h_2 => cases h
+  next ws hs =>
+  split at h
+  · next hb => exact ⟨ws, true, hs, hb, h⟩
+  · next hb => exact ⟨ws, false, hs, hb, h⟩
+  · cases h
+
+theorem Round.goes_again {to : Atoms} {vs ws : List (Value M)} : (Round.again to).goes vs ≠ some (.left ws) := by
+  unfold Round.goes
+  cases to.values vs <;> exact nofun
+
+/-! ## Values as atoms -/
+
+section
+variable [DecidableEq (Value M)]
+
+/-- Values that a round can speak of, each with an atom for it: those that it begins with, and those that are the same in every round. -/
+abbrev Named (S : Sorts) := List (Val S × Atom)
+
+mutual
+/-- A value as an atom: the one that it has, or a text, a Boolean or an integer that is known, or what an operation gives for some of these. It makes no difference when that was computed. `n` is
+how far to look. -/
+def Knowledge.atomOf (K : Knowledge M.toSorts) (names : Named M.toSorts) : (n : Nat) → Value M → Option Atom
+  | 0, _ => none
+  | n + 1, v => match names.find? fun n => decide (n.1 = v) with
+    | some n => some n.2
+    | none => match v with
+      | .str s => some (.text (M.strUnits s))
+      | .bool b => some (.bool b)
+      | .math (.int n) => some (.int n)
+      | .num x => match integerOf (.num x : Value M) with
+        | some n => if (.num (M.numOf (.int n)) : Value M) = .num x then some (.num n) else none
+        | none => none
+      | v => match K.madeOf v with
+        | some (op, args) => match K.shapeOfTerm op args, K.atomsOf names n args with
+          | some _, some as => some (.app op as)
+          | _, _ => none
+        | none => none
+def Knowledge.atomsOf (K : Knowledge M.toSorts) (names : Named M.toSorts) : (n : Nat) → List (Value M) → Option Atoms
+  | _, [] => some .nil
+  | n, v :: vs => match K.atomOf names n v, K.atomsOf names n vs with
+    | some a, some as => some (.cons a as)
+    | _, _ => none
+end
+
+/-- Each atom is the value that it is for, when a round has the values `vs`, and something is known of that value. -/
+def Named.Are (names : Named M.toSorts) (F : Filling M.toSorts) (K : Knowledge M.toSorts) (vs : List (Value M)) : Prop :=
+  ∀ n ∈ names, n.2.value vs = some (F.val n.1) ∧ K.settled n.1 = true
+
+variable {names : Named M.toSorts} {vs : List (Value M)}
+
+omit [DecidableEq (Value M)] in
+/-- What a question comes to in a round. -/
+theorem Round.goes_ask {op : Op} {as : Atoms} {y n : Round} {ws : List (Value M)} {b : Bool} (has : as.values vs = some ws) (hb : op.value ws = some (.bool b)) :
+    (Round.ask op as y n).goes vs = (match b with | true => y | false => n).goes vs := by
+  rw [Round.goes, has]
+  simp only [hb]
+  cases b <;> rfl
+
+mutual
+theorem atomOf_sound (hF : F.Knows K) (h : names.Are F K vs) : ∀ {n : Nat} {v : Value M} {a : Atom}, K.atomOf names n v = some a → a.value vs = some (F.val v)
+  | 0, _, _, ha => by unfold Knowledge.atomOf at ha; cases ha
+  | n + 1, v, a, ha => by
+    unfold Knowledge.atomOf at ha
+    split at ha
+    · next n hn =>
+      cases ha
+      have e : n.1 = v := of_decide_eq_true (by simpa using List.find?_some hn)
+      rw [← e]; exact (h n (List.mem_of_find?_eq_some hn)).1
+    · split at ha
+      · next s _ => cases ha; exact congrArg (fun s => some (Val.str s)) (M.laws.strUnits_inj _ _ (M.laws.strUnits_of _ (M.laws.strUnits_lt s)))
+      · cases ha; rfl
+      · cases ha; rfl
+      · split at ha
+        · split at ha
+          · next e => cases ha; exact congrArg some e
+          · cases ha
+        · cases ha
+      · split at ha
+        case h_2 => cases ha
+        next op args hm =>
+        split at ha
+        case h_2 => cases ha
+        next s as hs has =>
+        cases ha
+        obtain ⟨w, hw, _⟩ := shapeOfTerm_sound hF hs
+        show (match as.values vs with | some ws => op.value ws | none => none) = _
+        rw [atomsOf_sound hF h has, hF.madeOf hm hw]; exact hw
+theorem atomsOf_sound (hF : F.Knows K) (h : names.Are F K vs) : ∀ {n : Nat} {ws : List (Value M)} {as : Atoms}, K.atomsOf names n ws = some as → as.values vs = some (ws.map F.val)
+  | n, [], _, e => by unfold Knowledge.atomsOf at e; cases e; rfl
+  | n, w :: ws, _, e => by
+    unfold Knowledge.atomsOf at e
+    split at e
+    · next a as ha has => cases e; simp only [Atoms.values, atomOf_sound hF h ha, atomsOf_sound hF h has]; rfl
+    · cases e
+end
+
 /-! ## The round of a tree -/
 
-/-- What a leaf of one round says: whether the loop is left, and with which values, or with which ones the next round begins. -/
-structure Turned (S : Sorts) where
-  leaves : Bool
-  to : List (Val S)
+/-- How deep what a round computes may be. -/
+def deepest : Nat := 64
 
-/-- Where the round comes to there, when the unknowns are these. -/
-def Turned.went (F : Filling M.toSorts) (x : Turned M.toSorts) : Went M := match x.leaves with
-  | true => .left (x.to.map F.val)
-  | false => .again (x.to.map F.val)
+/-- A question in a round, when `y` and `n` are what comes with yes and with no. Where no run comes to one of them, or where both are the same, the round doesn't ask. It is `none` inside when no run
+comes to either. -/
+def Knowledge.asked? (K : Knowledge M.toSorts) (names : Named M.toSorts) (op : Op) (args : List (Value M)) (y n : Option (Option Round)) : Option (Option Round) :=
+  match y, n with
+  | some none, some n => some n
+  | some y, some none => some y
+  | some (some y), some (some n) => match decide (y = n) with
+    | true => some (some y)
+    | false => (K.atomsOf names deepest args).map fun as => some (.ask op as y n)
+  | _, _ => none
 
-variable {α : Type}
-
-/-- A tree of cases as a round. A term is only another name for what it computes, so it is in the round where it is used, and nowhere else. -/
-def Cases.round? (out : α → Turned M.toSorts) : Cases M.toSorts α → Named M.toSorts → Option Round
-  | .leaf a, names => (atomsOf names (out a).to).map (if (out a).leaves then .leave else .again)
-  | .term t rest, names => match atomsOf names t.args with
-    | some as => rest.round? out ((t.val, .app t.op as) :: names)
-    | none => none
-  | .ask op args yes no, names => match atomsOf names args, yes.round? out names, no.round? out names with
-    | some as, some y, some n => some (.ask op as y n)
-    | _, _, _ => none
-
-/-- spec 028 DEC-5: the round goes where the values of the unknowns lead in the tree. -/
-theorem Cases.round_goes {out : α → Turned M.toSorts} {test : Knowledge M.toSorts → α → Bool} : ∀ {c : Cases M.toSorts α} {F : Filling M.toSorts} {K : Knowledge M.toSorts}
-    {names : Named M.toSorts} {r : Round}, F.Knows K → F.both = false → K.Closed → c.check test K = true → names.Are F K vs → c.round? out names = some r →
-      r.goes vs = some ((out (c.goTo F K).leaf).went (c.goTo F K).filling)
-  | .leaf a, F, K, names, r, _, _, _, _, hn, h => by
-    obtain ⟨as, has, rfl⟩ := Option.map_eq_some_iff.1 h
-    have vals := atomsOf_sound hn has
-    unfold Cases.goTo Turned.went
-    cases (out a).leaves with
-    | true => show (as.values vs).map Went.left = _; rw [vals]; rfl
-    | false => show (as.values vs).map Went.again = _; rw [vals]; rfl
-  | .term t rest, F, K, names, r, hF, _, hK, hc, hn, h => by
-    simp only [Cases.check, Bool.and_eq_true] at hc
-    unfold Cases.round? at h
-    split at h
-    case h_2 => cases h
-    next as has =>
-    have next := hF.also hK hc.1
-    obtain ⟨value, known⟩ := also_term hF hK hc.1
-    refine Cases.round_goes (F := F.also t) next.1 rfl next.2 hc.2 (fun n hm => ?_) h
-    rcases List.mem_cons.1 hm with rfl | hm
-    · refine ⟨?_, known⟩
-      show (match as.values vs with | some ws => t.op.value ws | none => none) = _
-      rw [atomsOf_sound hn has]; exact value
-    · obtain ⟨hv, hs⟩ := hn n hm
-      exact ⟨by rw [← also_val hF (Term.fits_iff.1 hc.1) hs]; exact hv, settled_also hs⟩
-  | .ask op args yes no, F, K, names, r, hF, nb, hK, hc, hn, h => by
-    obtain ⟨_, b, hb, h₁, h₂, hc', e⟩ := Cases.goTo_ask hF nb hK hc
-    unfold Cases.round? at h
-    split at h
-    case h_2 => cases h
-    next as y n has hy hn' =>
-    cases h
-    have hn₁ : names.Are F (K.assume op args b) vs := fun n hm => ⟨(hn n hm).1, by rw [settled_assume]; exact (hn n hm).2⟩
-    rw [e]
-    unfold Round.goes
-    rw [atomsOf_sound hn has]
-    show (match op.value (args.map F.val) with | some (.bool true) => y.goes vs | some (.bool false) => n.goes vs | _ => none) = _
-    rw [hb]
+/-- The round goes where the answer leads. -/
+theorem asked_goes (hF : F.Knows K) (hn : names.Are F K vs) {op : Op} {args : List (Value M)} {b : Bool} (hb : op.value (args.map F.val) = some (.bool b)) {y n : Option (Option Round)}
+    {r : Option Round} (h : K.asked? names op args y n = some r) {w : Went M}
+    (branch : ∀ r', (match b with | true => y | false => n) = some r' → ∃ r'', r' = some r'' ∧ r''.goes vs = some w) : ∃ r'', r = some r'' ∧ r''.goes vs = some w := by
+  unfold Knowledge.asked? at h
+  split at h
+  · cases h
     cases b with
-    | true => exact Cases.round_goes h₁ nb h₂ hc' hn₁ hy
-    | false => exact Cases.round_goes h₁ nb h₂ hc' hn₁ hn'
+    | true => obtain ⟨_, e, _⟩ := branch none rfl; cases e
+    | false => exact branch _ rfl
+  · cases h
+    cases b with
+    | true => exact branch _ rfl
+    | false => obtain ⟨_, e, _⟩ := branch none rfl; cases e
+  · next y n =>
+    split at h
+    · next same =>
+      cases h
+      obtain rfl := of_decide_eq_true same
+      cases b <;> exact branch _ rfl
+    · obtain ⟨as, has, rfl⟩ := Option.map_eq_some_iff.1 h
+      refine ⟨_, rfl, (Round.goes_ask (atomsOf_sound hF hn has) hb).trans ?_⟩
+      cases b with
+      | true => obtain ⟨_, e, hg⟩ := branch _ rfl; cases e; exact hg
+      | false => obtain ⟨_, e, hg⟩ := branch _ rfl; cases e; exact hg
+  · cases h
 
 /-- The values that a round begins with, each at its place. -/
 def namesFrom {S : Sorts} (i : Nat) : List (Val S) → Named S
@@ -198,19 +247,14 @@ theorem namesFrom_are : ∀ {ws : List (Value M)} {i : Nat}, (∀ j w, ws[j]? = 
     · exact h 0 w rfl
     · exact namesFrom_are (ws := ws) (i := i + 1) (fun j w hj => by rw [Nat.add_assoc, Nat.add_comm 1]; exact h (j + 1) w hj) n hm
 
+end
+
 /-! ## All rounds -/
 
-omit [DecidableEq (Value M)] in
-/-- spec 028 DEC-5: a run that comes from each round to the next one, until a round leaves the loop, comes to the beginning of that last round. What the loop leaves is what this round
-leaves. `At n vs c` says that `c` is the beginning of a round with the values `vs`, and `n` gets less from round to round. -/
-theorem all_leave {P : Machine.Program} {H : HostOps M} {round : List (Value M) → Option (Went M)} {At : Nat → List (Value M) → Config M H → Prop}
-    (each : ∀ n vs c, At n vs c → (∃ ws, round vs = some (.left ws)) ∨ ∃ m ws d, round vs = some (.again ws) ∧ Comes P H c d ∧ At m ws d ∧ m < n) {n : Nat} {vs : List (Value M)}
-    {c : Config M H} (h : At n vs c) : ∃ k m us ws d, roundsOf round k vs = some ws ∧ Comes P H c d ∧ At m us d ∧ round us = some (.left ws) := by
-  induction n using Nat.strongRecOn generalizing vs c with
-  | ind n ih =>
-    rcases each n vs c h with ⟨ws, hw⟩ | ⟨m, ws, d, hw, hd, next, less⟩
-    · exact ⟨1, n, vs, ws, c, by simp only [roundsOf, hw], .here, h, hw⟩
-    · obtain ⟨k, m', us, ws', d', hk, hd', last, hl⟩ := ih m less next
-      exact ⟨k + 1, m', us, ws', d', by simp only [roundsOf, hw]; exact hk, hd.trans hd', last, hl⟩
+theorem roundsOf_left {round : List (Value M) → Option (Went M)} {vs ws : List (Value M)} {n : Nat} (h : round vs = some (.left ws)) : roundsOf round (n + 1) vs = some ws := by
+  simp only [roundsOf, h]
+
+theorem roundsOf_again {round : List (Value M) → Option (Went M)} {vs ws : List (Value M)} {n : Nat} (h : round vs = some (.again ws)) : roundsOf round (n + 1) vs = roundsOf round n ws := by
+  simp only [roundsOf, h]
 
 end Facts

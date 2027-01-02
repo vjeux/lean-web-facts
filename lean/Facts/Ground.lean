@@ -22,6 +22,9 @@ structure Knowledge.Less {S : Sorts} (K K' : Knowledge S) : Prop where
 
 theorem Knowledge.Less.refl {S : Sorts} (K : Knowledge S) : K.Less K := ⟨fun _ h => h, fun _ _ h => h⟩
 
+theorem Knowledge.Less.trans {S : Sorts} {K K' K'' : Knowledge S} (h : K.Less K') (h' : K'.Less K'') : K.Less K'' :=
+  ⟨fun r hr => h'.shape r (h.shape r hr), fun n r hr => h'.marks n r (h.marks n r hr)⟩
+
 theorem Knowledge.nothing_less {S : Sorts} (K : Knowledge S) : Knowledge.nothing.Less K := ⟨fun _ h => Bool.noConfusion h, fun _ _ h => Bool.noConfusion h⟩
 
 section
