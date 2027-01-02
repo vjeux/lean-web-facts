@@ -167,6 +167,14 @@ def steps : List (Name × List Notation.Step) := [
   (n%"attribute change steps of html", [when_ 0 (.and [.is (v n%"namespace") null, .not (.is (v n%"value") null), .is (v n%"oldValue") (v n%"value"),
     asks n%"IsTheNameOfAnEventHandlerContentAttribute" [v n%"element", v n%"localName"]])]),
   (n%"PrepareTheScriptElement", [when_ 0 (.and [asks n%"HasContentAttribute" [v n%"el", str u%"type"], hasOneOf (.call n%"AttributeValue" [v n%"el", str u%"type"]) whitespace])]),
+  -- forms: Chromium and WebKit find the element that a label is for in a document only, WebKit says so of what can be edited, too, and the copy of a radio button that was unchecked by another one
+  -- is checked in Firefox
+  (n%"LabeledControl", [when_ 0 (.and [asks n%"HasContentAttribute" [v n%"label", str u%"for"], .not (asks n%"IsConnected" [v n%"label"])])]),
+  (n%"IsALabelOf", [when_ 0 (.and [asks n%"IsAnHTMLElementNamed" [v n%"label", str u%"label"], .not (asks n%"IsConnected" [v n%"label"])])]),
+  (n%"get ElementContentEditable.isContentEditable", [when_ 0 (.and [.not (asks n%"IsConnected" [v n%"thisObject"]),
+    .or [asks n%"IsAnEditingHost" [v n%"thisObject"], asks n%"IsEditable" [v n%"thisObject"]]])]),
+  (n%"cloning steps of html", [when_ 0 (.and [asks n%"IsAnHTMLElementNamed" [v n%"node", str u%"input"], .is (.field (v n%"node") n%"dirty checkedness flag") no,
+    .not (.is (.field (v n%"node") n%"checkedness") (.call n%"HasContentAttribute" [v n%"node", str u%"checked"]))])]),
   -- markup
   (n%"SerializesAsVoid", [when_ 0 (.and [.hasSlot (v n%"node") n%"Element", .isOneOf (.field (v n%"node") n%"local name") (void.map str),
     .not (asks n%"HasNoItems" [.field (v n%"node") n%"children"])])]),

@@ -194,7 +194,7 @@ def Knowledge.plain (K : Knowledge M.toSorts) (D : Declared) (all : Ref) : (fuel
         tried (Web.Bindings.record [(n%"kind", .enum kind), (n%"type parameter", one)])
       | _, _ => tried (Web.Bindings.record [(n%"kind", .enum n%"type that is not declared"), (n%"name", Web.Bindings.str word)])
     | .named name _ => do
-      match ← tried (Web.Bindings.recordOf D all name) with
+      match ← tried (Web.Bindings.recordOf D all (if name.is t%"WindowProxy" then t%"Window" else name)) with
       | some (.record r) => K.typeNamed name r
       | some v => match K.isHidden v with
         | true => fun _ => none
@@ -252,7 +252,7 @@ theorem plain_makes (h : Fills M F R) (hF : F.Knows K) (D : Declared) (all : Ref
           (record_makes h [(n%"kind", .enum n%"record type"), (n%"key type", key), (n%"value type", value)]).tried
       · exact other
     | named name =>
-      refine (recordOf_makes h D all name).tried.bind fun found => ?_
+      refine (recordOf_makes h D all _).tried.bind fun found => ?_
       have other : TriesAlike R F.val (tried (Web.Bindings.record (M := M) [(n%"kind", .enum n%"type that is not declared"), (n%"name", Web.Bindings.str name)]))
           (Web.Bindings.record [(n%"kind", .enum n%"type that is not declared"), (n%"name", Web.Bindings.str name)]) := (record_makes h [(_, .enum _), (_, .str _)]).tried
       cases found with
