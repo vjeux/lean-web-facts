@@ -1,4 +1,5 @@
 import Facts.Linear
+import Facts.Pages.AnswerBehind
 import Facts.Pages.AnswerMatch
 import Facts.Pages.Talks
 
@@ -38,8 +39,12 @@ inductive Plan where
   | go (steps : Nat) (rest : Plan)
   /-- `exec` looks through a text that nobody knows for a character of a set, and it is known whether there is one. -/
   | look (rest : Plan)
-  /-- This case never comes, since what is known in it of some values doesn't go together. -/
+  /-- This case never comes, since what is known in it of some values doesn't go together, or with what is so of the values that a loop has left (`Course.facts`). -/
   | never (vs : List (Val sorts)) (why : List (Nat × Why))
+  /-- The run is at the beginning of a loop that goes round as often as it may. There is one plan for each of the states in which it can be behind the loop (`Loop.behind`). -/
+  | loop (l : Loop) (rest : List Plan)
+  /-- This case never comes, since the last round of a loop would go on to another one in it. It is the last loop that is over, or so many loops before. -/
+  | stays (before : Nat)
 deriving Inhabited
 
 /-- What is remembered beside the run: of the answers, and of what the first script has shown. -/
@@ -54,6 +59,13 @@ structure Course where
   seen : List (List (Said sorts)) := []
   /-- what it had logged at its end, when that has come: then the second one runs -/
   last : Option (List (Said sorts)) := none
+  /-- what is so of the values that the loops have left -/
+  facts : List (Linear sorts) := []
+  /-- of each loop that is over what its rounds do, and the values with which the last one has left it. The last loop comes first -/
+  loops : List (Round × List (Val sorts)) := []
+
+/-- With what is known behind a loop. -/
+def Course.behind (c : Course) (b : Behind) : Course := { c with facts := c.facts ++ b.facts, loops := (b.round, b.values) :: c.loops }
 
 section
 variable {p : EcmaEngine.Profile}
@@ -68,11 +80,6 @@ looked at. -/
 def runs (P : Machine.Program) (budget : Nat) (K : Knowledge sorts) (text : Ref) (a : Small) : Option (Halt (Config (Page.M p) (unknownHost (Page.M p) K))) :=
   Knowledge.stretch (M := Page.M p) K Summary.all P (wantsPlan P)
     (fun seen c => match withinFrom (answers := Intl.Zones.answers p) K (Knowledge.insideAnswers (M := Page.M p) K) seen c with | true => some c.store | false => none) budget a.store (a.conf K text)
-
-/-- Where the run with unknowns is after so many steps, if nobody has to say anything until then. A call that has a summary counts as one. -/
-def goes (P : Machine.Program) (steps : Nat) (K : Knowledge sorts) (text : Ref) (a : Small) : Option Small :=
-  (follow (answers := Intl.Zones.answers p) K (Knowledge.call (M := Page.M p) K Summary.all P) P (Knowledge.insideAnswers (M := Page.M p) K) false steps a.store
-    (a.conf (p := p) K text)).map ofConf
 
 /-- Whether an entry of the log is an error that nobody caught. -/
 def isError : Said sorts → Bool
@@ -149,7 +156,13 @@ def check (P : Machine.Program) (budget : Nat) (second : Option Small) : Plan �
   | .ask op args yes no, c, K, k, a => (match Knowledge.shapesOf (M := Page.M p) K args with | some ss => op.asks ss | none => false) &&
       bothAtOnce (fun _ => check P budget second yes c (Knowledge.assume (M := Page.M p) K op args true) k a) fun _ =>
         check P budget second no c (Knowledge.assume (M := Page.M p) K op args false) k a
-  | .never vs why, _, K, _, _ => Knowledge.proves (M := Page.M p) K [] vs why ⟨-1, []⟩
+  | .never vs why, c, K, _, _ => Knowledge.proves (M := Page.M p) K c.facts vs why ⟨-1, []⟩
+  | .loop l rest, c, K, k, a => match l.behind p P a K k c.facts with
+    | some bs => checkBehind P budget second rest c bs
+    | none => false
+  | .stays before, c, K, _, _ => match c.loops[before]? with
+    | some (round, values) => staysIn p K values round
+    | none => false
   | .go steps rest, c, K, k, a => match goes (p := p) P steps K k a with
     | some b => b.whole (p := p) K a.store && check P budget second rest c K k b
     | none => false
@@ -178,6 +191,11 @@ def check (P : Machine.Program) (budget : Nat) (second : Option Small) : Plan �
         | none => true
       | none => false
     | _ => false
+/-- The same for each state behind a loop. -/
+def checkBehind (P : Machine.Program) (budget : Nat) (second : Option Small) : List Plan → Course → List Behind → Bool
+  | [], _, bs => bs.isEmpty
+  | plan :: plans, c, b :: bs => bothAtOnce (fun _ => check P budget second plan (c.behind b) b.known b.next b.state) fun _ => checkBehind P budget second plans c bs
+  | _ :: _, _, [] => false
 /-- The same for each form of an answer. -/
 def checkEach (P : Machine.Program) (budget : Nat) (second : Option Small) : List Plan → Course → Knowledge sorts → Nat → Call → Small → Leaves → List Answer → Bool
   | [], _, _, _, _, _, _, fs => fs.isEmpty
@@ -245,26 +263,9 @@ theorem runs_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))),
 
 theorem goes_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p))), s.Right P) (h : At (p := p) K k a F d) (hw : Whole p K a) {steps : Nat} {b : Small}
     (hr : goes (p := p) P steps K k a = some b) (hb : b.whole (p := p) K a.store = true) :
-    ∃ d' G, Comes P (hostOps (Page.M p)) d d' ∧ At (p := p) K k b G d' ∧ Whole p K b ∧ Later K K F G := by
-  obtain ⟨w, hw', rfl⟩ := Option.map_eq_some_iff.1 hr
-  have lasts : ∀ F : Filling sorts, Lasts (HostUnder (M := Page.M p) F) := fun F _ _ _ _ j h => HostUnder.lasts (M := Page.M p) F j h
-  have agrees : HostAgrees (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) K (Knowledge.insideAnswers (M := Page.M p) K) (HostUnder (M := Page.M p)) :=
-    fun hA _ hi h => HostUnder.agree (M := Page.M p) h hA hi
-  have skips : Skips (p := p) (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) nothingBeside K (Knowledge.insideAnswers (M := Page.M p) K)
-      (HostUnder (M := Page.M p)) P (Knowledge.call (M := Page.M p) K Summary.all P) :=
-    call_skips (p := p) (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) (Is := nothingBeside) (K := K)
-      (host := Knowledge.insideAnswers (M := Page.M p) K) (HR := HostUnder (M := Page.M p)) (P := P) (ss := Summary.all) right (fun F => lasts F) agrees h.closed
-  have hosts (F : Filling sorts) (hF : Filling.Knows (M := Page.M p) F K) (nb : F.both = false) : HostGoes (M := Page.M p) (unknownHost (Page.M p) K) (hostOps (Page.M p))
-      (fun s _ => standsFor (M := Page.M p) F.unknown s) F (Both nothingBeside F) (HostUnder (M := Page.M p) F) :=
-    HostGoes.beside (p := p) (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) (F := F)
-      (to := fun F s _ => standsFor (M := Page.M p) F.unknown s) (HR := HostUnder (M := Page.M p)) (host_goes (M := Page.M p) nb (Exact.fills p _ F) hF)
-  obtain ⟨j, d', G, hd, hG, hK, hu, -⟩ := follow_marks (answers := Intl.Zones.answers p) (H := unknownHost (Page.M p) K) (H' := hostOps (Page.M p)) (HR := HostUnder (M := Page.M p))
-    (host := Knowledge.insideAnswers (M := Page.M p) K) (to := fun F s _ => standsFor (M := Page.M p) F.unknown s) (Is := nothingBeside) (.refl P) skips lasts h.closed
-    hosts hw' hw.store h.knows h.plain.both
-    { h.under k with store := nothing_beside.2 (h.under k).store }
-  have hu : Under (M := Page.M p) G (Filled G) (HostUnder (M := Page.M p) G) w d' := { hu with store := nothing_beside.1 hu.store }
-  obtain ⟨whole, grown⟩ := whole_spec hw.store (.refl K) hb
-  exact ⟨d', G, hd.comes, .of_under hK h.closed (h.plain.moved hG grown) h.below h.above h.begins h.marks hu, whole, .moved hG h.knows.unknown_ne⟩
+    ∃ d' G, Comes P (hostOps (Page.M p)) d d' ∧ At (p := p) K k b G d' ∧ Whole p K b ∧ Later K K F G :=
+  let ⟨d', G, comes, here, whole, later, _⟩ := goes_moved right h hw hr hb
+  ⟨d', G, comes, here, whole, later⟩
 
 /-! ### Answers -/
 
@@ -321,7 +322,7 @@ theorem At.text (h : At (p := p) K k a F d) (hw : Whole p K a) (size : a.store.s
       | succ i => cases hs
   have filled := more_filled (m := none) (us := [w]) (k := k) (cells := []) h.store (.refl _) hw.store fresh agree rfl fun _ _ h => by cases h
   refine ⟨F.more fresh k [w] [] none, h.agree hw agree knows.1 knows.2 (more_plain fresh h.plain) (fun r hr => more_below h.below r hr) (fun r hr => more_above h.above h.begins r hr)
-    (Nat.le_succ_of_le h.begins) h.marks filled, ?_, (more_less K _ _ _ _).shape, fun r hr => agree.sym r (.inl hr)⟩
+    (Nat.le_succ_of_le h.begins) h.marks filled, ?_, .of_agree (more_less K _ _ _ _) agree⟩
   show (atFrom k [w] k).or _ = _
   rw [show atFrom k [w] k = some w from (atFrom_add k [w] 0).trans rfl]; rfl
 
@@ -369,6 +370,9 @@ structure Course.Is (p : EcmaEngine.Profile) (read : Text → Option Json.Value)
   /-- While the first script runs it has got them all. -/
   first : c.last = none → c.got = c.texts.length
   got : c.got ≤ c.texts.length
+  facts : ∀ f ∈ c.facts, sumKnown p K f = true ∧ 0 ≤ Linear.value (M := Page.M p) F f
+  /-- Each of these rounds has left its loop with these values. -/
+  loops : ∀ r ∈ c.loops, (∀ v ∈ r.2, Knowledge.settled (M := Page.M p) K v = true) ∧ ∃ ws, Round.goes (M := Page.M p) r.1 (r.2.map F.val) = some (.left ws)
 
 theorem Course.Is.later {read : Text → Option Json.Value} {ans : Nat → Host.Choice} {c : Course} (h : c.Is p read ans K F) (hl : Later K K' F G) (hK : K.Less K') : c.Is p read ans K' G where
   texts i r hr := by obtain ⟨hs, t, ht, hv⟩ := h.texts i r hr; exact ⟨hl.shape r hs, t, ht, (hl.val r hs).symm.trans hv⟩
@@ -378,6 +382,28 @@ theorem Course.Is.later {read : Text → Option Json.Value} {ans : Nat → Host.
   size := h.size
   first := h.first
   got := h.got
+  facts f hf := by
+    obtain ⟨known, holds⟩ := h.facts f hf
+    exact ⟨List.all_eq_true.2 fun t ht => (hl.known (p := p) (List.all_eq_true.1 known t ht)).1, by
+      rw [← value_same (p := p) known fun v hv => (hl.known (p := p) hv).2]; exact holds⟩
+  loops r hr := by
+    obtain ⟨known, ws, goes⟩ := h.loops r hr
+    have e : r.2.map F.val = r.2.map G.val := List.map_congr_left fun v hv => (hl.known (p := p) (known v hv)).2
+    exact ⟨fun v hv => (hl.known (p := p) (known v hv)).1, ws, (congrArg (Round.goes (M := Page.M p) r.1) e).symm.trans goes⟩
+
+/-- Behind a loop more is so: what the loop has left. -/
+theorem Course.Is.behind {read : Text → Option Json.Value} {ans : Nat → Host.Choice} {c : Course} (h : c.Is p read ans K F) {b : Behind} {d : Config (Page.M p) (hostOps (Page.M p))} (hb : IsBehind p K F b G d) :
+    (c.behind b).Is p read ans b.known G :=
+  let h := h.later hb.later hb.less
+  { texts := h.texts
+    readings := h.readings
+    seen := h.seen
+    last := h.last
+    size := h.size
+    first := h.first
+    got := h.got
+    facts := fun f hf => (List.mem_append.1 hf).elim (h.facts f) (hb.facts f)
+    loops := fun r hr => (List.mem_cons.1 hr).elim (fun e => by subst e; exact ⟨hb.settled, hb.leaves⟩) (h.loops r) }
 
 theorem before_is {read : Text → Option Json.Value} {ans : Nat → Host.Choice} {c : Course} (h : c.Is p read ans K F) {text : Ref} (r : Reading) (hr : c.before text = some r) :
     r.text = text ∧ r.Is read K F := ⟨Nat.eq_of_beq_eq_true (by simpa using List.find?_some hr), h.readings r (List.mem_of_find?_eq_some hr)⟩
@@ -426,6 +452,24 @@ theorem talks_asks {ans : Nat → Host.Choice} {d d' : Config (Page.M p) (hostOp
     Talks (page p P) (isAnswer p) d (giving ans j (n + 1)) (s :: seen) o := by
   subst here
   exact .asks (S := page p P) .here hs no hf rest
+
+/-- The same where the run has come behind a loop: what the course remembers of the first script is the same. -/
+theorem Says.before_behind {d₂ : Option (Config (Page.M p) (hostOps (Page.M p)))} {ans : Nat → Host.Choice} {read : Text → Option Json.Value} {c : Course} {b : Behind}
+    {d' : Config (Page.M p) (hostOps (Page.M p))} (h : Says p P d₂ ans (c.behind b) G d') (hc : Comes P (hostOps (Page.M p)) d d') (is : c.Is p read ans K F) (hl : Later K K' F G) : Says p P d₂ ans c F d :=
+  Says.before hc is hl h
+
+/-- What the check says of each state behind a loop. -/
+theorem each_behind {budget : Nat} {second : Option Small} {c : Course} : ∀ (plans : List Plan) {bs : List Behind}, checkBehind (p := p) P budget second plans c bs = true →
+    ∀ (i : Nat) (b : Behind), bs[i]? = some b → ∃ plan ∈ plans, check (p := p) P budget second plan (c.behind b) b.known b.next b.state = true
+  | [], bs, h, i, b, hi => by
+    unfold checkBehind at h
+    rw [List.isEmpty_iff.1 h] at hi; cases hi
+  | plan :: plans, [], h, i, b, hi => by cases hi
+  | plan :: plans, b' :: bs, h, i, b, hi => by
+    simp only [checkBehind, bothAtOnce_eq, Bool.and_eq_true] at h
+    cases i with
+    | zero => cases hi; exact ⟨plan, List.mem_cons_self, h.1⟩
+    | succ i => obtain ⟨q, hq, h⟩ := each_behind plans h.2 i b hi; exact ⟨q, List.mem_cons_of_mem _ hq, h⟩
 
 /-- What the check says of each form. -/
 theorem each_form {budget : Nat} {second : Option Small} {c : Course} {call : Call} {b : Small} {known : Leaves} : ∀ (plans : List Plan) {fs : List Answer},
@@ -515,6 +559,8 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
         readings := (is.later later₂ less).readings
         seen := (is.later later₂ less).seen
         last := fun log e => by cases e; exact lasting_later hlast less
+        facts := (is.later later₂ less).facts
+        loops := (is.later later₂ less).loops
         size := is.size
         first := nofun
         got := Nat.zero_le _ }
@@ -540,15 +586,30 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
     case h_2 => cases hq
     next ss hs =>
     obtain ⟨b, h⟩ := h.assume hs hq
-    have later : Later K (Knowledge.assume (M := Page.M p) K op args b) F F := ⟨(assume_less (p := p) K op args b).shape, fun _ _ => rfl⟩
+    have later : Later K (Knowledge.assume (M := Page.M p) K op args b) F F := ⟨(assume_less (p := p) K op args b).shape, fun _ _ => rfl, fun _ hr => ⟨hr, rfl⟩⟩
     have is' := is.later later (assume_less (p := p) K op args b)
     cases b with
     | true => exact check_sound right has json ok two begins yes hy h (hw.less (assume_less K op args true)) is'
     | false => exact check_sound right has json ok two begins no hn h (hw.less (assume_less K op args false)) is'
   | .never vs why, c, K, k, a, F, d, hc, h, hw, is => by
     unfold check at hc
-    have no : 0 ≤ (-1 : Int) + 0 := proves_sound (M := Page.M p) h.knows (facts := []) (fun _ hm => absurd hm List.not_mem_nil) hc
+    have no : 0 ≤ (-1 : Int) + 0 := proves_sound (M := Page.M p) h.knows (facts := c.facts) (fun f hf => (is.facts f hf).2) hc
     omega
+  | .loop l rest, c, K, k, a, F, d, hc, h, hw, is => by
+    unfold check at hc
+    split at hc
+    case h_2 => cases hc
+    next bs hb =>
+    obtain ⟨i, b, d', G, hi, comes, here⟩ := Loop.behind_sound right h hw (fun f hf => (is.facts f hf).2) hb
+    obtain ⟨plan, hm, hc⟩ := each_behind rest hc i b hi
+    exact (check_sound right has json ok two begins plan hc here.at_ here.whole (is.behind here)).before_behind comes is here.later
+  | .stays before, c, K, k, a, F, d, hc, h, hw, is => by
+    unfold check at hc
+    split at hc
+    case h_2 => cases hc
+    next round values hl =>
+    obtain ⟨_, ws, goes⟩ := is.loops _ (List.mem_of_getElem? hl)
+    exact absurd goes (staysIn_sound (p := p) h.knows hc ws)
   | .go steps rest, c, K, k, a, F, d, hc, h, hw, is => by
     unfold check at hc
     split at hc
@@ -619,6 +680,8 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
         readings := isG'.readings
         seen := fun log hm => (List.mem_append.1 hm).elim (isG'.seen log) fun hm => by rw [List.mem_singleton.1 hm]; exact lasting_later hlog less
         last := fun log e => by rw [show c.last = some log from e] at hl; cases hl
+        facts := isG'.facts
+        loops := isG'.loops
         size := by simp only [List.length_append, List.length_singleton]; rw [is.size]
         first := fun _ => by simp only [List.length_append, List.length_singleton]; rw [is.first hl]
         got := by simp only [List.length_append, List.length_singleton]; rw [is.first hl]; exact Nat.le_refl _ }
@@ -715,7 +778,7 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
           exact ⟨g, hg, (each_form each (each_ f e) g hg).1, hv⟩
     rcases here with ⟨none_, here, read_⟩ | ⟨f, hf, here, read_⟩
     · have less := more_less K (ofConf x).store.size k (errorCells call.error (ofConf x).store.size) []
-      have later : Later K _ G G' := ⟨less.shape, fun r hr => agree.sym r (.inl hr)⟩
+      have later : Later K _ G G' := .of_agree less agree
       have may : mayFail (c.before call.text) = true := by
         cases hbefore : c.before call.text with
         | none => rfl
@@ -733,7 +796,7 @@ theorem check_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M p)))
         obtain ⟨_, plan, hm, hw₂, hc₃⟩ := each_form each (each_ g hform) f hf
         have less := more_less K (ofConf x).store.size k (valueCells (call.base (knownOf (c.before call.text)) k f) (ofConf x).store.size k f)
           (Json.small (call.base (knownOf (c.before call.text)) k f) ((ofConf x).store.size + 1) k f).shapes
-        have later : Later K _ G G' := ⟨less.shape, fun r hr => agree.sym r (.inl hr)⟩
+        have later : Later K _ G G' := .of_agree less agree
         have isG' := isG.later later less
         have next_ : Course.Is p read ans { c with readings := readAs call.text (knownOf (c.before call.text)) k f :: c.readings } _ G' :=
           { isG' with readings := fun r hr => (List.mem_cons.1 hr).elim (fun e => e ▸ read_) (isG'.readings r) }
@@ -804,6 +867,8 @@ theorem begins_empty (read : Text → Option Json.Value) (ans : Nat → Host.Cho
   size := rfl
   first _ := rfl
   got := Nat.le_refl _
+  facts _ h := absurd h List.not_mem_nil
+  loops _ h := absurd h List.not_mem_nil
 
 /-- An answer that fits into every page: the empty text. -/
 theorem empty_fits (p : EcmaEngine.Profile) : isAnswer p (sends "") = true := by

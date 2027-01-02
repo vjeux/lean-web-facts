@@ -185,7 +185,7 @@ theorem At.also (h : At (p := p) K k a F d) (hw : Whole p K a) {t : Term sorts} 
       Later K (Knowledge.also (M := Page.M p) K t) F (Filling.also (M := Page.M p) F t) := by
   have next := h.knows.also h.closed ht
   have hA : Agree K a.store.size F (Filling.also (M := Page.M p) F t) := also_agree (M := Page.M p) (Bool.and_eq_true_iff.1 ht).1 (by rw [hk]; exact h.below) (by rw [hk]; exact size)
-  refine ⟨?_, (also_less K t).shape, fun r hr => hA.sym r (.inl hr)⟩
+  refine ⟨?_, .of_agree (also_less K t) hA⟩
   refine h.agree hw hA next.1 next.2 ⟨rfl, h.plain.shared, h.plain.stays, h.plain.secret, h.plain.unsaid⟩ (fun r hr => ?_) (fun r hr => ?_) (Nat.le_succ_of_le h.begins) (fun r => ?_) ?_
   · have hr : (if (r : Nat) = t.ref ∧ t.shape.isMarked = false then some t.shape else K.shape r).isSome = true := hr
     split at hr
@@ -550,7 +550,7 @@ theorem At.again {a₂ : Small} {d₂ : Config (Page.M p) (hostOps (Page.M p))} 
 theorem later_again (h : At (p := p) K k a F d) : Later K (ofUnknowns K) F (Answers.again K F) := ⟨fun _ h => h, fun r hs => by
   cases hu : F.unknown r with
   | none => exact absurd hu (h.knows.unknown_ne r hs)
-  | some w => rw [F.val_sym_unknown hu, (Answers.again K F).val_sym_unknown (r := r) hu]⟩
+  | some w => rw [F.val_sym_unknown hu, (Answers.again K F).val_sym_unknown (r := r) hu], fun _ hr => ⟨hr, (ite_eq_left hr).symm⟩⟩
 end
 
 end Facts.Answers

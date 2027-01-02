@@ -151,23 +151,35 @@ def Reading.Is (read : Text → Option Value) (K : Knowledge sorts) (F : Filling
     | none => read s = none
     | some f => ∃ v, read s = some v ∧ Has f v ∧ r.known.Is K F v
 
-/-- More is known, and each Symbol that stood for something stands for the same. -/
+/-- More is known, and each Symbol or mark that stood for something stands for the same. -/
 structure Later (K K' : Knowledge sorts) (F G : Filling sorts) : Prop where
   shape : ∀ r, (K.shape r).isSome = true → (K'.shape r).isSome = true
   val : ∀ r : Nat, (K.shape r).isSome = true → F.val (.sym r) = G.val (.sym r)
+  marks : ∀ r : Nat, (K.marks r).isKnown = true → (K'.marks r).isKnown = true ∧ F.marks r = G.marks r
 
 theorem Later.trans {K'' : Knowledge sorts} {H : Filling sorts} (h : Later K K' F G) (h' : Later K' K'' G H) : Later K K'' F H :=
-  ⟨fun r hr => h'.shape r (h.shape r hr), fun r hr => (h.val r hr).trans (h'.val r (h.shape r hr))⟩
+  ⟨fun r hr => h'.shape r (h.shape r hr), fun r hr => (h.val r hr).trans (h'.val r (h.shape r hr)), fun r hr =>
+    ⟨(h'.marks r (h.marks r hr).1).1, (h.marks r hr).2.trans (h'.marks r (h.marks r hr).1).2⟩⟩
+
+/-- What two fillings that agree say is the same. -/
+theorem Later.of_agree {n : Nat} (less : K.Less K') (agree : Agree K n F G) : Later K K' F G := by
+  have known {o : OfMark} {n r : Nat} (h : o.isKnown = true) : o.isIn n r = true := by cases o <;> first | rfl | cases h
+  refine ⟨less.shape, fun r hr => agree.sym r (.inl hr), fun r hr => ⟨?_, agree.marks r (known hr)⟩⟩
+  have below := less.marks 0 r (known hr)
+  cases hk : K'.marks r with
+  | integer => rfl
+  | anything => rw [hk] at below; exact absurd (Nat.blt_eq.mp below) (Nat.not_lt_zero r)
+  | unused => rw [hk] at below; cases below
 
 /-- So it is when only the cells are elsewhere. -/
 theorem Later.moved (h : F.Moved G) (hs : ∀ r : Nat, (K.shape r).isSome = true → F.unknown r ≠ none) : Later K K F G := ⟨fun _ h => h, fun r hr => by
   cases hu : F.unknown r with
   | none => exact absurd hu (hs r hr)
-  | some w => rw [F.val_sym_unknown hu, G.val_sym_unknown (show G.unknown r = some w by rw [h.unknown]; exact hu)]⟩
+  | some w => rw [F.val_sym_unknown hu, G.val_sym_unknown (show G.unknown r = some w by rw [h.unknown]; exact hu)], fun r hr => ⟨hr, congrFun h.marks.symm r⟩⟩
 
 /-- What is known of a text stays so. -/
 theorem Reading.Is.later {r : Reading} (h : r.Is read K F) (later : Later K K' F G) : r.Is read K' G := by
-  obtain ⟨hK, hG⟩ := later
+  obtain ⟨hK, hG, -⟩ := later
   obtain ⟨hs, s, e, h⟩ := h
   refine ⟨hK _ hs, s, (hG _ hs).symm.trans e, ?_⟩
   cases hf : r.form with

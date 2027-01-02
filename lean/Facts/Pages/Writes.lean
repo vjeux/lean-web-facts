@@ -480,7 +480,7 @@ theorem writesFrom_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M
   | .ask op args yes no, N, K, k, a, F, d, c, hc, h, hw, is => by
     unfold writesFrom at hc
     -- Each case is right when it comes, and one of them comes.
-    have is' (b : Bool) : N.Are p t (Knowledge.assume (M := Page.M p) K op args b) F := is.later ⟨(assume_less (p := p) K op args b).shape, fun _ _ => rfl⟩
+    have is' (b : Bool) : N.Are p t (Knowledge.assume (M := Page.M p) K op args b) F := is.later ⟨(assume_less (p := p) K op args b).shape, fun _ _ => rfl, fun _ hr => ⟨hr, rfl⟩⟩
     have all (b : Bool) := hw.less (assume_less (p := p) K op args b)
     have sayYes {c' : Case} (hc' : writesFrom (p := p) P budget yes N (Knowledge.assume (M := Page.M p) K op args true) k a = some c')
         (h' : At (p := p) (Knowledge.assume (M := Page.M p) K op args true) k a F d) := writesFrom_sound right yes hc' h' (all true) (is' true)
@@ -531,6 +531,8 @@ theorem writesFrom_sound (right : ∀ s ∈ (Summary.all : List (Summary (Page.M
   | .next _, _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
   | .answer _, _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
   | .look _, _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
+  | .loop .., _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
+  | .stays _, _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
   | .parse .., _, _, _, _, _, _, _, hc, _, _, _ => by unfold writesFrom at hc; cases hc
 
 /-! ## Whole pages -/
