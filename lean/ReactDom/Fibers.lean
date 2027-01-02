@@ -42,23 +42,25 @@ structure FiberNode where
   alternate : Option Nat := none
 
 structure Store where
-  fiber : Nat → FiberNode := fun _ => {}
-  nextFiber : Nat := 0
+  /-- Each fiber has the number of its place here. -/
+  fibers : Array FiberNode := #[]
   nextNode : Nat := 1
   ops : List Op := []
   names : Names := []
 
+/-- The number of the next fiber. No list of fibers is longer. -/
+def Store.nextFiber (s : Store) : Nat := s.fibers.size
+
 abbrev M := StateT Store Option
 
-def read (f : Nat) : M FiberNode := return (← get).fiber f
-def write (f : Nat) (change : FiberNode → FiberNode) : M Unit := modify fun s => { s with fiber := fun g => if g = f then change (s.fiber g) else s.fiber g }
+def read (f : Nat) : M FiberNode := do (← get).fibers[f]?
+def write (f : Nat) (change : FiberNode → FiberNode) : M Unit := modify fun s => { s with fibers := s.fibers.modify f change }
 def ask (ops : List Op) : M Unit := modify fun s => { s with ops := s.ops ++ ops }
 
 /-- `createFiberImplClass`, line 2661 -/
 def createFiber (tag : Nat) (pendingProps : Given) (key : Option Units) (type : Units := []) : M Nat := do
   let f := (← get).nextFiber
-  modify fun s => { s with nextFiber := f + 1 }
-  write f fun _ => { tag, pendingProps, key, type }
+  modify fun s => { s with fibers := s.fibers.push { tag, pendingProps, key, type } }
   return f
 
 /-- `createWorkInProgress`, line 2668 -/
