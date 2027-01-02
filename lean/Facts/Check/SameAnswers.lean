@@ -99,10 +99,9 @@ def likeness (budget : Nat) (src out : Source) (p : EcmaEngine.Profile) : Likene
   | (none, _) => .unknown ["the page never asks for an answer"]
   | (some a, some a₂) =>
     let S : Setting p := { P, budget, most := mostForms, second := some a₂ }
-    match searchFrom S a with
+    match searchWith S (confirmApart S src out) a with
     | .error why => .unknown [why]
-    | .ok found =>
-      let examples := ((found.examples.take 128).map fun e => Task.spawn fun _ => confirmApart S src out e).filterMap Task.get
+    | .ok (found, examples) =>
       if !examples.isEmpty then .apart examples else
       match found.plan with
       | some plan => match checkTwoFrom (p := p) P budget (some a) (some a₂) plan with

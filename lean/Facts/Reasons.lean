@@ -99,9 +99,12 @@ def Knowledge.causes (K : Knowledge M.toSorts) (facts : List (Linear M.toSorts))
   let isPart (v : Value M) : Bool := match K.madeOf v with
     | some (.part, _) => true
     | _ => false
+  let isPlace (v : Value M) : Bool := match K.madeOf v with
+    | some (.first _, _) => true
+    | _ => false
   let places := List.range facts.length
   places.filterMap (fun i => cause (.fact i)) ++
-    (vs.zipIdx.flatMap fun (v, i) => first [.above i] ++ first [.below i] ++ if isPart v then first (places.map (.part i)) else []) ++
+    (vs.zipIdx.flatMap fun (v, i) => first [.above i] ++ first [.below i] ++ (if isPart v then first (places.map (.part i)) else []) ++ if isPlace v then first [.unfound i] else []) ++
     pairs.flatMap fun (v, w) => match vs.findIdx? fun u => decide (u = v), vs.findIdx? fun u => decide (u = w) with
       | some i, some j => first [.asked i j] ++ first [.asked j i] ++ if K.wereApart v w then first (places.map (.apart i j)) ++ first (places.map (.apart j i)) else []
       | _, _ => []

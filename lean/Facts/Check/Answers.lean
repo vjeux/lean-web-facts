@@ -166,10 +166,9 @@ def confirm (S : Setting p) (src : Source) (e : Example) : Option Shown :=
 def verdict (budget : Nat) (src : Source) (p : EcmaEngine.Profile) : Verdict :=
   let S : Setting p := { P := (program p).plain, budget, most := mostForms }
   let start := startOf (p := p) S.P budget src
-  match (match start with | some a => searchFrom S a | none => .error "the page never asks for an answer") with
+  match (match start with | some a => searchWith S (confirm S src) a | none => .error "the page never asks for an answer") with
   | .error why => .unknown [why]
-  | .ok found =>
-    let examples := ((found.examples.take 128).map fun e => Task.spawn fun _ => confirm S src e).filterMap Task.get
+  | .ok (found, examples) =>
     if !examples.isEmpty then .breaks examples else
     match found.plan with
     | some plan => match checkFrom (p := p) S.P budget start plan with
