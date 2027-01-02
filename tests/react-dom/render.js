@@ -8,9 +8,11 @@ const file = path.join(folder, "react-dom/cjs/react-dom-server-legacy.browser.pr
 const { createElement, Fragment } = require(path.join(folder, "react")), { renderToString } = require(file);
 const nothings = [null, undefined, true, false];
 const value = (v) => v[0] === "n" ? nothings[v[1]] : v[0] === "b" ? v[1] : v[0] === "t" ? v[1] : v[0] === "x" ? Number(v[1]) : v[1] ? () => {} : Symbol("a");
+let count = 0;
 const tree = (t) => {
   switch (t[0]) {
-    case "n": case "t": case "x": return value(t);
+    case "u": return count++ % 2 === 0 ? null : undefined; // (both are the same to React here)
+    case "b": case "t": case "x": return value(t);
     case "f": return createElement(Fragment, t[1] === null ? null : { key: t[1] }, tree(t[2]));
     case "l": return t[1].map(tree);
     case "e": {

@@ -3,7 +3,8 @@ import Ecma.Notation.Name
 /-!
 # The names that browsers have
 
-Made by `lake exe facts-check names` from MDN's `@mdn/browser-compat-data` 8.1.14 of 2026-12-17 (CC0). Do not edit: `Facts/Check/Names.lean` says what is in it.
+Made by `lake exe facts-check names` from MDN's `@mdn/browser-compat-data` 8.1.14 of 2026-12-17 (CC0), and from `tests/browsers/names.txt`.
+Do not edit: `Facts/Check/Names.lean` says what is in it.
 -/
 
 namespace Facts.Names
@@ -37,9 +38,9 @@ def ofInterfaces : List (Name × String) := [
   (n%"Attr", "\
   localName name namespaceURI ownerElement prefix specified value "),
   (n%"AudioTrack", "\
-  enabled id kind label language sourceBuffer "),
+  configuration enabled id kind label language sourceBuffer "),
   (n%"AudioTrackList", "\
-  getTrackById length onaddtrack onchange onremovetrack "),
+  getTrackById item length onaddtrack onchange onremovetrack "),
   (n%"BarProp", "\
   visible "),
   (n%"BeforeUnloadEvent", "\
@@ -51,12 +52,13 @@ def ofInterfaces : List (Name × String) := [
   (n%"CanvasPattern", "\
   setTransform "),
   (n%"CanvasRenderingContext2D", "\
-  arc arcTo beginPath bezierCurveTo canvas clearRect clip closePath createConicGradient createImageData createLinearGradient createPattern createRadialGradient direction \
-  drawElementImage drawFocusIfNeeded drawImage drawSystemFocusRing ellipse fill fillRect fillStyle fillText filter font fontKerning fontStretch fontVariantCaps \
-  getContextAttributes getImageData getLineDash getTransform globalAlpha globalCompositeOperation imageSmoothingEnabled imageSmoothingQuality isContextLost isPointInPath \
-  isPointInStroke lang letterSpacing lineCap lineDashOffset lineJoin lineTo lineWidth measureText miterLimit moveTo mozDashOffset putImageData quadraticCurveTo rect reset \
-  resetTransform restore rotate roundRect save scale setLineDash setTransform shadowBlur shadowColor shadowOffsetX shadowOffsetY stroke strokeRect strokeStyle strokeText \
-  textAlign textBaseline textRendering transform translate wordSpacing "),
+  arc arcTo beginPath bezierCurveTo canvas clearRect clearShadow clip closePath createConicGradient createImageData createLinearGradient createPattern \
+  createRadialGradient direction drawElementImage drawFocusIfNeeded drawImage drawSystemFocusRing ellipse fill fillRect fillStyle fillText filter font fontKerning \
+  fontStretch fontVariantCaps getContextAttributes getImageData getLineDash getTransform globalAlpha globalCompositeOperation imageSmoothingEnabled imageSmoothingQuality \
+  isContextLost isPointInPath isPointInStroke lang letterSpacing lineCap lineDashOffset lineJoin lineTo lineWidth measureText miterLimit moveTo mozDashOffset putImageData \
+  quadraticCurveTo rect reset resetTransform restore rotate roundRect save scale setFillColor setLineCap setLineDash setLineJoin setLineWidth setMiterLimit setShadow \
+  setStrokeColor setTransform shadowBlur shadowColor shadowOffsetX shadowOffsetY stroke strokeRect strokeStyle strokeText textAlign textBaseline textRendering transform \
+  translate webkitLineDash webkitLineDashOffset wordSpacing "),
   (n%"CharacterData", "\
   after afterHTML afterHTMLUnsafe appendData before beforeHTML beforeHTMLUnsafe data deleteData insertData length nextElementSibling previousElementSibling remove \
   replaceData replaceWith replaceWithHTML replaceWithHTMLUnsafe streamAfterHTML streamAfterHTMLUnsafe streamBeforeHTML streamBeforeHTMLUnsafe streamReplaceWithHTML \
@@ -76,8 +78,8 @@ def ofInterfaces : List (Name × String) := [
   (n%"DOMException", "\
   ABORT_ERR DATA_CLONE_ERR DOMException DOMSTRING_SIZE_ERR HIERARCHY_REQUEST_ERR INDEX_SIZE_ERR INUSE_ATTRIBUTE_ERR INVALID_ACCESS_ERR INVALID_CHARACTER_ERR \
   INVALID_MODIFICATION_ERR INVALID_NODE_TYPE_ERR INVALID_STATE_ERR NAMESPACE_ERR NETWORK_ERR NOT_FOUND_ERR NOT_SUPPORTED_ERR NO_DATA_ALLOWED_ERR \
-  NO_MODIFICATION_ALLOWED_ERR QUOTA_EXCEEDED_ERR SECURITY_ERR SYNTAX_ERR TIMEOUT_ERR TYPE_MISMATCH_ERR URL_MISMATCH_ERR VALIDATION_ERR WRONG_DOCUMENT_ERR code message \
-  name "),
+  NO_MODIFICATION_ALLOWED_ERR QUOTA_EXCEEDED_ERR SECURITY_ERR SYNTAX_ERR TIMEOUT_ERR TYPE_MISMATCH_ERR URL_MISMATCH_ERR VALIDATION_ERR WRONG_DOCUMENT_ERR code \
+  columnNumber data filename lineNumber message name result stack "),
   (n%"DOMImplementation", "\
   createDocument createDocumentType createHTMLDocument hasFeature "),
   (n%"DOMParser", "\
@@ -101,37 +103,38 @@ def ofInterfaces : List (Name × String) := [
   createExpression createNSResolver createNodeIterator createProcessingInstruction createRange createTextNode createTouch createTouchList createTreeWalker currentScript \
   customElementRegistry defaultView designMode dir doctype documentElement documentURI domain elementFromPoint elementsFromPoint embeds enableStyleSheetsForSet evaluate \
   execCommand exitFullscreen exitPictureInPicture exitPointerLock featurePolicy fgColor firstElementChild fonts forms fragmentDirective fullscreen fullscreenElement \
-  fullscreenEnabled getAnimations getBoxQuads getElementById getElementsByClassName getElementsByName getElementsByTagName getElementsByTagNameNS getSelection hasFocus \
-  hasPrivateToken hasRedemptionRecord hasStorageAccess hasUnpartitionedCookieAccess head hidden images implementation importNode inputEncoding lastElementChild \
-  lastModified lastStyleSheetSet linkColor links location moveBefore mozCancelFullScreen mozFullScreen mozFullScreenElement mozFullScreenEnabled mozSetImageElement \
-  onDOMActivate onDOMContentLoaded onDOMMouseScroll onMozMousePixelScroll onabort onafterprint onanimationcancel onanimationend onanimationiteration onanimationstart \
-  onappinstalled onauxclick onbeforeinput onbeforeinstallprompt onbeforematch onbeforeprint onbeforetoggle onbeforeunload onbeforexrselect onbeginEvent onblur oncancel \
-  oncanplay oncanplaythrough onchange onclick onclose oncommand oncompositionend oncompositionstart oncompositionupdate oncontentvisibilityautostatechange oncontextlost \
-  oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick ondevicemotion ondeviceorientation ondeviceorientationabsolute ondrag ondragend ondragenter \
-  ondragexit ondragleave ondragover ondragstart ondrop ondurationchange onelementgeometryupdate onemptied onencrypted onendEvent onended onenterpictureinpicture onerror \
-  onfocus onfocusin onfocusout onformdata onfreeze onfullscreenchange onfullscreenerror ongamepadconnected ongamepaddisconnected ongesturechange ongestureend \
-  ongesturestart ongotpointercapture onhashchange oninput oninstallresult oninterest oninvalid onkeydown onkeypress onkeyup onlanguagechange onleavepictureinpicture \
-  onload onloadeddata onloadedmetadata onloadstart onlocation onloseinterest onlostpointercapture onmessage onmessageerror onmousedown onmouseenter onmouseleave \
-  onmousemove onmouseout onmouseover onmouseup onmousewheel onoffline ononline onorientationchange onpagehide onpagereveal onpageshow onpageswap onpaint onpaste onpause \
-  onplay onplaying onpointercancel onpointerdown onpointerenter onpointerleave onpointerlockchange onpointerlockerror onpointermove onpointerout onpointerover \
-  onpointerrawupdate onpointerup onpopstate onprerenderingchange onprogress onpromptaction onpromptdismiss onratechange onreadystatechange onrejectionhandled \
-  onrepeatEvent onreset onresize onresume onscroll onscrollend onscrollsnapchange onscrollsnapchanging onsearch onsecuritypolicyviolation onseeked onseeking onselect \
-  onselectionchange onslotchange onstalled onstorage onstream onsubmit onsuspend ontimeupdate ontoggle ontouchcancel ontouchend ontouchmove ontouchstart ontrack \
-  ontransitioncancel ontransitionend ontransitionrun ontransitionstart onunhandledrejection onunload onvalidationstatuschange onvisibilitychange onvolumechange \
-  onvrdisplayactivate onvrdisplayconnect onvrdisplaydeactivate onvrdisplaydisconnect onvrdisplaypresentchange onwaiting onwaitingforkey onwebglcontextcreationerror \
-  onwebglcontextlost onwebglcontextrestored onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkitmouseforcechanged onwebkitmouseforcedown \
-  onwebkitmouseforceup onwebkitmouseforcewillbegin onwebkittransitionend onwheel open parseHTML parseHTMLUnsafe pictureInPictureElement pictureInPictureEnabled plugins \
-  pointerLockElement preferredStyleSheetSet prepend prerendering queryCommandEnabled queryCommandIndeterm queryCommandState queryCommandSupported queryCommandValue \
-  querySelector querySelectorAll readyState referrer releaseCapture releaseEvents replaceChildren requestStorageAccess requestStorageAccessFor rootElement scripts \
-  scrollingElement selectedStyleSheetSet startViewTransition styleSheetSets styleSheets timeline title visibilityState vlinkColor wasDiscarded webkitExitFullscreen \
-  webkitExitPointerLock webkitFullscreenElement webkitFullscreenEnabled webkitHidden webkitIsFullScreen webkitVisibilityState write writeln xmlEncoding xmlStandalone \
-  xmlVersion "),
+  fullscreenEnabled getAnimations getBoxQuads getCSSCanvasContext getElementById getElementsByClassName getElementsByName getElementsByTagName getElementsByTagNameNS \
+  getSelection hasFocus hasPrivateToken hasRedemptionRecord hasStorageAccess hasUnpartitionedCookieAccess head hidden images implementation importNode inputEncoding \
+  lastElementChild lastModified lastStyleSheetSet linkColor links location moveBefore mozCancelFullScreen mozFullScreen mozFullScreenElement mozFullScreenEnabled \
+  mozSetImageElement onDOMActivate onDOMContentLoaded onDOMMouseScroll onMozMousePixelScroll onabort onafterprint onanimationcancel onanimationend onanimationiteration \
+  onanimationstart onappinstalled onauxclick onbeforecopy onbeforecut onbeforeinput onbeforeinstallprompt onbeforematch onbeforepaste onbeforeprint onbeforetoggle \
+  onbeforeunload onbeforexrselect onbeginEvent onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncompositionend oncompositionstart \
+  oncompositionupdate oncontentvisibilityautostatechange oncontextlost oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick ondevicemotion \
+  ondeviceorientation ondeviceorientationabsolute ondrag ondragend ondragenter ondragexit ondragleave ondragover ondragstart ondrop ondurationchange \
+  onelementgeometryupdate onemptied onencrypted onendEvent onended onenterpictureinpicture onerror onfocus onfocusin onfocusout onformdata onfreeze onfullscreenchange \
+  onfullscreenerror ongamepadconnected ongamepaddisconnected ongesturechange ongestureend ongesturestart ongotpointercapture onhashchange oninput oninstallresult \
+  oninterest oninvalid onkeydown onkeypress onkeyup onlanguagechange onleavepictureinpicture onload onloadeddata onloadedmetadata onloadstart onlocation onloseinterest \
+  onlostpointercapture onmessage onmessageerror onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onmousewheel onmozfullscreenchange \
+  onmozfullscreenerror onoffline ononline onorientationchange onpagehide onpagereveal onpageshow onpageswap onpaint onpaste onpause onplay onplaying onpointercancel \
+  onpointerdown onpointerenter onpointerleave onpointerlockchange onpointerlockerror onpointermove onpointerout onpointerover onpointerrawupdate onpointerup onpopstate \
+  onprerenderingchange onprogress onpromptaction onpromptdismiss onratechange onreadystatechange onrejectionhandled onrepeatEvent onreset onresize onresume onscroll \
+  onscrollend onscrollsnapchange onscrollsnapchanging onsearch onsecuritypolicyviolation onseeked onseeking onselect onselectionchange onselectstart onslotchange \
+  onstalled onstorage onstream onsubmit onsuspend ontimeupdate ontoggle ontouchcancel ontouchend ontouchforcechange ontouchmove ontouchstart ontrack ontransitioncancel \
+  ontransitionend ontransitionrun ontransitionstart onunhandledrejection onunload onvalidationstatuschange onvisibilitychange onvolumechange onvrdisplayactivate \
+  onvrdisplayconnect onvrdisplaydeactivate onvrdisplaydisconnect onvrdisplaypresentchange onwaiting onwaitingforkey onwebglcontextcreationerror onwebglcontextlost \
+  onwebglcontextrestored onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkitfullscreenchange onwebkitfullscreenerror onwebkitmouseforcechanged \
+  onwebkitmouseforcedown onwebkitmouseforceup onwebkitmouseforcewillbegin onwebkittransitionend onwheel open parseHTML parseHTMLUnsafe pictureInPictureElement \
+  pictureInPictureEnabled plugins pointerLockElement preferredStyleSheetSet prepend prerendering queryCommandEnabled queryCommandIndeterm queryCommandState \
+  queryCommandSupported queryCommandValue querySelector querySelectorAll readyState referrer releaseCapture releaseEvents replaceChildren requestStorageAccess \
+  requestStorageAccessFor rootElement scripts scrollingElement selectedStyleSheetSet startViewTransition styleSheetSets styleSheets timeline title visibilityState \
+  vlinkColor wasDiscarded webkitCancelFullScreen webkitCurrentFullScreenElement webkitExitFullscreen webkitExitPointerLock webkitFullScreenKeyboardInputAllowed \
+  webkitFullscreenElement webkitFullscreenEnabled webkitHidden webkitIsFullScreen webkitVisibilityState write writeln xmlEncoding xmlStandalone xmlVersion "),
   (n%"DocumentFragment", "\
   DocumentFragment append childElementCount children firstElementChild getElementById lastElementChild moveBefore prepend querySelector querySelectorAll replaceChildren "),
   (n%"DocumentType", "\
   after before name publicId remove replaceWith systemId "),
   (n%"DragEvent", "\
-  DragEvent dataTransfer "),
+  DragEvent dataTransfer initDragEvent "),
   (n%"Element", "\
   activeViewTransition after afterHTML afterHTMLUnsafe animate append appendHTML appendHTMLUnsafe ariaActionsElements ariaActiveDescendantElement ariaAtomic \
   ariaAutoComplete ariaBrailleLabel ariaBrailleRoleDescription ariaBusy ariaChecked ariaColCount ariaColIndex ariaColIndexText ariaColSpan ariaControlsElements \
@@ -144,30 +147,32 @@ def ofInterfaces : List (Name × String) := [
   getAttributeNodeNS getBoundingClientRect getBoxQuads getClientRects getElementsByClassName getElementsByTagName getElementsByTagNameNS getHTML hasAttribute \
   hasAttributeNS hasAttributes hasPointerCapture id innerHTML insertAdjacentElement insertAdjacentHTML insertAdjacentText lastElementChild localName matches moveBefore \
   mozMatchesSelector mozRequestFullScreen namespaceURI nextElementSibling onDOMActivate onDOMMouseScroll onMozMousePixelScroll onanimationcancel onanimationend \
-  onanimationiteration onanimationstart onauxclick onbeforeinput onbeforematch onbeforexrselect onblur onclick oncompositionend oncompositionstart oncompositionupdate \
-  oncontentvisibilityautostatechange oncontextmenu oncopy oncut ondblclick onfocus onfocusin onfocusout onfullscreenchange onfullscreenerror ongesturechange ongestureend \
-  ongesturestart ongotpointercapture oninput onkeydown onkeypress onkeyup onlostpointercapture onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover \
-  onmouseup onmousewheel onpaste onpointercancel onpointerdown onpointerenter onpointerleave onpointermove onpointerout onpointerover onpointerrawupdate onpointerup \
-  onscroll onscrollend onscrollsnapchange onscrollsnapchanging onsecuritypolicyviolation ontouchcancel ontouchend ontouchmove ontouchstart ontransitioncancel \
-  ontransitionend ontransitionrun ontransitionstart onwebkitmouseforcechanged onwebkitmouseforcedown onwebkitmouseforceup onwebkitmouseforcewillbegin onwheel outerHTML \
-  part prefix prepend prependHTML prependHTMLUnsafe previousElementSibling pseudo querySelector querySelectorAll releasePointerCapture remove removeAttribute \
-  removeAttributeNS removeAttributeNode replaceChildren replaceWith replaceWithHTML replaceWithHTMLUnsafe requestFullscreen requestPointerLock role scroll scrollBy \
-  scrollHeight scrollIntoView scrollIntoViewIfNeeded scrollLeft scrollLeftMax scrollTo scrollTop scrollTopMax scrollWidth setAttribute setAttributeNS setAttributeNode \
-  setAttributeNodeNS setCapture setHTML setHTMLUnsafe setPointerCapture shadowRoot slot startViewTransition streamAfterHTML streamAfterHTMLUnsafe streamAppendHTML \
-  streamAppendHTMLUnsafe streamBeforeHTML streamBeforeHTMLUnsafe streamHTML streamHTMLUnsafe streamPrependHTML streamPrependHTMLUnsafe streamReplaceWithHTML \
-  streamReplaceWithHTMLUnsafe tagName toggleAttribute webkitMatchesSelector webkitRequestFullscreen "),
+  onanimationiteration onanimationstart onauxclick onbeforecopy onbeforecut onbeforeinput onbeforeload onbeforematch onbeforepaste onbeforexrselect onblur onclick \
+  oncompositionend oncompositionstart oncompositionupdate oncontentvisibilityautostatechange oncontextmenu oncopy oncut ondblclick onfocus onfocusin onfocusout \
+  onfullscreenchange onfullscreenerror ongesturechange ongestureend ongesturestart ongotpointercapture oninput onkeydown onkeypress onkeyup onlostpointercapture \
+  onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onmousewheel onpaste onpointercancel onpointerdown onpointerenter onpointerleave \
+  onpointermove onpointerout onpointerover onpointerrawupdate onpointerup onscroll onscrollend onscrollsnapchange onscrollsnapchanging onsearch onsecuritypolicyviolation \
+  ontouchcancel ontouchend ontouchmove ontouchstart ontransitioncancel ontransitionend ontransitionrun ontransitionstart onwebkitfullscreenchange onwebkitfullscreenerror \
+  onwebkitmouseforcechanged onwebkitmouseforcedown onwebkitmouseforceup onwebkitmouseforcewillbegin onwheel outerHTML part prefix prepend prependHTML prependHTMLUnsafe \
+  previousElementSibling pseudo querySelector querySelectorAll releaseCapture releasePointerCapture remove removeAttribute removeAttributeNS removeAttributeNode \
+  replaceChildren replaceWith replaceWithHTML replaceWithHTMLUnsafe requestFullscreen requestPointerLock role scroll scrollBy scrollHeight scrollIntoView \
+  scrollIntoViewIfNeeded scrollLeft scrollLeftMax scrollTo scrollTop scrollTopMax scrollWidth setAttribute setAttributeNS setAttributeNode setAttributeNodeNS setCapture \
+  setHTML setHTMLUnsafe setPointerCapture shadowRoot slot startViewTransition streamAfterHTML streamAfterHTMLUnsafe streamAppendHTML streamAppendHTMLUnsafe \
+  streamBeforeHTML streamBeforeHTMLUnsafe streamHTML streamHTMLUnsafe streamPrependHTML streamPrependHTMLUnsafe streamReplaceWithHTML streamReplaceWithHTMLUnsafe tagName \
+  toggleAttribute webkitMatchesSelector webkitRequestFullScreen webkitRequestFullscreen "),
   (n%"ElementInternals", "\
-  ariaActiveDescendantElement ariaAtomic ariaAutoComplete ariaBrailleLabel ariaBrailleRoleDescription ariaBusy ariaChecked ariaColCount ariaColIndex ariaColIndexText \
-  ariaColSpan ariaControlsElements ariaCurrent ariaDescribedByElements ariaDescription ariaDetailsElements ariaDisabled ariaErrorMessageElements ariaExpanded \
-  ariaFlowToElements ariaHasPopup ariaHidden ariaInvalid ariaKeyShortcuts ariaLabel ariaLabelledByElements ariaLevel ariaLive ariaModal ariaMultiLine ariaMultiSelectable \
-  ariaOrientation ariaOwnsElements ariaPlaceholder ariaPosInSet ariaPressed ariaReadOnly ariaRelevant ariaRequired ariaRoleDescription ariaRowCount ariaRowIndex \
-  ariaRowIndexText ariaRowSpan ariaSelected ariaSetSize ariaSort ariaValueMax ariaValueMin ariaValueNow ariaValueText checkValidity form labels reportValidity role \
-  setFormValue setValidity shadowRoot states validationMessage validity willValidate "),
+  ariaActionsElements ariaActiveDescendantElement ariaAtomic ariaAutoComplete ariaBrailleLabel ariaBrailleRoleDescription ariaBusy ariaChecked ariaColCount ariaColIndex \
+  ariaColIndexText ariaColSpan ariaControlsElements ariaCurrent ariaDescribedByElements ariaDescription ariaDetailsElements ariaDisabled ariaErrorMessageElements \
+  ariaExpanded ariaFlowToElements ariaHasPopup ariaHidden ariaInvalid ariaKeyShortcuts ariaLabel ariaLabelledByElements ariaLevel ariaLive ariaModal ariaMultiLine \
+  ariaMultiSelectable ariaOrientation ariaOwnsElements ariaPlaceholder ariaPosInSet ariaPressed ariaReadOnly ariaRelevant ariaRequired ariaRoleDescription ariaRowCount \
+  ariaRowIndex ariaRowIndexText ariaRowSpan ariaSelected ariaSetSize ariaSort ariaValueMax ariaValueMin ariaValueNow ariaValueText checkValidity form labels \
+  reportValidity role setFormValue setValidity shadowRoot states validationMessage validity willValidate "),
   (n%"ErrorEvent", "\
   ErrorEvent colno error filename lineno message "),
   (n%"Event", "\
-  AT_TARGET BUBBLING_PHASE CAPTURING_PHASE Event NONE bubbles cancelBubble cancelable composed composedPath currentTarget defaultPrevented eventPhase \
-  explicitOriginalTarget initEvent isTrusted originalTarget preventDefault returnValue srcElement stopImmediatePropagation stopPropagation target timeStamp type "),
+  ALT_MASK AT_TARGET BUBBLING_PHASE CAPTURING_PHASE CONTROL_MASK Event META_MASK NONE SHIFT_MASK bubbles cancelBubble cancelable composed composedPath currentTarget \
+  defaultPrevented eventPhase explicitOriginalTarget initEvent isTrusted originalTarget preventDefault returnValue srcElement stopImmediatePropagation stopPropagation \
+  target timeStamp type "),
   (n%"EventListener", "\
   handleEvent "),
   (n%"EventSource", "\
@@ -181,8 +186,8 @@ def ofInterfaces : List (Name × String) := [
   (n%"HTMLAllCollection", "\
   item length namedItem "),
   (n%"HTMLAnchorElement", "\
-  HTMLAnchorElement attributionSourceId attributionSrc charset coords download hash host hostname href hrefTranslate hreflang interestForElement name origin password \
-  pathname ping port protocol referrerPolicy rel relList rev search shape target text toString type username "),
+  HTMLAnchorElement attributionDestination attributionSourceId attributionSrc charset coords download hash host hostname href hrefTranslate hreflang interestForElement \
+  name origin password pathname ping port protocol referrerPolicy rel relList rev search shape target text toString type username "),
   (n%"HTMLAreaElement", "\
   HTMLAreaElement alt attributionSrc coords download hash host hostname href hreflang interestForElement noHref origin password pathname ping port protocol referrerPolicy \
   rel relList search shape target toString type username "),
@@ -234,25 +239,26 @@ def ofInterfaces : List (Name × String) := [
   HTMLDivElement align "),
   (n%"HTMLElement", "\
   HTMLElement accessKey accessKeyLabel anchorElement attachInternals attributeStyleMap autocapitalize autocorrect autofocus blur click containerTiming \
-  containerTimingIgnore contentEditable dataset dir draggable editContext enterKeyHint focus focusGroup focusGroupStart headingOffset headingReset hidden hidePopover \
-  inert innerText inputMode isContentEditable lang nonce offsetHeight offsetLeft offsetParent offsetTop offsetWidth onDOMActivate onDOMMouseScroll onMozMousePixelScroll \
-  onabort onafterprint onanimationcancel onanimationend onanimationiteration onanimationstart onappinstalled onauxclick onbeforeinput onbeforeinstallprompt onbeforematch \
-  onbeforeprint onbeforetoggle onbeforeunload onbeforexrselect onbeginEvent onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncompositionend \
-  oncompositionstart oncompositionupdate oncontentvisibilityautostatechange oncontextlost oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick \
-  ondevicemotion ondeviceorientation ondeviceorientationabsolute ondrag ondragend ondragenter ondragexit ondragleave ondragover ondragstart ondrop ondurationchange \
-  onelementgeometryupdate onemptied onencrypted onendEvent onended onenterpictureinpicture onerror onfocus onfocusin onfocusout onformdata onfullscreenchange \
-  onfullscreenerror ongamepadconnected ongamepaddisconnected ongesturechange ongestureend ongesturestart ongotpointercapture onhashchange oninput oninstallresult \
-  oninterest oninvalid onkeydown onkeypress onkeyup onlanguagechange onleavepictureinpicture onload onloadeddata onloadedmetadata onloadstart onlocation onloseinterest \
-  onlostpointercapture onmessage onmessageerror onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onmousewheel onoffline ononline \
-  onorientationchange onpagehide onpagereveal onpageshow onpageswap onpaint onpaste onpause onplay onplaying onpointercancel onpointerdown onpointerenter onpointerleave \
-  onpointermove onpointerout onpointerover onpointerrawupdate onpointerup onpopstate onprogress onpromptaction onpromptdismiss onratechange onrejectionhandled \
-  onrepeatEvent onreset onresize onscroll onscrollend onscrollsnapchange onscrollsnapchanging onsearch onsecuritypolicyviolation onseeked onseeking onselect \
-  onselectionchange onslotchange onstalled onstorage onstream onsubmit onsuspend ontimeupdate ontoggle ontouchcancel ontouchend ontouchmove ontouchstart ontrack \
-  ontransitioncancel ontransitionend ontransitionrun ontransitionstart onunhandledrejection onunload onvalidationstatuschange onvolumechange onvrdisplayactivate \
-  onvrdisplayconnect onvrdisplaydeactivate onvrdisplaydisconnect onvrdisplaypresentchange onwaiting onwaitingforkey onwebglcontextcreationerror onwebglcontextlost \
-  onwebglcontextrestored onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkitmouseforcechanged onwebkitmouseforcedown onwebkitmouseforceup \
-  onwebkitmouseforcewillbegin onwebkittransitionend onwheel outerText popover scrollParent showPopover spellcheck style tabIndex title togglePopover translate \
-  virtualKeyboardPolicy writingSuggestions "),
+  containerTimingIgnore contentEditable cue cuebackground dataset dir draggable editContext enterKeyHint focus focusGroup focusGroupStart headingOffset headingReset \
+  hidden hidePopover htmlCustomElementRegistry inert innerText inputMode isContentEditable lang nonce offsetHeight offsetLeft offsetParent offsetTop offsetWidth \
+  onDOMActivate onDOMMouseScroll onMozMousePixelScroll onabort onafterprint onanimationcancel onanimationend onanimationiteration onanimationstart onappinstalled \
+  onauxclick onbeforecopy onbeforecut onbeforeinput onbeforeinstallprompt onbeforematch onbeforepaste onbeforeprint onbeforetoggle onbeforeunload onbeforexrselect \
+  onbeginEvent onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncompositionend oncompositionstart oncompositionupdate \
+  oncontentvisibilityautostatechange oncontextlost oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick ondevicemotion ondeviceorientation \
+  ondeviceorientationabsolute ondrag ondragend ondragenter ondragexit ondragleave ondragover ondragstart ondrop ondurationchange onelementgeometryupdate onemptied \
+  onencrypted onendEvent onended onenterpictureinpicture onerror onfocus onfocusin onfocusout onformdata onfullscreenchange onfullscreenerror ongamepadconnected \
+  ongamepaddisconnected ongesturechange ongestureend ongesturestart ongotpointercapture onhashchange oninput oninstallresult oninterest oninvalid onkeydown onkeypress \
+  onkeyup onlanguagechange onleavepictureinpicture onload onloadeddata onloadedmetadata onloadstart onlocation onloseinterest onlostpointercapture onmessage \
+  onmessageerror onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onmousewheel onmozfullscreenchange onmozfullscreenerror onoffline \
+  ononline onorientationchange onpagehide onpagereveal onpageshow onpageswap onpaint onpaste onpause onplay onplaying onpointercancel onpointerdown onpointerenter \
+  onpointerleave onpointermove onpointerout onpointerover onpointerrawupdate onpointerup onpopstate onprogress onpromptaction onpromptdismiss onratechange \
+  onrejectionhandled onrepeatEvent onreset onresize onscroll onscrollend onscrollsnapchange onscrollsnapchanging onsearch onsecuritypolicyviolation onseeked onseeking \
+  onselect onselectionchange onselectstart onslotchange onstalled onstorage onstream onsubmit onsuspend ontimeupdate ontoggle ontouchcancel ontouchend ontouchforcechange \
+  ontouchmove ontouchstart ontrack ontransitioncancel ontransitionend ontransitionrun ontransitionstart onunhandledrejection onunload onvalidationstatuschange \
+  onvolumechange onvrdisplayactivate onvrdisplayconnect onvrdisplaydeactivate onvrdisplaydisconnect onvrdisplaypresentchange onwaiting onwaitingforkey \
+  onwebglcontextcreationerror onwebglcontextlost onwebglcontextrestored onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkitmouseforcechanged \
+  onwebkitmouseforcedown onwebkitmouseforceup onwebkitmouseforcewillbegin onwebkittransitionend onwheel outerText popover scrollParent showPopover spellcheck style \
+  tabIndex title togglePopover translate virtualKeyboardPolicy webkitdropzone writingSuggestions "),
   (n%"HTMLEmbedElement", "\
   HTMLEmbedElement align getSVGDocument height name src type width "),
   (n%"HTMLFieldSetElement", "\
@@ -299,11 +305,11 @@ def ofInterfaces : List (Name × String) := [
   HTMLImageElement Image align alt attributionSrc border complete controls crossOrigin currentSrc decode decoding fetchPriority height hspace isMap loading longDesc \
   lowsrc name naturalHeight naturalWidth referrerPolicy sharedStorageWritable sizes src srcset useMap vspace width x y "),
   (n%"HTMLInputElement", "\
-  HTMLInputElement accept align alpha alt autocomplete capture checkValidity checked colorSpace defaultChecked defaultValue dirName disabled files form formAction \
-  formEnctype formMethod formNoValidate formTarget height incremental indeterminate labels list max maxLength min minLength multiple name oncancel oninvalid onsearch \
-  onselect onselectionchange pattern placeholder popoverTargetAction popoverTargetElement readOnly reportValidity required select selectionDirection selectionEnd \
-  selectionStart setCustomValidity setRangeText setSelectionRange showPicker size src step stepDown stepUp switch type useMap validationMessage validity value valueAsDate \
-  valueAsNumber webkitEntries webkitdirectory width willValidate "),
+  HTMLInputElement accept align alpha alt autocomplete capture checkValidity checked colorSpace createValueRange defaultChecked defaultValue dirName disabled files form \
+  formAction formEnctype formMethod formNoValidate formTarget height incremental indeterminate labels list max maxLength min minLength multiple name oncancel oninvalid \
+  onsearch onselect onselectionchange pattern placeholder popoverTargetAction popoverTargetElement readOnly reportValidity required select selectionDirection selectionEnd \
+  selectionStart setCustomValidity setRangeText setSelectionRange showPicker size src step stepDown stepUp switch textLength type useMap validationMessage validity value \
+  valueAsDate valueAsNumber webkitEntries webkitdirectory width willValidate "),
   (n%"HTMLLIElement", "\
   HTMLLIElement type value "),
   (n%"HTMLLabelElement", "\
@@ -320,11 +326,11 @@ def ofInterfaces : List (Name × String) := [
   (n%"HTMLMediaElement", "\
   HAVE_CURRENT_DATA HAVE_ENOUGH_DATA HAVE_FUTURE_DATA HAVE_METADATA HAVE_NOTHING NETWORK_EMPTY NETWORK_IDLE NETWORK_LOADING NETWORK_NO_SOURCE addTextTrack audioTracks \
   autoplay buffered canPlayType captureStream controller controls controlsList crossOrigin currentSrc currentTime defaultMuted defaultPlaybackRate disableRemotePlayback \
-  duration ended error fastSeek getStartDate load loading loop mediaGroup mediaKeys mozAudioCaptured mozCaptureStream mozCaptureStreamUntilEnded mozFragmentEnd \
-  mozGetMetadata muted networkState onabort oncanplay oncanplaythrough ondurationchange onemptied onencrypted onended onerror onloadeddata onloadedmetadata onloadstart \
-  onpause onplay onplaying onprogress onratechange onseeked onseeking onstalled onsuspend ontimeupdate onvolumechange onwaiting onwaitingforkey pause paused play \
-  playbackRate played preload preservesPitch readyState remote seekable seeking setMediaKeys setSinkId sinkId src srcObject textTracks videoTracks volume \
-  webkitAddTextTrack webkitPreservesPitch "),
+  duration ended error fastSeek getStartDate getVideoPlaybackQuality load loading loop mediaGroup mediaKeys mozAudioCaptured mozCaptureStream mozCaptureStreamUntilEnded \
+  mozFragmentEnd mozGetMetadata muted networkState onabort oncanplay oncanplaythrough ondurationchange onemptied onencrypted onended onerror onloadeddata onloadedmetadata \
+  onloadstart onpause onplay onplaying onprogress onratechange onseeked onseeking onstalled onsuspend ontimeupdate onvolumechange onwaiting onwaitingforkey pause paused \
+  play playbackRate played preload preservesPitch readyState remote removeTextTrack seekable seeking setMediaKeys setSinkId sinkId src srcObject textTracks videoTracks \
+  volume webkitAddTextTrack webkitAudioDecodedByteCount webkitPreservesPitch webkitVideoDecodedByteCount "),
   (n%"HTMLMenuElement", "\
   HTMLMenuElement compact "),
   (n%"HTMLMetaElement", "\
@@ -391,9 +397,9 @@ def ofInterfaces : List (Name × String) := [
   HTMLTemplateElement content htmlFor shadowRootClonable shadowRootCustomElementRegistry shadowRootDelegatesFocus shadowRootMode shadowRootReferenceTarget \
   shadowRootSerializable shadowRootSlotAssignment "),
   (n%"HTMLTextAreaElement", "\
-  HTMLTextAreaElement autocomplete checkValidity cols defaultValue dirName disabled form labels maxLength minLength name onselect onselectionchange placeholder readOnly \
-  reportValidity required rows select selectionDirection selectionEnd selectionStart setCustomValidity setRangeText setSelectionRange textLength type validationMessage \
-  validity value willValidate wrap "),
+  HTMLTextAreaElement autocomplete checkValidity cols createValueRange defaultValue dirName disabled form labels maxLength minLength name onselect onselectionchange \
+  placeholder readOnly reportValidity required rows select selectionDirection selectionEnd selectionStart setCustomValidity setRangeText setSelectionRange textLength type \
+  validationMessage validity value willValidate wrap "),
   (n%"HTMLTimeElement", "\
   HTMLTimeElement dateTime "),
   (n%"HTMLTitleElement", "\
@@ -403,9 +409,10 @@ def ofInterfaces : List (Name × String) := [
   (n%"HTMLUListElement", "\
   HTMLUListElement compact type "),
   (n%"HTMLVideoElement", "\
-  HTMLVideoElement cancelVideoFrameCallback disablePictureInPicture getVideoPlaybackQuality height mozDecodedFrames mozFrameDelay mozHasAudio mozPaintedFrames \
-  mozParsedFrames mozPresentedFrames onenterpictureinpicture onleavepictureinpicture onresize playsInline poster requestPictureInPicture requestVideoFrameCallback \
-  videoHeight videoWidth width "),
+  HTMLVideoElement cancelVideoFrameCallback defaultFieldOfView defaultPitch defaultYaw disablePictureInPicture fieldOfView getVideoPlaybackQuality height mozDecodedFrames \
+  mozFrameDelay mozHasAudio mozPaintedFrames mozParsedFrames mozPresentedFrames oncameramoved onenterpictureinpicture onleavepictureinpicture onresize pitch playsInline \
+  poster projection requestPictureInPicture requestVideoFrameCallback videoHeight videoWidth webkitDecodedFrameCount webkitDisplayingFullscreen webkitDroppedFrameCount \
+  webkitEnterFullScreen webkitEnterFullscreen webkitExitFullScreen webkitExitFullscreen webkitSupportsFullscreen width yaw "),
   (n%"HashChangeEvent", "\
   HashChangeEvent newURL oldURL "),
   (n%"History", "\
@@ -413,7 +420,7 @@ def ofInterfaces : List (Name × String) := [
   (n%"ImageBitmap", "\
   close height width "),
   (n%"ImageBitmapRenderingContext", "\
-  canvas transferFromImageBitmap "),
+  canvas transferFromImageBitmap transferImageBitmap "),
   (n%"ImageData", "\
   ImageData colorSpace data height pixelFormat width "),
   (n%"Location", "\
@@ -431,8 +438,9 @@ def ofInterfaces : List (Name × String) := [
   (n%"MimeTypeArray", "\
   item length namedItem "),
   (n%"MouseEvent", "\
-  MouseEvent altKey button buttons clientX clientY ctrlKey getModifierState initMouseEvent layerX layerY metaKey movementX movementY mozInputSource offsetX offsetY pageX \
-  pageY relatedTarget screenX screenY shiftKey webkitForce x y "),
+  MOZ_SOURCE_CURSOR MOZ_SOURCE_ERASER MOZ_SOURCE_KEYBOARD MOZ_SOURCE_MOUSE MOZ_SOURCE_PEN MOZ_SOURCE_TOUCH MOZ_SOURCE_UNKNOWN MouseEvent WEBKIT_FORCE_AT_FORCE_MOUSE_DOWN \
+  WEBKIT_FORCE_AT_MOUSE_DOWN altKey button buttons clientX clientY ctrlKey fromElement getModifierState initMouseEvent initNSMouseEvent layerX layerY metaKey movementX \
+  movementY mozInputSource mozPressure offsetX offsetY pageX pageY relatedTarget screenX screenY shiftKey toElement webkitForce x y "),
   (n%"MutationObserver", "\
   MutationObserver WebKitMutationObserver disconnect observe takeRecords "),
   (n%"MutationRecord", "\
@@ -466,7 +474,7 @@ def ofInterfaces : List (Name × String) := [
   mozGetUserMedia onLine oscpu pdfViewerEnabled permissions platform plugins preferences presentation product productSub protectedAudience queryHandwritingRecognizer \
   registerProtocolHandler requestMIDIAccess requestMediaKeySystemAccess runAdAuction scheduling sendBeacon serial serviceWorker setAppBadge share storage storageBuckets \
   taintEnabled unregisterProtocolHandler updateAdInterestGroups usb userActivation userAgent userAgentData vendor vendorSub vibrate virtualKeyboard wakeLock webdriver \
-  webkitGetGamepads webkitGetUserMedia windowControlsOverlay xr "),
+  webkitGetGamepads webkitGetUserMedia webkitPersistentStorage webkitTemporaryStorage windowControlsOverlay xr "),
   (n%"Node", "\
   ATTRIBUTE_NODE CDATA_SECTION_NODE COMMENT_NODE DOCUMENT_FRAGMENT_NODE DOCUMENT_NODE DOCUMENT_POSITION_CONTAINED_BY DOCUMENT_POSITION_CONTAINS \
   DOCUMENT_POSITION_DISCONNECTED DOCUMENT_POSITION_FOLLOWING DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC DOCUMENT_POSITION_PRECEDING DOCUMENT_TYPE_NODE ELEMENT_NODE \
@@ -524,9 +532,10 @@ def ofInterfaces : List (Name × String) := [
   (n%"RadioNodeList", "\
   value "),
   (n%"Range", "\
-  END_TO_END END_TO_START Range START_TO_END START_TO_START cloneContents cloneRange collapse collapsed commonAncestorContainer compareBoundaryPoints compareNode \
-  comparePoint createContextualFragment deleteContents detach endContainer endOffset extractContents getBoundingClientRect getClientRects insertNode intersectsNode \
-  isPointInRange selectNode selectNodeContents setEnd setEndAfter setEndBefore setStart setStartAfter setStartBefore startContainer startOffset surroundContents toString "),
+  END_TO_END END_TO_START NODE_AFTER NODE_BEFORE NODE_BEFORE_AND_AFTER NODE_INSIDE Range START_TO_END START_TO_START cloneContents cloneRange collapse collapsed \
+  commonAncestorContainer compareBoundaryPoints compareNode comparePoint createContextualFragment deleteContents detach endContainer endOffset expand extractContents \
+  getBoundingClientRect getClientRects insertNode intersectsNode isPointInRange selectNode selectNodeContents setEnd setEndAfter setEndBefore setStart setStartAfter \
+  setStartBefore startContainer startOffset surroundContents toString "),
   (n%"Sanitizer", "\
   Sanitizer allowAttribute allowElement allowProcessingInstruction get removeAttribute removeElement removeProcessingInstruction removeUnsafe replaceElementWithChildren \
   setComments setDataAttributes setJavascriptURLs "),
@@ -563,11 +572,11 @@ def ofInterfaces : List (Name × String) := [
   (n%"TextTrack", "\
   activeCues addCue cues id inBandMetadataTrackDispatchType kind label language mode oncuechange removeCue sourceBuffer "),
   (n%"TextTrackCue", "\
-  endTime id onenter onexit pauseOnExit startTime track "),
+  endTime getCueAsHTML id onenter onexit pauseOnExit startTime track "),
   (n%"TextTrackCueList", "\
-  getCueById length "),
+  getCueById item length "),
   (n%"TextTrackList", "\
-  getTrackById length onaddtrack onchange onremovetrack "),
+  getTrackById item length onaddtrack onchange onremovetrack "),
   (n%"TimeRanges", "\
   end length start "),
   (n%"ToggleEvent", "\
@@ -577,7 +586,7 @@ def ofInterfaces : List (Name × String) := [
   (n%"TreeWalker", "\
   currentNode filter firstChild lastChild nextNode nextSibling parentNode previousNode previousSibling root whatToShow "),
   (n%"UIEvent", "\
-  UIEvent detail initUIEvent sourceCapabilities view which "),
+  SCROLL_PAGE_DOWN SCROLL_PAGE_UP UIEvent detail initUIEvent layerX layerY pageX pageY pseudoTarget rangeOffset rangeParent sourceCapabilities view which "),
   (n%"URL", "\
   URL canParse createObjectURL hash host hostname href origin parse password pathname port protocol revokeObjectURL search searchParams toJSON toString username "),
   (n%"URLSearchParams", "\
@@ -587,18 +596,18 @@ def ofInterfaces : List (Name × String) := [
   (n%"ValidityState", "\
   badInput customError patternMismatch rangeOverflow rangeUnderflow stepMismatch tooLong tooShort typeMismatch valid valueMissing "),
   (n%"VideoTrack", "\
-  id kind label language selected sourceBuffer "),
+  configuration id kind label language selected sourceBuffer "),
   (n%"VideoTrackList", "\
-  getTrackById length onaddtrack onchange onremovetrack selectedIndex "),
+  getTrackById item length onaddtrack onchange onremovetrack selectedIndex "),
   (n%"VisibilityStateEntry", "\
   duration entryType name startTime "),
   (n%"Window", "\
-  alert atob blur btoa cancelAnimationFrame cancelIdleCallback captureEvents clearInterval clearTimeout clientInformation close closed confirm cookieStore crashReport \
-  createImageBitmap credentialless crossOriginIsolated customElements devicePixelRatio document documentPictureInPicture dump event external fence fetchLater find focus \
-  frameElement frames fullScreen getComputedStyle getDefaultComputedStyle getDigitalGoodsService getScreenDetails getSelection history innerHeight innerWidth \
-  isSecureContext launchQueue length localStorage location locationbar matchMedia maximize menubar minimize moveBy moveTo mozInnerScreenX mozInnerScreenY name navigation \
-  navigator onabort onafterprint onappinstalled onauxclick onbeforeinput onbeforeinstallprompt onbeforematch onbeforeprint onbeforetoggle onbeforeunload onblur oncancel \
-  oncanplay oncanplaythrough onchange onclick onclose oncommand oncontextlost oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick ondevicemotion \
+  PERSISTENT TEMPORARY alert atob blur btoa cancelAnimationFrame cancelIdleCallback captureEvents clearInterval clearTimeout clientInformation close closed confirm \
+  cookieStore crashReport createImageBitmap credentialless crossOriginIsolated customElements devicePixelRatio document documentPictureInPicture dump event external fence \
+  fetchLater find focus frameElement frames fullScreen getComputedStyle getDefaultComputedStyle getDigitalGoodsService getScreenDetails getSelection history innerHeight \
+  innerWidth isSecureContext launchQueue length localStorage location locationbar matchMedia maximize menubar minimize moveBy moveTo mozInnerScreenX mozInnerScreenY name \
+  navigation navigator onabort onafterprint onappinstalled onauxclick onbeforeinput onbeforeinstallprompt onbeforematch onbeforeprint onbeforetoggle onbeforeunload onblur \
+  oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncontextlost oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick ondevicemotion \
   ondeviceorientation ondeviceorientationabsolute ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended onerror \
   onfocus onformdata ongamepadconnected ongamepaddisconnected onhashchange oninput oninvalid onkeydown onkeypress onkeyup onlanguagechange onload onloadeddata \
   onloadedmetadata onloadstart onmessage onmessageerror onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onoffline ononline \
@@ -638,6 +647,14 @@ def ofInterfaces : List (Name × String) := [
   (n%"XSLTProcessor", "\
   XSLTProcessor clearParameters getParameter importStylesheet removeParameter reset setParameter transformToDocument transformToFragment ")]
 
+/-- What a browser has on an interface itself, and lean-web's texts declare for one that it inherits from. Only a script that asks for an object's own properties sees it. -/
+def alsoOn : List (Name × String) := [
+  (n%"HTMLBodyElement", "onblur onerror onfocus onload onresize onscroll"),
+  (n%"HTMLFrameSetElement", "onblur onerror onfocus onload onresize onscroll"),
+  (n%"HTMLOptionsCollection", "item namedItem"),
+  (n%"HTMLScriptElement", "innerText textContent"),
+  (n%"ShadowRoot", "getElementById")]
+
 /-- What lean-web's texts declare for an interface, and not all of the browsers have. -/
 def lacking : List (Name × String) := [
   (n%"AudioTrack", "\
@@ -645,9 +662,9 @@ def lacking : List (Name × String) := [
   (n%"AudioTrackList", "\
   getTrackById length "),
   (n%"CanvasRenderingContext2D", "\
-  fontKerning fontStretch fontVariantCaps imageSmoothingQuality isContextLost lang textRendering "),
+  filter fontKerning fontStretch fontVariantCaps imageSmoothingQuality isContextLost lang textRendering "),
   (n%"Document", "\
-  moveBefore parseHTML "),
+  moveBefore oncontextlost oncontextrestored parseHTML "),
   (n%"DocumentFragment", "\
   moveBefore "),
   (n%"Element", "\
@@ -656,8 +673,14 @@ def lacking : List (Name × String) := [
   AddSearchProvider IsSearchProviderInstalled "),
   (n%"HTMLAreaElement", "\
   hreflang type "),
+  (n%"HTMLBodyElement", "\
+  onpagereveal onpageswap "),
   (n%"HTMLElement", "\
-  accessKeyLabel autocapitalize writingSuggestions "),
+  accessKeyLabel autocapitalize autocorrect enterKeyHint headingOffset headingReset oncontextlost oncontextrestored writingSuggestions "),
+  (n%"HTMLFrameSetElement", "\
+  onpagereveal onpageswap "),
+  (n%"HTMLImageElement", "\
+  controls "),
   (n%"HTMLInputElement", "\
   alpha colorSpace "),
   (n%"HTMLMediaElement", "\
@@ -668,6 +691,8 @@ def lacking : List (Name × String) := [
   playsInline "),
   (n%"ImageData", "\
   colorSpace pixelFormat "),
+  (n%"MessagePort", "\
+  onclose "),
   (n%"MimeType", "\
   description enabledPlugin suffixes type "),
   (n%"Navigator", "\
@@ -678,6 +703,8 @@ def lacking : List (Name × String) := [
   reason toJSON "),
   (n%"NotRestoredReasons", "\
   children id name reasons src toJSON url "),
+  (n%"OffscreenCanvas", "\
+  oncontextlost oncontextrestored "),
   (n%"OffscreenCanvasRenderingContext2D", "\
   filter fontKerning fontStretch fontVariantCaps getContextAttributes imageSmoothingQuality isContextLost lang textRendering "),
   (n%"Origin", "\
@@ -691,6 +718,8 @@ def lacking : List (Name × String) := [
   setDataAttributes "),
   (n%"ShadowRoot", "\
   setHTML "),
+  (n%"TextMetrics", "\
+  emHeightAscent emHeightDescent "),
   (n%"TextTrack", "\
   inBandMetadataTrackDispatchType "),
   (n%"VideoTrack", "\
@@ -700,7 +729,9 @@ def lacking : List (Name × String) := [
   (n%"VisibilityStateEntry", "\
   duration entryType name startTime "),
   (n%"Window", "\
-  external ")]
+  external "),
+  (n%"Worker", "\
+  onmessageerror ")]
 
 /-- What a script can't declare again, or of which nobody knows it. -/
 def fixed : String := "Infinity InstallTrigger NaN chrome document location netscape safari sidebar top undefined webkit window"
@@ -710,95 +741,97 @@ def ofTheGlobal : String := "\
   AbortController AbortPaymentEvent AbortSignal AbsoluteOrientationSensor AbstractRange Accelerometer AggregateError AmbientLightSensor AnalyserNode Animation \
   AnimationEffect AnimationEvent AnimationPlaybackEvent AnimationTimeline AnimationTrigger Array ArrayBuffer AsyncDisposableStack AsyncFunction AsyncGenerator \
   AsyncGeneratorFunction AsyncIterator Atomics Attr Audio AudioBuffer AudioBufferSourceNode AudioContext AudioData AudioDecoder AudioDestinationNode AudioEncoder \
-  AudioListener AudioNode AudioParam AudioParamMap AudioPlaybackStats AudioProcessingEvent AudioScheduledSourceNode AudioSession AudioSinkInfo AudioTrack AudioTrackList \
-  AudioWorklet AudioWorkletGlobalScope AudioWorkletNode AudioWorkletProcessor AuthenticatorAssertionResponse AuthenticatorAttestationResponse AuthenticatorResponse \
-  AutofillEvent BackgroundFetchEvent BackgroundFetchManager BackgroundFetchRecord BackgroundFetchRegistration BackgroundFetchUpdateUIEvent BarProp BarcodeDetector \
-  BaseAudioContext BatteryManager BeforeInstallPromptEvent BeforeUnloadEvent BigInt BigInt64Array BigUint64Array BiquadFilterNode Blob BlobEvent Bluetooth \
-  BluetoothAdvertisingEvent BluetoothCharacteristicProperties BluetoothDevice BluetoothLEScan BluetoothManufacturerDataMap BluetoothRemoteGATTCharacteristic \
-  BluetoothRemoteGATTDescriptor BluetoothRemoteGATTServer BluetoothRemoteGATTService BluetoothServiceDataMap BluetoothUUID Boolean BroadcastChannel \
-  BrowserCaptureMediaStreamTrack BufferedChangeEvent ByteLengthQueuingStrategy CDATASection CSPViolationReportBody CSS CSSAnimation CSSColorValue CSSConditionRule \
-  CSSContainerRule CSSCounterStyleRule CSSCustomMediaRule CSSFontFaceDescriptors CSSFontFaceRule CSSFontFeatureValuesMap CSSFontFeatureValuesRule CSSFontPaletteValuesRule \
-  CSSFunctionDeclarations CSSFunctionDescriptors CSSFunctionRule CSSGroupingRule CSSHSL CSSHWB CSSImageValue CSSImportRule CSSKeyframeRule CSSKeyframesRule \
-  CSSKeywordValue CSSLayerBlockRule CSSLayerStatementRule CSSMarginRule CSSMathClamp CSSMathInvert CSSMathMax CSSMathMin CSSMathNegate CSSMathProduct CSSMathSum \
-  CSSMathValue CSSMatrixComponent CSSMediaRule CSSMixinRule CSSNamespaceRule CSSNestedDeclarations CSSNumericArray CSSNumericValue CSSPageDescriptors CSSPageRule \
-  CSSPerspective CSSPositionTryDescriptors CSSPositionTryRule CSSPositionValue CSSPrimitiveValue CSSPropertyRule CSSPseudoElement CSSRGB CSSRotate CSSRule CSSRuleList \
-  CSSScale CSSScopeRule CSSSkew CSSSkewX CSSSkewY CSSStartingStyleRule CSSStyleDeclaration CSSStyleProperties CSSStyleRule CSSStyleSheet CSSStyleValue CSSSupportsRule \
-  CSSTransformComponent CSSTransformValue CSSTransition CSSTranslate CSSUnitValue CSSUnparsedValue CSSValue CSSValueList CSSVariableReferenceValue CSSViewTransitionRule \
-  Cache CacheStorage CanMakePaymentEvent CanvasCaptureMediaStreamTrack CanvasFilter CanvasGradient CanvasPaintEvent CanvasPattern CanvasRenderingContext2D \
-  CaptureController CaretPosition ChannelMergerNode ChannelSplitterNode ChapterInformation CharacterBoundsUpdateEvent CharacterData Client Clients Clipboard \
-  ClipboardChangeEvent ClipboardEvent ClipboardItem CloseEvent CloseWatcher CommandEvent Comment CompositionEvent CompressionStream ConstantSourceNode ContactAddress \
-  ContactsManager ContentIndex ContentIndexEvent ContentVisibilityAutoStateChangeEvent ConvolverNode CookieChangeEvent CookieStore CookieStoreManager Coordinates \
-  CountQueuingStrategy Counter CrashReportContext CreateMonitor Credential CredentialsContainer CropTarget Crypto CryptoKey CustomElementRegistry CustomEvent \
-  CustomStateSet DOMError DOMException DOMImplementation DOMMatrix DOMMatrixReadOnly DOMParser DOMPoint DOMPointReadOnly DOMQuad DOMRect DOMRectList DOMRectReadOnly \
-  DOMStringList DOMStringMap DOMTokenList DataCue DataTransfer DataTransferItem DataTransferItemList DataView Date DecompressionStream DedicatedWorkerGlobalScope \
-  DelayNode DelegatedInkTrailPresenter DeprecationReportBody DeviceMotionEvent DeviceMotionEventAcceleration DeviceMotionEventRotationRate DeviceOrientationEvent \
-  DevicePosture DigitalCredential Directory DisposableStack Document DocumentFragment DocumentPictureInPicture DocumentPictureInPictureEvent DocumentTimeline DocumentType \
-  DragEvent DynamicsCompressorNode EditContext Element ElementGeometryUpdateEvent ElementImage ElementInternals EncodedAudioChunk EncodedVideoChunk \
-  EnterPictureInPictureEvent Error ErrorEvent EvalError Event EventCounts EventListener EventSource EventTarget ExtendableCookieChangeEvent ExtendableEvent \
-  ExtendableMessageEvent External EyeDropper FaceDetector FeaturePolicy FederatedCredential Fence FencedFrameConfig FetchEvent FetchLaterResult File FileList FileReader \
-  FileReaderSync FileSystem FileSystemDirectoryEntry FileSystemDirectoryHandle FileSystemDirectoryReader FileSystemEntry FileSystemFileEntry FileSystemFileHandle \
-  FileSystemHandle FileSystemObserver FileSystemSync FileSystemSyncAccessHandle FileSystemWritableFileStream FinalizationRegistry Float16Array Float32Array Float64Array \
-  FocusEvent FontData FontFace FontFaceSet FontFaceSetLoadEvent FormData FormDataEvent FragmentDirective Function GPU GPUAdapter GPUAdapterInfo GPUBindGroup \
-  GPUBindGroupLayout GPUBuffer GPUBufferUsage GPUCanvasContext GPUColorWrite GPUCommandBuffer GPUCommandEncoder GPUCompilationInfo GPUCompilationMessage \
-  GPUComputePassEncoder GPUComputePipeline GPUDevice GPUDeviceLostInfo GPUError GPUExternalTexture GPUInternalError GPUMapMode GPUOutOfMemoryError GPUPipelineError \
-  GPUPipelineLayout GPUQuerySet GPUQueue GPURenderBundle GPURenderBundleEncoder GPURenderPassEncoder GPURenderPipeline GPUSampler GPUShaderModule GPUShaderStage \
-  GPUSupportedFeatures GPUSupportedLimits GPUTexture GPUTextureUsage GPUTextureView GPUUncapturedErrorEvent GPUValidationError GainNode Gamepad GamepadButton GamepadEvent \
-  GamepadHapticActuator GamepadPose Generator GeneratorFunction Geolocation GeolocationCoordinates GeolocationPosition GeolocationPositionError GestureEvent GravitySensor \
-  Gyroscope HID HIDConnectionEvent HIDDevice HIDInputReportEvent HMDVRDevice HTMLAllCollection HTMLAnchorElement HTMLAreaElement HTMLAudioElement HTMLBRElement \
-  HTMLBaseElement HTMLBodyElement HTMLButtonElement HTMLCameraElement HTMLCanvasElement HTMLCollection HTMLDListElement HTMLDataElement HTMLDataListElement \
-  HTMLDetailsElement HTMLDialogElement HTMLDirectoryElement HTMLDivElement HTMLDocument HTMLElement HTMLEmbedElement HTMLFencedFrameElement HTMLFieldSetElement \
-  HTMLFontElement HTMLFormControlsCollection HTMLFormElement HTMLFrameElement HTMLFrameSetElement HTMLGeolocationElement HTMLHRElement HTMLHeadElement HTMLHeadingElement \
-  HTMLHtmlElement HTMLIFrameElement HTMLImageElement HTMLInputElement HTMLInstallElement HTMLLIElement HTMLLabelElement HTMLLegendElement HTMLLinkElement HTMLMapElement \
-  HTMLMarqueeElement HTMLMediaElement HTMLMenuElement HTMLMetaElement HTMLMeterElement HTMLMicrophoneElement HTMLModElement HTMLModelElement HTMLOListElement \
-  HTMLObjectElement HTMLOptGroupElement HTMLOptionElement HTMLOptionsCollection HTMLOutputElement HTMLParagraphElement HTMLParamElement HTMLPictureElement HTMLPreElement \
-  HTMLProgressElement HTMLQuoteElement HTMLScriptElement HTMLSelectElement HTMLSelectedContentElement HTMLSlotElement HTMLSourceElement HTMLSpanElement HTMLStyleElement \
-  HTMLTableCaptionElement HTMLTableCellElement HTMLTableColElement HTMLTableElement HTMLTableRowElement HTMLTableSectionElement HTMLTemplateElement HTMLTextAreaElement \
-  HTMLTimeElement HTMLTitleElement HTMLTrackElement HTMLUListElement HTMLUnknownElement HTMLUserMediaElement HTMLVideoElement HandwritingStroke HashChangeEvent Headers \
-  Highlight HighlightRegistry History IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex IDBKeyRange IDBObjectStore IDBOpenDBRequest IDBRecord IDBRequest \
-  IDBTransaction IDBVersionChangeEvent IIRFilterNode IdentityCredential IdentityCredentialError IdentityProvider IdleDeadline IdleDetector Image ImageBitmap \
-  ImageBitmapRenderingContext ImageCapture ImageData ImageDecoder ImageTrack ImageTrackList Infinity Ink InputDeviceCapabilities InputDeviceInfo InputEvent InstallEvent \
-  InstallResultEvent InstallTrigger Int16Array Int32Array Int8Array InteractionContentfulPaint InterestEvent InternalError IntersectionObserver IntersectionObserverEntry \
-  InterventionReportBody Intl Iterator JSON Keyboard KeyboardEvent KeyboardLayoutMap KeyframeEffect LanguageDetector LanguageModel LanguageModelToolCall \
+  AudioListener AudioNode AudioParam AudioParamMap AudioPlaybackStats AudioProcessingEvent AudioScheduledSourceNode AudioSession AudioSinkInfo AudioTrack \
+  AudioTrackConfiguration AudioTrackList AudioWorklet AudioWorkletGlobalScope AudioWorkletNode AudioWorkletProcessor AuthenticatorAssertionResponse \
+  AuthenticatorAttestationResponse AuthenticatorResponse AutofillEvent BackgroundFetchEvent BackgroundFetchManager BackgroundFetchRecord BackgroundFetchRegistration \
+  BackgroundFetchUpdateUIEvent BarProp BarcodeDetector BaseAudioContext BatteryManager BeforeInstallPromptEvent BeforeUnloadEvent BigInt BigInt64Array BigUint64Array \
+  BiquadFilterNode Blob BlobEvent Bluetooth BluetoothAdvertisingEvent BluetoothCharacteristicProperties BluetoothDevice BluetoothLEScan BluetoothManufacturerDataMap \
+  BluetoothRemoteGATTCharacteristic BluetoothRemoteGATTDescriptor BluetoothRemoteGATTServer BluetoothRemoteGATTService BluetoothServiceDataMap BluetoothUUID Boolean \
+  BroadcastChannel BrowserCaptureMediaStreamTrack BufferedChangeEvent ByteLengthQueuingStrategy CDATASection CSPViolationReportBody CSS CSSAnimation CSSColorValue \
+  CSSConditionRule CSSContainerRule CSSCounterStyleRule CSSCustomMediaRule CSSFontFaceDescriptors CSSFontFaceRule CSSFontFeatureValuesMap CSSFontFeatureValuesRule \
+  CSSFontPaletteValuesRule CSSFunctionDeclarations CSSFunctionDescriptors CSSFunctionRule CSSGroupingRule CSSHSL CSSHWB CSSImageValue CSSImportRule CSSKeyframeRule \
+  CSSKeyframesRule CSSKeywordValue CSSLayerBlockRule CSSLayerStatementRule CSSMarginRule CSSMathClamp CSSMathInvert CSSMathMax CSSMathMin CSSMathNegate CSSMathProduct \
+  CSSMathSum CSSMathValue CSSMatrixComponent CSSMediaRule CSSMixinRule CSSMozDocumentRule CSSNamespaceRule CSSNestedDeclarations CSSNumericArray CSSNumericValue \
+  CSSPageDescriptors CSSPageRule CSSPerspective CSSPositionTryDescriptors CSSPositionTryRule CSSPositionValue CSSPrimitiveValue CSSPropertyRule CSSPseudoElement CSSRGB \
+  CSSRotate CSSRule CSSRuleList CSSScale CSSScopeRule CSSSkew CSSSkewX CSSSkewY CSSStartingStyleRule CSSStyleDeclaration CSSStyleProperties CSSStyleRule CSSStyleSheet \
+  CSSStyleValue CSSSupportsRule CSSTransformComponent CSSTransformValue CSSTransition CSSTranslate CSSUnitValue CSSUnparsedValue CSSValue CSSValueList \
+  CSSVariableReferenceValue CSSViewTransitionRule Cache CacheStorage CameraMovedEvent CanMakePaymentEvent CanvasCaptureMediaStream CanvasCaptureMediaStreamTrack \
+  CanvasFilter CanvasGradient CanvasPaintEvent CanvasPattern CanvasRenderingContext2D CaptureController CaretPosition ChannelMergerNode ChannelSplitterNode \
+  ChapterInformation CharacterBoundsUpdateEvent CharacterData Client Clients Clipboard ClipboardChangeEvent ClipboardEvent ClipboardItem CloseEvent CloseWatcher \
+  CommandEvent Comment CompositionEvent CompressionStream ConstantSourceNode ContactAddress ContactsManager ContentIndex ContentIndexEvent \
+  ContentVisibilityAutoStateChangeEvent ConvolverNode CookieChangeEvent CookieStore CookieStoreManager Coordinates CountQueuingStrategy Counter CrashReportContext \
+  CreateMonitor Credential CredentialsContainer CropTarget Crypto CryptoKey CustomElementRegistry CustomEvent CustomStateSet DOMError DOMException DOMImplementation \
+  DOMMatrix DOMMatrixReadOnly DOMParser DOMPoint DOMPointReadOnly DOMQuad DOMRect DOMRectList DOMRectReadOnly DOMStringList DOMStringMap DOMTokenList DataCue DataTransfer \
+  DataTransferItem DataTransferItemList DataView Date DecompressionStream DedicatedWorkerGlobalScope DelayNode DelegatedInkTrailPresenter DeprecationReportBody \
+  DeviceMotionEvent DeviceMotionEventAcceleration DeviceMotionEventRotationRate DeviceOrientationEvent DevicePosture DigitalCredential Directory DisposableStack Document \
+  DocumentFragment DocumentPictureInPicture DocumentPictureInPictureEvent DocumentTimeline DocumentType DragEvent DynamicsCompressorNode EditContext Element \
+  ElementGeometryUpdateEvent ElementImage ElementInternals EncodedAudioChunk EncodedVideoChunk EnterPictureInPictureEvent Error ErrorEvent EvalError Event EventCounts \
+  EventListener EventSource EventTarget ExtendableCookieChangeEvent ExtendableEvent ExtendableMessageEvent External EyeDropper FaceDetector FeaturePolicy \
+  FederatedCredential Fence FencedFrameConfig FetchEvent FetchLaterResult File FileList FileReader FileReaderSync FileSystem FileSystemDirectoryEntry \
+  FileSystemDirectoryHandle FileSystemDirectoryReader FileSystemEntry FileSystemFileEntry FileSystemFileHandle FileSystemHandle FileSystemObserver FileSystemSync \
+  FileSystemSyncAccessHandle FileSystemWritableFileStream FinalizationRegistry Float16Array Float32Array Float64Array FocusEvent FontData FontFace FontFaceSet \
+  FontFaceSetLoadEvent FormData FormDataEvent FragmentDirective Function GPU GPUAdapter GPUAdapterInfo GPUBindGroup GPUBindGroupLayout GPUBuffer GPUBufferUsage \
+  GPUCanvasContext GPUColorWrite GPUCommandBuffer GPUCommandEncoder GPUCompilationInfo GPUCompilationMessage GPUComputePassEncoder GPUComputePipeline GPUDevice \
+  GPUDeviceLostInfo GPUError GPUExternalTexture GPUInternalError GPUMapMode GPUOutOfMemoryError GPUPipelineError GPUPipelineLayout GPUQuerySet GPUQueue GPURenderBundle \
+  GPURenderBundleEncoder GPURenderPassEncoder GPURenderPipeline GPUSampler GPUShaderModule GPUShaderStage GPUSupportedFeatures GPUSupportedLimits GPUTexture \
+  GPUTextureUsage GPUTextureView GPUUncapturedErrorEvent GPUValidationError GainNode Gamepad GamepadButton GamepadEvent GamepadHapticActuator GamepadPose Generator \
+  GeneratorFunction Geolocation GeolocationCoordinates GeolocationPosition GeolocationPositionError GestureEvent GravitySensor Gyroscope HID HIDConnectionEvent HIDDevice \
+  HIDInputReportEvent HMDVRDevice HTMLAllCollection HTMLAnchorElement HTMLAreaElement HTMLAudioElement HTMLBRElement HTMLBaseElement HTMLBodyElement HTMLButtonElement \
+  HTMLCameraElement HTMLCanvasElement HTMLCollection HTMLDListElement HTMLDataElement HTMLDataListElement HTMLDetailsElement HTMLDialogElement HTMLDirectoryElement \
+  HTMLDivElement HTMLDocument HTMLElement HTMLEmbedElement HTMLFencedFrameElement HTMLFieldSetElement HTMLFontElement HTMLFormControlsCollection HTMLFormElement \
+  HTMLFrameElement HTMLFrameSetElement HTMLGeolocationElement HTMLHRElement HTMLHeadElement HTMLHeadingElement HTMLHtmlElement HTMLIFrameElement HTMLImageElement \
+  HTMLInputElement HTMLInstallElement HTMLLIElement HTMLLabelElement HTMLLegendElement HTMLLinkElement HTMLMapElement HTMLMarqueeElement HTMLMediaElement HTMLMenuElement \
+  HTMLMetaElement HTMLMeterElement HTMLMicrophoneElement HTMLModElement HTMLModelElement HTMLOListElement HTMLObjectElement HTMLOptGroupElement HTMLOptionElement \
+  HTMLOptionsCollection HTMLOutputElement HTMLParagraphElement HTMLParamElement HTMLPictureElement HTMLPreElement HTMLProgressElement HTMLQuoteElement HTMLScriptElement \
+  HTMLSelectElement HTMLSelectedContentElement HTMLSlotElement HTMLSourceElement HTMLSpanElement HTMLStyleElement HTMLTableCaptionElement HTMLTableCellElement \
+  HTMLTableColElement HTMLTableElement HTMLTableRowElement HTMLTableSectionElement HTMLTemplateElement HTMLTextAreaElement HTMLTimeElement HTMLTitleElement \
+  HTMLTrackElement HTMLUListElement HTMLUnknownElement HTMLUserMediaElement HTMLVideoElement HandwritingStroke HashChangeEvent Headers Highlight HighlightRegistry History \
+  IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex IDBKeyRange IDBObjectStore IDBOpenDBRequest IDBRecord IDBRequest IDBTransaction IDBVersionChangeEvent \
+  IIRFilterNode IdentityCredential IdentityCredentialError IdentityProvider IdleDeadline IdleDetector Image ImageBitmap ImageBitmapRenderingContext ImageCapture ImageData \
+  ImageDecoder ImageTrack ImageTrackList Infinity Ink InputDeviceCapabilities InputDeviceInfo InputEvent InstallEvent InstallResultEvent InstallTrigger Int16Array \
+  Int32Array Int8Array IntegrityViolationReportBody InteractionContentfulPaint InterestEvent InternalError IntersectionObserver IntersectionObserverEntry \
+  InterventionReportBody Intl Iterator JSON KeyEvent Keyboard KeyboardEvent KeyboardLayoutMap KeyframeEffect LanguageDetector LanguageModel LanguageModelToolCall \
   LanguageModelToolError LanguageModelToolSuccess LargestContentfulPaint LaunchParams LaunchQueue LayoutShift LayoutShiftAttribution LinearAccelerationSensor Location \
   Lock LockManager MIDIAccess MIDIConnectionEvent MIDIInput MIDIInputMap MIDIMessageEvent MIDIOutput MIDIOutputMap MIDIPort ML MLContext MLGraph MLGraphBuilder MLOperand \
-  MLTensor Magnetometer ManagedMediaSource ManagedSourceBuffer Map Math MathMLAnchorElement MathMLElement MediaCapabilities MediaController MediaDeviceInfo MediaDevices \
-  MediaElementAudioSourceNode MediaEncryptedEvent MediaError MediaKeyMessageEvent MediaKeySession MediaKeyStatusMap MediaKeySystemAccess MediaKeys MediaList MediaMetadata \
-  MediaQueryList MediaQueryListEvent MediaRecorder MediaRecorderErrorEvent MediaSession MediaSource MediaSourceHandle MediaStream MediaStreamAudioDestinationNode \
-  MediaStreamAudioSourceNode MediaStreamEvent MediaStreamTrack MediaStreamTrackAudioSourceNode MediaStreamTrackAudioStats MediaStreamTrackEvent MediaStreamTrackGenerator \
-  MediaStreamTrackHandle MediaStreamTrackProcessor MediaStreamTrackVideoStats MerchantValidationEvent MessageChannel MessageEvent MessagePort Metadata MimeType \
-  MimeTypeArray MouseEvent MouseScrollEvent MutationEvent MutationObserver MutationRecord NDEFMessage NDEFReader NDEFReadingEvent NDEFRecord NaN NamedNodeMap \
-  NavigateEvent Navigation NavigationActivation NavigationCurrentEntryChangeEvent NavigationDestination NavigationHistoryEntry NavigationPrecommitController \
-  NavigationPreloadManager NavigationTransition Navigator NavigatorLogin NavigatorManagedData NavigatorUAData NetworkInformation Node NodeFilter NodeIterator NodeList \
-  NodeRange NotRestoredReasonDetails NotRestoredReasons Notification NotificationEvent Number OTPCredential Object Observable OfflineAudioCompletionEvent \
-  OfflineAudioContext OffscreenCanvas OffscreenCanvasRenderingContext2D Option OrientationSensor Origin OscillatorNode OverconstrainedError OverscrollEvent PERSISTENT \
-  PageRevealEvent PageSwapEvent PageTransitionEvent PaintRenderingContext2D PaintSize PaintWorkletGlobalScope PannerNode PasswordCredential Path2D PaymentAddress \
-  PaymentManager PaymentMethodChangeEvent PaymentRequest PaymentRequestEvent PaymentRequestUpdateEvent PaymentResponse Performance PerformanceContainerTiming \
-  PerformanceElementTiming PerformanceEntry PerformanceEventTiming PerformanceLongAnimationFrameTiming PerformanceLongTaskTiming PerformanceMark PerformanceMeasure \
-  PerformanceNavigation PerformanceNavigationTiming PerformanceObserver PerformanceObserverEntryList PerformancePaintTiming PerformanceResourceTiming \
-  PerformanceScriptTiming PerformanceServerTiming PerformanceSoftNavigation PerformanceTiming PerformanceTimingConfidence PeriodicSyncEvent PeriodicSyncManager \
-  PeriodicWave PermissionStatus Permissions PermissionsPolicy PictureInPictureEvent PictureInPictureWindow Plugin PluginArray PointerEvent Policy PopStateEvent \
-  PositionError PositionSensorVRDevice PreferenceManager PreferenceObject Presentation PresentationAvailability PresentationConnection \
-  PresentationConnectionAvailableEvent PresentationConnectionCloseEvent PresentationConnectionList PresentationReceiver PresentationRequest PressureObserver \
-  PressureRecord ProcessingInstruction Profiler ProgressEvent Promise PromiseRejectionEvent ProtectedAudience Proxy PublicKeyCredential PushEvent PushManager \
-  PushMessageData PushSubscription PushSubscriptionChangeEvent PushSubscriptionOptions QuotaExceededError RGBColor RTCCertificate RTCDTMFSender RTCDTMFToneChangeEvent \
-  RTCDataChannel RTCDataChannelEvent RTCDtlsTransport RTCEncodedAudioFrame RTCEncodedVideoFrame RTCError RTCErrorEvent RTCIceCandidate RTCIceCandidatePair RTCIceTransport \
-  RTCIdentityAssertion RTCPeerConnection RTCPeerConnectionIceErrorEvent RTCPeerConnectionIceEvent RTCRtpReceiver RTCRtpScriptTransform RTCRtpScriptTransformer \
-  RTCRtpSender RTCRtpTransceiver RTCSctpTransport RTCSessionDescription RTCStatsReport RTCTrackEvent RTCTransformEvent RadioNodeList Range RangeError \
-  ReadableByteStreamController ReadableStream ReadableStreamBYOBReader ReadableStreamBYOBRequest ReadableStreamDefaultController ReadableStreamDefaultReader Rect \
-  ReferenceError Reflect RegExp RelativeOrientationSensor RemotePlayback Report ReportBody ReportingObserver Request ResizeObserver ResizeObserverEntry ResizeObserverSize \
-  Response RestrictionTarget SVGAElement SVGAngle SVGAnimateElement SVGAnimateMotionElement SVGAnimateTransformElement SVGAnimatedAngle SVGAnimatedBoolean \
-  SVGAnimatedEnumeration SVGAnimatedInteger SVGAnimatedLength SVGAnimatedLengthList SVGAnimatedNumber SVGAnimatedNumberList SVGAnimatedPreserveAspectRatio SVGAnimatedRect \
-  SVGAnimatedString SVGAnimatedTransformList SVGAnimationElement SVGCircleElement SVGClipPathElement SVGComponentTransferFunctionElement SVGDefsElement SVGDescElement \
-  SVGElement SVGEllipseElement SVGFEBlendElement SVGFEColorMatrixElement SVGFEComponentTransferElement SVGFECompositeElement SVGFEConvolveMatrixElement \
-  SVGFEDiffuseLightingElement SVGFEDisplacementMapElement SVGFEDistantLightElement SVGFEDropShadowElement SVGFEFloodElement SVGFEFuncAElement SVGFEFuncBElement \
-  SVGFEFuncGElement SVGFEFuncRElement SVGFEGaussianBlurElement SVGFEImageElement SVGFEMergeElement SVGFEMergeNodeElement SVGFEMorphologyElement SVGFEOffsetElement \
-  SVGFEPointLightElement SVGFESpecularLightingElement SVGFESpotLightElement SVGFETileElement SVGFETurbulenceElement SVGFilterElement SVGForeignObjectElement SVGGElement \
-  SVGGeometryElement SVGGradientElement SVGGraphicsElement SVGImageElement SVGLength SVGLengthList SVGLineElement SVGLinearGradientElement SVGMPathElement \
-  SVGMarkerElement SVGMaskElement SVGMatrix SVGMetadataElement SVGNumber SVGNumberList SVGPathElement SVGPatternElement SVGPoint SVGPointList SVGPolygonElement \
-  SVGPolylineElement SVGPreserveAspectRatio SVGRadialGradientElement SVGRect SVGRectElement SVGSVGElement SVGScriptElement SVGSetElement SVGStopElement SVGStringList \
-  SVGStyleElement SVGSwitchElement SVGSymbolElement SVGTSpanElement SVGTextContentElement SVGTextElement SVGTextPathElement SVGTextPositioningElement SVGTitleElement \
-  SVGTransform SVGTransformList SVGUnitTypes SVGUseElement SVGViewElement Sanitizer Scheduler Scheduling Screen ScreenDetailed ScreenDetails ScreenOrientation \
-  ScriptProcessorNode ScrollTimeline SecurityPolicyViolationEvent Selection Sensor SensorErrorEvent Serial SerialPort ServiceWorker ServiceWorkerContainer \
+  MLTensor Magnetometer ManagedMediaSource ManagedSourceBuffer Map Math MathMLAnchorElement MathMLElement MathMLMathElement MediaCapabilities MediaController \
+  MediaDeviceInfo MediaDevices MediaElementAudioSourceNode MediaEncryptedEvent MediaError MediaKeyError MediaKeyMessageEvent MediaKeySession MediaKeyStatusMap \
+  MediaKeySystemAccess MediaKeys MediaList MediaMetadata MediaQueryList MediaQueryListEvent MediaRecorder MediaRecorderErrorEvent MediaSession MediaSource \
+  MediaSourceHandle MediaStream MediaStreamAudioDestinationNode MediaStreamAudioSourceNode MediaStreamEvent MediaStreamTrack MediaStreamTrackAudioSourceNode \
+  MediaStreamTrackAudioStats MediaStreamTrackEvent MediaStreamTrackGenerator MediaStreamTrackHandle MediaStreamTrackProcessor MediaStreamTrackVideoStats \
+  MerchantValidationEvent MessageChannel MessageEvent MessagePort Metadata MimeType MimeTypeArray MouseEvent MouseScrollEvent MutationEvent MutationObserver \
+  MutationRecord NDEFMessage NDEFReader NDEFReadingEvent NDEFRecord NaN NamedNodeMap NavigateEvent Navigation NavigationActivation NavigationCurrentEntryChangeEvent \
+  NavigationDestination NavigationHistoryEntry NavigationPrecommitController NavigationPreloadManager NavigationTransition Navigator NavigatorLogin NavigatorManagedData \
+  NavigatorUAData NetworkInformation Node NodeFilter NodeIterator NodeList NodeRange NotRestoredReasonDetails NotRestoredReasons Notification NotificationEvent Number \
+  OTPCredential Object Observable OfflineAudioCompletionEvent OfflineAudioContext OffscreenCanvas OffscreenCanvasRenderingContext2D OpaqueRange Option OrientationSensor \
+  Origin OscillatorNode OverconstrainedError OverconstrainedErrorEvent OverscrollEvent PERSISTENT PageRevealEvent PageSwapEvent PageTransitionEvent \
+  PaintRenderingContext2D PaintRequest PaintRequestList PaintSize PaintWorkletGlobalScope PannerNode PasswordCredential Path2D PaymentAddress PaymentManager \
+  PaymentMethodChangeEvent PaymentRequest PaymentRequestEvent PaymentRequestUpdateEvent PaymentResponse Performance PerformanceContainerTiming PerformanceElementTiming \
+  PerformanceEntry PerformanceEventTiming PerformanceLongAnimationFrameTiming PerformanceLongTaskTiming PerformanceMark PerformanceMeasure PerformanceNavigation \
+  PerformanceNavigationTiming PerformanceObserver PerformanceObserverEntryList PerformancePaintTiming PerformanceResourceTiming PerformanceScriptTiming \
+  PerformanceServerTiming PerformanceSoftNavigation PerformanceTiming PerformanceTimingConfidence PeriodicSyncEvent PeriodicSyncManager PeriodicWave PermissionStatus \
+  Permissions PermissionsPolicy PictureInPictureEvent PictureInPictureWindow Plugin PluginArray PointerEvent Policy PopStateEvent PopupBlockedEvent PositionError \
+  PositionSensorVRDevice PreferenceManager PreferenceObject Presentation PresentationAvailability PresentationConnection PresentationConnectionAvailableEvent \
+  PresentationConnectionCloseEvent PresentationConnectionList PresentationReceiver PresentationRequest PressureObserver PressureRecord ProcessingInstruction Profiler \
+  ProgressEvent Promise PromiseRejectionEvent ProtectedAudience Proxy PublicKeyCredential PushEvent PushManager PushMessageData PushSubscription \
+  PushSubscriptionChangeEvent PushSubscriptionOptions QuotaExceededError RGBColor RTCCertificate RTCDTMFSender RTCDTMFToneChangeEvent RTCDataChannel RTCDataChannelEvent \
+  RTCDtlsTransport RTCEncodedAudioFrame RTCEncodedVideoFrame RTCError RTCErrorEvent RTCIceCandidate RTCIceCandidatePair RTCIceTransport RTCIdentityAssertion \
+  RTCPeerConnection RTCPeerConnectionIceErrorEvent RTCPeerConnectionIceEvent RTCRtpReceiver RTCRtpScriptTransform RTCRtpScriptTransformer RTCRtpSender RTCRtpTransceiver \
+  RTCSctpTransport RTCSessionDescription RTCStatsReport RTCTrackEvent RTCTransformEvent RadioNodeList Range RangeError ReadableByteStreamController ReadableStream \
+  ReadableStreamBYOBReader ReadableStreamBYOBRequest ReadableStreamDefaultController ReadableStreamDefaultReader Rect ReferenceError Reflect RegExp \
+  RelativeOrientationSensor RemotePlayback Report ReportBody ReportingObserver Request ResizeObserver ResizeObserverEntry ResizeObserverSize Response RestrictionTarget \
+  SQLTransaction SVGAElement SVGAngle SVGAnimateElement SVGAnimateMotionElement SVGAnimateTransformElement SVGAnimatedAngle SVGAnimatedBoolean SVGAnimatedEnumeration \
+  SVGAnimatedInteger SVGAnimatedLength SVGAnimatedLengthList SVGAnimatedNumber SVGAnimatedNumberList SVGAnimatedPreserveAspectRatio SVGAnimatedRect SVGAnimatedString \
+  SVGAnimatedTransformList SVGAnimationElement SVGCircleElement SVGClipPathElement SVGComponentTransferFunctionElement SVGDefsElement SVGDescElement SVGElement \
+  SVGEllipseElement SVGFEBlendElement SVGFEColorMatrixElement SVGFEComponentTransferElement SVGFECompositeElement SVGFEConvolveMatrixElement SVGFEDiffuseLightingElement \
+  SVGFEDisplacementMapElement SVGFEDistantLightElement SVGFEDropShadowElement SVGFEFloodElement SVGFEFuncAElement SVGFEFuncBElement SVGFEFuncGElement SVGFEFuncRElement \
+  SVGFEGaussianBlurElement SVGFEImageElement SVGFEMergeElement SVGFEMergeNodeElement SVGFEMorphologyElement SVGFEOffsetElement SVGFEPointLightElement \
+  SVGFESpecularLightingElement SVGFESpotLightElement SVGFETileElement SVGFETurbulenceElement SVGFilterElement SVGForeignObjectElement SVGGElement SVGGeometryElement \
+  SVGGradientElement SVGGraphicsElement SVGImageElement SVGLength SVGLengthList SVGLineElement SVGLinearGradientElement SVGMPathElement SVGMarkerElement SVGMaskElement \
+  SVGMatrix SVGMetadataElement SVGNumber SVGNumberList SVGPathElement SVGPatternElement SVGPoint SVGPointList SVGPolygonElement SVGPolylineElement SVGPreserveAspectRatio \
+  SVGRadialGradientElement SVGRect SVGRectElement SVGSVGElement SVGScriptElement SVGSetElement SVGStopElement SVGStringList SVGStyleElement SVGSwitchElement \
+  SVGSymbolElement SVGTSpanElement SVGTextContentElement SVGTextElement SVGTextPathElement SVGTextPositioningElement SVGTitleElement SVGTransform SVGTransformList \
+  SVGUnitTypes SVGUseElement SVGViewElement SVGViewSpec Sanitizer Scheduler Scheduling Screen ScreenDetailed ScreenDetails ScreenOrientation ScriptProcessorNode \
+  ScrollAreaEvent ScrollTimeline SecurityPolicyViolationEvent Selection Sensor SensorErrorEvent Serial SerialPort ServiceWorker ServiceWorkerContainer \
   ServiceWorkerGlobalScope ServiceWorkerRegistration Set ShadowRoot SharedArrayBuffer SharedStorage SharedStorageAppendMethod SharedStorageClearMethod \
   SharedStorageDeleteMethod SharedStorageModifierMethod SharedStorageSetMethod SharedStorageWorklet SharedStorageWorkletGlobalScope SharedWorker SharedWorkerGlobalScope \
   SnapEvent SourceBuffer SourceBufferList SpeechGrammar SpeechGrammarList SpeechRecognition SpeechRecognitionAlternative SpeechRecognitionErrorEvent \
@@ -811,56 +844,59 @@ def ofTheGlobal : String := "\
   TransformStreamDefaultController TransitionEvent Translator TreeWalker TrustedHTML TrustedHTMLParserOptions TrustedScript TrustedScriptURL TrustedTypePolicy \
   TrustedTypePolicyFactory TypeError TypedArray UIEvent URIError URL URLPattern URLSearchParams USB USBAlternateInterface USBConfiguration USBConnectionEvent USBDevice \
   USBEndpoint USBInTransferResult USBInterface USBIsochronousInTransferPacket USBIsochronousInTransferResult USBIsochronousOutTransferPacket \
-  USBIsochronousOutTransferResult USBOutTransferResult Uint16Array Uint32Array Uint8Array Uint8ClampedArray UserActivation VRDisplay VRDisplayCapabilities VRDisplayEvent \
-  VREyeParameters VRFieldOfView VRFrameData VRPose VRStageParameters VTTCue VTTRegion ValidityState VideoColorSpace VideoDecoder VideoEncoder VideoFrame \
-  VideoPlaybackQuality VideoTrack VideoTrackGenerator VideoTrackList ViewTimeline ViewTransition ViewTransitionTypeSet Viewport VirtualKeyboard VisibilityStateEntry \
-  VisualViewport WGSLLanguageFeatures WakeLock WakeLockSentinel WaveShaperNode WeakMap WeakRef WeakSet WebAssembly WebGL2RenderingContext WebGLActiveInfo WebGLBuffer \
-  WebGLContextEvent WebGLFramebuffer WebGLObject WebGLProgram WebGLQuery WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader WebGLShaderPrecisionFormat \
-  WebGLSync WebGLTexture WebGLTimerQueryEXT WebGLTransformFeedback WebGLUniformLocation WebGLVertexArrayObject WebGLVertexArrayObjectOES WebKitAnimationEvent \
-  WebKitCSSMatrix WebKitMutationObserver WebKitPoint WebKitTransitionEvent WebSocket WebSocketError WebSocketStream WebTransport WebTransportBidirectionalStream \
+  USBIsochronousOutTransferResult USBOutTransferResult Uint16Array Uint32Array Uint8Array Uint8ClampedArray UserActivation UserMessageHandler UserMessageHandlersNamespace \
+  VRDisplay VRDisplayCapabilities VRDisplayEvent VREyeParameters VRFieldOfView VRFrameData VRPose VRStageParameters VTTCue VTTRegion ValidityState VideoColorSpace \
+  VideoDecoder VideoEncoder VideoFrame VideoPlaybackQuality VideoTrack VideoTrackConfiguration VideoTrackGenerator VideoTrackList ViewTimeline ViewTransition \
+  ViewTransitionTypeSet Viewport VirtualKeyboard VirtualKeyboardGeometryChangeEvent VisibilityStateEntry VisualViewport WGSLLanguageFeatures WakeLock WakeLockSentinel \
+  WaveShaperNode WeakMap WeakRef WeakSet WebAssembly WebAuthnOperationException WebGL2RenderingContext WebGLActiveInfo WebGLBuffer WebGLContextEvent WebGLFramebuffer \
+  WebGLObject WebGLProgram WebGLQuery WebGLRenderbuffer WebGLRenderingContext WebGLSampler WebGLShader WebGLShaderPrecisionFormat WebGLSync WebGLTexture \
+  WebGLTimerQueryEXT WebGLTransformFeedback WebGLUniformLocation WebGLVertexArrayObject WebGLVertexArrayObjectOES WebKitAnimationEvent WebKitCSSMatrix \
+  WebKitMutationObserver WebKitNamespace WebKitPoint WebKitTransitionEvent WebSocket WebSocketError WebSocketStream WebTransport WebTransportBidirectionalStream \
   WebTransportDatagramDuplexStream WebTransportDatagramsWritable WebTransportError WebTransportReceiveStream WebTransportSendGroup WebTransportSendStream WheelEvent \
   Window WindowClient WindowControlsOverlay WindowControlsOverlayGeometryChangeEvent Worker WorkerGlobalScope WorkerLocation WorkerNavigator Worklet WorkletGlobalScope \
-  WorkletPerformance WritableStream WritableStreamDefaultController WritableStreamDefaultWriter XMLDocument XMLHttpRequest XMLHttpRequestEventTarget XMLHttpRequestUpload \
-  XMLSerializer XPathEvaluator XPathExpression XPathNSResolver XPathResult XRAnchor XRAnchorSet XRBody XRBodySpace XRBoundedReferenceSpace XRCPUDepthInformation XRCamera \
-  XRCompositionLayer XRCubeLayer XRCylinderLayer XRDepthInformation XREquirectLayer XRFrame XRGPUBinding XRGPUSubImage XRHand XRHitTestResult XRHitTestSource \
-  XRInputSource XRInputSourceArray XRInputSourceEvent XRInputSourcesChangeEvent XRJointPose XRJointSpace XRLayer XRLayerEvent XRLightEstimate XRLightProbe XRMediaBinding \
-  XRMesh XRMeshSet XRPlane XRPlaneSet XRPose XRProjectionLayer XRQuadLayer XRRay XRReferenceSpace XRReferenceSpaceEvent XRRenderState XRRigidTransform XRSession \
-  XRSessionEvent XRSpace XRSubImage XRSystem XRTransientInputHitTestResult XRTransientInputHitTestSource XRView XRViewerPose XRViewport XRVisibilityMaskChangeEvent \
-  XRWebGLBinding XRWebGLDepthInformation XRWebGLLayer XRWebGLSubImage XSLTProcessor addEventListener alert atob blur btoa caches cancelAnimationFrame cancelIdleCallback \
-  captureEvents chrome clearInterval clearTimeout clientInformation close closed confirm console cookieStore crashReport createImageBitmap credentialless \
-  crossOriginIsolated crypto customElements decodeURI decodeURIComponent defaultStatus defaultstatus devicePixelRatio dispatchEvent document documentPictureInPicture dump \
-  encodeURI encodeURIComponent escape eval event external fence fetch fetchLater find focus frameElement frames fullScreen getComputedStyle getDefaultComputedStyle \
-  getDigitalGoodsService getScreenDetails getSelection globalThis history indexedDB innerHeight innerWidth isFinite isNaN isSecureContext launchQueue length localStorage \
-  location locationbar matchMedia maximize menubar minimize moveBy moveTo mozIndexedDB mozInnerScreenX mozInnerScreenY mozNotification mozRTCIceCandidate \
-  mozRTCPeerConnection mozRTCSessionDescription name navigate navigation navigator netscape offscreenBuffering onDOMActivate onDOMMouseScroll onMozMousePixelScroll \
-  onabort onafterprint onanimationcancel onanimationend onanimationiteration onanimationstart onappinstalled onauxclick onbeforeinput onbeforeinstallprompt onbeforematch \
-  onbeforeprint onbeforetoggle onbeforeunload onbeforexrselect onbeginEvent onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncompositionend \
-  oncompositionstart oncompositionupdate oncontentvisibilityautostatechange oncontextlost oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick \
-  ondevicemotion ondeviceorientation ondeviceorientationabsolute ondrag ondragend ondragenter ondragexit ondragleave ondragover ondragstart ondrop ondurationchange \
-  onelementgeometryupdate onemptied onencrypted onendEvent onended onenterpictureinpicture onerror onfocus onfocusin onfocusout onformdata onfullscreenchange \
-  onfullscreenerror ongamepadconnected ongamepaddisconnected ongesturechange ongestureend ongesturestart ongotpointercapture onhashchange oninput oninstallresult \
-  oninterest oninvalid onkeydown onkeypress onkeyup onlanguagechange onleavepictureinpicture onload onloadeddata onloadedmetadata onloadstart onlocation onloseinterest \
-  onlostpointercapture onmessage onmessageerror onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onmousewheel onoffline ononline \
-  onorientationchange onpagehide onpagereveal onpageshow onpageswap onpaint onpaste onpause onplay onplaying onpointercancel onpointerdown onpointerenter onpointerleave \
-  onpointermove onpointerout onpointerover onpointerrawupdate onpointerup onpopstate onprogress onpromptaction onpromptdismiss onratechange onrejectionhandled \
-  onrepeatEvent onreset onresize onscroll onscrollend onscrollsnapchange onscrollsnapchanging onsearch onsecuritypolicyviolation onseeked onseeking onselect \
-  onselectionchange onselectstart onslotchange onstalled onstorage onstream onsubmit onsuspend ontimeupdate ontoggle ontouchcancel ontouchend ontouchmove ontouchstart \
-  ontrack ontransitioncancel ontransitionend ontransitionrun ontransitionstart onunhandledrejection onunload onvalidationstatuschange onvolumechange onvrdisplayactivate \
-  onvrdisplayconnect onvrdisplaydeactivate onvrdisplaydisconnect onvrdisplaypresentchange onwaiting onwaitingforkey onwebglcontextcreationerror onwebglcontextlost \
-  onwebglcontextrestored onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkitmouseforcechanged onwebkitmouseforcedown onwebkitmouseforceup \
-  onwebkitmouseforcewillbegin onwebkittransitionend onwheel open openDatabase opener orientation origin originAgentCluster outerHeight outerWidth pageXOffset pageYOffset \
-  parent parseFloat parseInt performance personalbar postMessage print prompt pushManager queryLocalFonts queueMicrotask releaseEvents removeEventListener reportError \
-  requestAnimationFrame requestIdleCallback requestResize resizeBy resizeTo restore safari scheduler screen screenLeft screenTop screenX screenY scroll scrollBy \
-  scrollByLines scrollByPages scrollMaxX scrollMaxY scrollTo scrollX scrollY scrollbars self sessionStorage setInterval setResizable setTimeout sharedStorage \
-  showDirectoryPicker showOpenFilePicker showSaveFilePicker sidebar speechSynthesis status statusbar stop structuredClone styleMedia toolbar top trustedTypes undefined \
-  unescape updateCommands viewport visualViewport webkit webkitAudioContext webkitCancelAnimationFrame webkitConvertPointFromNodeToPage webkitConvertPointFromPageToNode \
-  webkitDirectoryEntrySync webkitDirectoryReaderSync webkitEntrySync webkitFileEntrySync webkitIDBVersionChangeEvent webkitMediaStream webkitPerformanceEntry \
-  webkitRTCPeerConnection webkitRequestAnimationFrame webkitRequestFileSystem webkitResolveLocalFileSystemURL webkitSpeechGrammar webkitSpeechGrammarList \
-  webkitSpeechRecognition webkitSpeechRecognitionError webkitSpeechRecognitionEvent webkitURL when window "
+  WorkletPerformance WritableStream WritableStreamDefaultController WritableStreamDefaultWriter XMLDocument XMLHttpRequest XMLHttpRequestEventTarget \
+  XMLHttpRequestProgressEvent XMLHttpRequestUpload XMLSerializer XPathEvaluator XPathExpression XPathNSResolver XPathResult XRAnchor XRAnchorSet XRBody XRBodySpace \
+  XRBoundedReferenceSpace XRCPUDepthInformation XRCamera XRCompositionLayer XRCubeLayer XRCylinderLayer XRDOMOverlayState XRDepthInformation XREquirectLayer XRFrame \
+  XRGPUBinding XRGPUSubImage XRHand XRHitTestResult XRHitTestSource XRInputSource XRInputSourceArray XRInputSourceEvent XRInputSourcesChangeEvent XRJointPose XRJointSpace \
+  XRLayer XRLayerEvent XRLightEstimate XRLightProbe XRMediaBinding XRMesh XRMeshSet XRPlane XRPlaneSet XRPose XRProjectionLayer XRQuadLayer XRRay XRReferenceSpace \
+  XRReferenceSpaceEvent XRRenderState XRRigidTransform XRSession XRSessionEvent XRSpace XRSubImage XRSystem XRTransientInputHitTestResult XRTransientInputHitTestSource \
+  XRView XRViewerPose XRViewport XRVisibilityMaskChangeEvent XRWebGLBinding XRWebGLDepthInformation XRWebGLLayer XRWebGLSubImage XSLTProcessor addEventListener alert atob \
+  blur btoa caches cancelAnimationFrame cancelIdleCallback captureEvents chrome clearInterval clearTimeout clientInformation close closed confirm console cookieStore \
+  crashReport createImageBitmap credentialless crossOriginIsolated crypto customElements decodeURI decodeURIComponent defaultStatus defaultstatus devicePixelRatio \
+  dispatchEvent document documentPictureInPicture dump encodeURI encodeURIComponent escape eval event external fence fetch fetchLater find focus frameElement frames \
+  fullScreen getComputedStyle getDefaultComputedStyle getDigitalGoodsService getScreenDetails getSelection globalThis history indexedDB innerHeight innerWidth isFinite \
+  isNaN isSecureContext launchQueue length localStorage location locationbar matchMedia maximize menubar minimize moveBy moveTo mozIndexedDB mozInnerScreenX \
+  mozInnerScreenY mozNotification mozRTCIceCandidate mozRTCPeerConnection mozRTCSessionDescription name navigate navigation navigator netscape offscreenBuffering \
+  onDOMActivate onDOMMouseScroll onMozMousePixelScroll onabort onafterprint onanimationcancel onanimationend onanimationiteration onanimationstart onappinstalled \
+  onauxclick onbeforeinput onbeforeinstallprompt onbeforematch onbeforeprint onbeforetoggle onbeforeunload onbeforexrselect onbeginEvent onblur oncancel oncanplay \
+  oncanplaythrough onchange onclick onclose oncommand oncompositionend oncompositionstart oncompositionupdate oncontentvisibilityautostatechange oncontextlost \
+  oncontextmenu oncontextrestored oncopy oncuechange oncut ondblclick ondevicemotion ondeviceorientation ondeviceorientationabsolute ondrag ondragend ondragenter \
+  ondragexit ondragleave ondragover ondragstart ondrop ondurationchange onelementgeometryupdate onemptied onencrypted onendEvent onended onenterpictureinpicture onerror \
+  onfocus onfocusin onfocusout onformdata onfullscreenchange onfullscreenerror ongamepadconnected ongamepaddisconnected ongesturechange ongestureend ongesturestart \
+  ongotpointercapture onhashchange oninput oninstallresult oninterest oninvalid onkeydown onkeypress onkeyup onlanguagechange onleavepictureinpicture onload onloadeddata \
+  onloadedmetadata onloadstart onlocation onloseinterest onlostpointercapture onmessage onmessageerror onmousedown onmouseenter onmouseleave onmousemove onmouseout \
+  onmouseover onmouseup onmousewheel onmozfullscreenchange onmozfullscreenerror onoffline ononline onorientationchange onpagehide onpagereveal onpageshow onpageswap \
+  onpaint onpaste onpause onplay onplaying onpointercancel onpointerdown onpointerenter onpointerleave onpointermove onpointerout onpointerover onpointerrawupdate \
+  onpointerup onpopstate onprogress onpromptaction onpromptdismiss onratechange onrejectionhandled onrepeatEvent onreset onresize onscroll onscrollend onscrollsnapchange \
+  onscrollsnapchanging onsearch onsecuritypolicyviolation onseeked onseeking onselect onselectionchange onselectstart onslotchange onstalled onstorage onstream onsubmit \
+  onsuspend ontimeupdate ontoggle ontouchcancel ontouchend ontouchforcechange ontouchmove ontouchstart ontrack ontransitioncancel ontransitionend ontransitionrun \
+  ontransitionstart onunhandledrejection onunload onvalidationstatuschange onvolumechange onvrdisplayactivate onvrdisplayconnect onvrdisplaydeactivate \
+  onvrdisplaydisconnect onvrdisplaypresentchange onwaiting onwaitingforkey onwebglcontextcreationerror onwebglcontextlost onwebglcontextrestored onwebkitanimationend \
+  onwebkitanimationiteration onwebkitanimationstart onwebkitmouseforcechanged onwebkitmouseforcedown onwebkitmouseforceup onwebkitmouseforcewillbegin \
+  onwebkittransitionend onwheel open openDatabase opener orientation origin originAgentCluster outerHeight outerWidth pageXOffset pageYOffset parent parseFloat parseInt \
+  performance personalbar postMessage print prompt pushManager queryLocalFonts queueMicrotask releaseEvents removeEventListener reportError requestAnimationFrame \
+  requestIdleCallback requestResize resizeBy resizeTo restore safari scheduler screen screenLeft screenTop screenX screenY scroll scrollBy scrollByLines scrollByPages \
+  scrollMaxX scrollMaxY scrollTo scrollX scrollY scrollbars self sessionStorage setInterval setResizable setTimeout sharedStorage showDirectoryPicker showOpenFilePicker \
+  showSaveFilePicker sidebar speechSynthesis status statusbar stop structuredClone styleMedia toolbar top trustedTypes undefined unescape updateCommands viewport \
+  visualViewport webkit webkitAudioContext webkitCancelAnimationFrame webkitCancelRequestAnimationFrame webkitConvertPointFromNodeToPage webkitConvertPointFromPageToNode \
+  webkitDirectoryEntrySync webkitDirectoryReaderSync webkitEntrySync webkitFileEntrySync webkitIDBVersionChangeEvent webkitIndexedDB webkitMediaStream \
+  webkitPerformanceEntry webkitRTCPeerConnection webkitRequestAnimationFrame webkitRequestFileSystem webkitResolveLocalFileSystemURL webkitSpeechGrammar \
+  webkitSpeechGrammarList webkitSpeechRecognition webkitSpeechRecognitionError webkitSpeechRecognitionEvent webkitURL when window "
 
 /-- What lean-web's texts give the global object, and not all of the browsers have. -/
 def lackingGlobals : String := "\
-  AudioTrack AudioTrackList External HTMLSelectedContentElement MimeType NodeRange NotRestoredReasonDetails NotRestoredReasons Origin QuotaExceededError Sanitizer \
-  VideoTrack VideoTrackList VisibilityStateEntry external "
+  AudioTrack AudioTrackList DedicatedWorkerGlobalScope EventListener External HTMLSelectedContentElement MimeType NodeRange NotRestoredReasonDetails NotRestoredReasons \
+  Origin QuotaExceededError Sanitizer SharedWorkerGlobalScope VideoTrack VideoTrackList VisibilityStateEntry WorkerGlobalScope WorkerLocation WorkerNavigator \
+  WorkletGlobalScope XPathNSResolver XSLTProcessor external oncontextlost oncontextrestored oncopy oncut onpaste "
 
 end Facts.Names

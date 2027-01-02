@@ -167,10 +167,14 @@ def Knowledge.onlyAlone (K : Knowledge M.toSorts) (which : List (Value M) → Op
     | none => .ok vs σ
   | .fail why σ => .fail why σ
 
-/-- The same values, when the store says whether the first one has a field, if it is an object: no step adds a field to one. -/
+/-- The same values, when the first one doesn't keep the field to itself. Of an object the store has to say whether the field is there, since no step adds one. And what a cell keeps to itself is
+changed by nobody who doesn't know it, also in a Record. -/
 def Knowledge.onlyTold (K : Knowledge M.toSorts) (f : Name) : Res M (List (Value M)) → Res M (List (Value M))
   | .ok (.obj r :: vs) σ => match K.tellsOf r f with
     | true => .ok (.obj r :: vs) σ
+    | false => .fail unknownFault σ
+  | .ok (.record r :: vs) σ => match K.tellsOf r f with
+    | true => .ok (.record r :: vs) σ
     | false => .fail unknownFault σ
   | r => r
 
@@ -360,7 +364,12 @@ theorem onlyTold_alike (hF : F.Knows K) (f : Name) {x y : Res M (List (Value M))
       split
       · next ht => exact ⟨.ok hR, fun _ _ h => (by cases h; exact ⟨rfl, fun s hs => (by cases hs; exact hF.tellsOf ht)⟩)⟩
       · next ht => exact ⟨.fail fun both => (by rw [hF.both both] at ht; cases ht), fun _ _ h => (by cases h)⟩
-    · next no =>
+    · next r vs _ e =>
+      cases e
+      split
+      · exact ⟨.ok hR, fun _ _ h => (by cases h; exact ⟨rfl, fun s hs => (by cases hs)⟩)⟩
+      · next ht => exact ⟨.fail fun both => (by rw [hF.both both] at ht; cases ht), fun _ _ h => (by cases h)⟩
+    · next no _ =>
       refine ⟨.ok hR, fun ws ρ h => ?_⟩
       cases h
       refine ⟨rfl, fun s hs => ?_⟩

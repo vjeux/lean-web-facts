@@ -1,5 +1,5 @@
 import Facts.Syntax.Random
-import ReactDom.Html
+import ReactDom.Server
 
 /-!
 # The description beside React itself
@@ -36,7 +36,8 @@ def valueJson (which : Nat) : Value → String
   | .code => listed ["\"c\"", toString (which % 2)]
 
 partial def treeJson : Tree → String
-  | .nothing => "[\"n\",0]"
+  | .nothing => "[\"u\"]"
+  | .bool b => valueJson 0 (.bool b)
   | .text s => valueJson 0 (.text s)
   | .number x => valueJson 0 (.number x)
   | .fragment key content => listed ["\"f\"", (key.map quoted).getD "null", treeJson content]
@@ -96,8 +97,9 @@ def someAttributes : Gen (List (Units × Value)) := do
 partial def someTree (depth : Nat) : Gen Tree := do
   let key : Gen (Option Units) := do if (← below 4) == 0 then return some (← someText) else return none
   if depth == 0 then
-    match ← below 5 with
+    match ← below 6 with
     | 0 => return .nothing
+    | 5 => return .bool (← flag)
     | 1 => return .number (← someNumber)
     | _ => return .text (← someText)
   match ← below 10 with
@@ -106,7 +108,7 @@ partial def someTree (depth : Nat) : Gen Tree := do
   | 2 | 3 | 4 => return .list (← listOf 0 4 (someTree (depth - 1)))
   | _ =>
     let tag ← oneOf tags
-    let content ← if isOneOf tag voidTags then pure .nothing else someTree (depth - 1)
+    let content ← if isOneOf tag voidTags && (← below 8) != 0 then pure .nothing else someTree (depth - 1)
     return .element tag (← key) (← someAttributes) content
 
 /-! ## The comparison -/
@@ -139,6 +141,117 @@ def check (folder script : String) (count seed : Nat) : IO UInt32 := do
     IO.println s!"{treeJson t}\n  React: {got}\n  html:  {plain (html t)}"
   IO.println s!"{trees.length - wrong.length} of {trees.length} trees are the same"
   return if wrong.isEmpty && lines.length == trees.length + 2 then 0 else 1
+where
+  drop (_ : IO.FS.Handle) : IO Unit := pure ()
+
+/-! ## React's own functions, one call at a time -/
+
+partial def nodeJson : Node → String
+  | .undefined => "[\"u\"]"
+  | .null => "[\"n\"]"
+  | .bool b => listed ["\"b\"", toString b]
+  | .text s => listed ["\"t\"", quoted s]
+  | .number x => listed ["\"x\"", quoted (numberText x)]
+  | .code => "[\"c\",true]"
+  | .array items => listed ["\"l\"", listed (items.map nodeJson)]
+  | .element type key props =>
+    listed ["\"e\"", (match type with | .tag name => quoted name | .fragment => "null"), (key.map quoted).getD "null", listed (props.map fun (name, v) => listed [quoted name, nodeJson v])]
+
+def someNode (name : Units) : Gen Node := do
+  match ← someValue name with
+  | .nothing => if ← flag then return .null else return .undefined
+  | .bool b => return .bool b
+  | .text s => return .text s
+  | .number x => return .number x
+  | .code => return .code
+
+/-- Some texts that were written before, and what React remembers from there. -/
+def someCaches : Gen Server.Caches := do
+  let names ← listOf 0 3 do return (← oneOf names)
+  let tags ← listOf 0 3 (oneOf tags)
+  return { names := names.eraseDups.map fun n => (n, isSafeName n), starts := tags.eraseDups.map fun t => (t, ("<" : Units) ++ t), ends := tags.eraseDups.map fun t => (t, ("</" : Units) ++ t ++ (">" : Units)) }
+
+def sortedTexts (ss : List String) : String := listed (ss.mergeSort (· ≤ ·))
+
+def cachesJson (c : Server.Caches) : String :=
+  let pairs (ps : List (Units × Units)) := sortedTexts (ps.map fun p => listed [quoted p.1, quoted p.2])
+  let of (b : Bool) := sortedTexts ((c.names.filter (·.2 == b)).map fun p => quoted p.1)
+  listed [of true, of false, pairs c.starts, pairs c.ends]
+
+def chunksJson (chunks : Server.Chunks) : String := listed (chunks.map quoted)
+
+/-- Some properties, now and then with a content. -/
+def someProps (tag : Units) : Gen (List (Units × Node)) := do
+  let attributes ← someAttributes
+  let props ← attributes.mapM fun (name, v) => do
+    let n ← match v with
+      | .nothing => if ← flag then pure Node.null else pure Node.undefined
+      | .bool b => pure (Node.bool b)
+      | .text s => pure (Node.text s)
+      | .number x => pure (Node.number x)
+      | .code => pure Node.code
+    return (name, n)
+  if isOneOf tag voidTags && (← below 4) != 0 then return props
+  let content ← match ← below 7 with
+    | 0 => pure Node.null
+    | 1 => pure (Node.array [.text "a", .number (.ofRat 1)])
+    | 2 => pure (Node.element (.tag "b") none [("children", .text "x")])
+    | 3 => pure (Node.text [0x0A, 0x61])
+    | 4 => pure (Node.bool (← flag))
+    | _ => pure (Node.text (← someText))
+  let at_ ← below (props.length + 1)
+  return props.take at_ ++ [(("children" : Units), content)] ++ props.drop at_
+
+/-- A call of one of React's functions, as a line for `functions.js`, and what `Server.lean` says of it. Of some it says nothing. -/
+def someCall : Gen (String × Option String) := do
+  let c ← someCaches
+  let before ← listOf 0 2 (oneOf (["<div", ">", "x"] : List Units))
+  let line (name : String) (args : List String) := listed ([quoted name, cachesJson c] ++ args)
+  match ← below 8 with
+  | 0 =>
+    let tag ← oneOf tags
+    let (chunk, ends) := Server.endChunkForTag c.ends tag
+    return (line "endChunkForTag" [quoted tag], some s!"{quoted chunk} {cachesJson { c with ends }}")
+  | 1 =>
+    let s ← someText
+    let embedded ← flag
+    let (chunks, last) := Server.pushTextInstance before s embedded
+    return (line "pushTextInstance" [chunksJson before, quoted s, toString embedded], some s!"{last} {chunksJson chunks} {cachesJson c}")
+  | 2 | 3 | 4 =>
+    let name ← if (← below 10) == 0 then someText else oneOf names
+    let value ← someNode name
+    -- (a property that is *null* never comes to `pushAttribute`)
+    if Server.isNullish value || name.contains 0xD800 then return (line "endChunkForTag" ["\"a\""], none)
+    return (line "pushAttribute" [chunksJson before, quoted name, nodeJson value], (Server.pushAttribute before c.names name value).map fun (chunks, names) => s!"{chunksJson chunks} {cachesJson { c with names }}")
+  | _ =>
+    let tag ← oneOf tags
+    let props ← someProps tag
+    let said := (Server.pushStartInstance before c tag props).map fun (rest, chunks, c) =>
+      -- which of the properties comes back to be rendered
+      let back := match rest with
+        | .null => "null"
+        | _ => quoted ("children" : Units)
+      s!"{back} {chunksJson chunks} {cachesJson c}"
+    return (line "pushStartInstance" [chunksJson before, quoted tag, listed (props.map fun (name, v) => listed [quoted name, nodeJson v])], said)
+
+/-- Makes `count` calls, and says for how many of them React's function does what `Server.lean` says. -/
+def checkFunctions (folder script : String) (count seed : Nat) : IO UInt32 := do
+  let calls := ((List.range count).mapM fun _ => someCall : Gen (List (String × Option String))).run (UInt64.ofNat (2 * seed + 1)) |>.1
+  let node ← IO.Process.spawn { cmd := "node", args := #[script, folder], stdin := .piped, stdout := .piped }
+  let (input, node) ← node.takeStdin
+  let output ← IO.asTask node.stdout.readToEnd
+  input.putStr ("\n".intercalate (calls.map (·.1)) ++ "\n")
+  input.flush
+  drop input
+  let text ← IO.ofExcept (← IO.wait output)
+  let code ← node.wait
+  let lines := text.splitOn "\n"
+  if code != 0 || lines.head? != some sha256 then IO.eprintln s!"React's file in {folder} isn't the one of 19.3.1"; return 2
+  let said := (calls.zip lines.tail).filterMap fun ((call, s), got) => s.map (call, ·, got)
+  let wrong := (said.filter fun (_, s, got) => s != got).mergeSort fun a b => a.1.length ≤ b.1.length
+  for (call, s, got) in wrong.take 5 do IO.println s!"{call}\n  React: {got}\n  here:  {s}"
+  IO.println s!"{said.length - wrong.length} of {said.length} calls do the same, and of {calls.length - said.length} more nothing is said"
+  return if wrong.isEmpty && lines.length == calls.length + 2 then 0 else 1
 where
   drop (_ : IO.FS.Handle) : IO Unit := pure ()
 
