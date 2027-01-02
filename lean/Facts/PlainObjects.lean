@@ -157,6 +157,50 @@ theorem valueIn_writeIn (s t : Text) (v : Lang) : ∀ ps : List (Text × Lang), 
         exact (ite_eq_right ne).symm
       · rw [decide_eq_false e']
 
+/-- The names without their values. -/
+def namesOf (ps : List (Text × Lang)) : List Text := ps.map (·.1)
+
+theorem mem_writeIn {s t : Text} {v : Lang} : ∀ {ps : List (Text × Lang)}, t ∈ namesOf (writeIn s v ps) ↔ t = s ∨ t ∈ namesOf ps
+  | [] => by show t ∈ [s] ↔ t = s ∨ t ∈ []; simp
+  | (u, w) :: ps => by
+    have ih := mem_writeIn (s := s) (t := t) (v := v) (ps := ps)
+    unfold writeIn at ih ⊢
+    rw [show write Hashed.same s v ((u, w) :: ps) = (match Hashed.same s u with | true => (u, v) :: ps | false => (u, w) :: write Hashed.same s v ps) from rfl]
+    cases h : Hashed.same s u with
+    | true =>
+      obtain rfl := (Hashed.same_iff s u).1 h
+      show t ∈ s :: namesOf ps ↔ t = s ∨ t ∈ s :: namesOf ps
+      rw [List.mem_cons]; exact ⟨.inr, fun h => h.elim .inl id⟩
+    | false =>
+      show t ∈ u :: namesOf (write Hashed.same s v ps) ↔ t = s ∨ t ∈ u :: namesOf ps
+      rw [List.mem_cons, List.mem_cons, ih]
+      constructor
+      · rintro (h | h | h)
+        · exact .inr (.inl h)
+        · exact .inl h
+        · exact .inr (.inr h)
+      · rintro (h | h | h)
+        · exact .inr (.inl h)
+        · exact .inl h
+        · exact .inr (.inr h)
+
+/-- Names that are all different are so after `o[s] = v`, too. -/
+theorem nodup_writeIn {s : Text} {v : Lang} : ∀ {ps : List (Text × Lang)}, (namesOf ps).Nodup → (namesOf (writeIn s v ps)).Nodup
+  | [], _ => List.nodup_cons.2 ⟨nofun, .nil⟩
+  | (u, w) :: ps, h => by
+    obtain ⟨h₁, h₂⟩ := List.nodup_cons.1 (show (u :: namesOf ps).Nodup from h)
+    have ih := nodup_writeIn (s := s) (v := v) h₂
+    have mem := mem_writeIn (s := s) (t := u) (v := v) (ps := ps)
+    unfold writeIn at ih mem ⊢
+    rw [show write Hashed.same s v ((u, w) :: ps) = (match Hashed.same s u with | true => (u, v) :: ps | false => (u, w) :: write Hashed.same s v ps) from rfl]
+    cases e : Hashed.same s u with
+    | true => exact h
+    | false =>
+      refine List.nodup_cons.2 ⟨fun m => ?_, ih⟩
+      rcases mem.1 m with rfl | m
+      · rw [(Hashed.same_iff u u).2 rfl] at e; cases e
+      · exact h₁ m
+
 theorem named_write (s : Text) (v : Lang) : ∀ ps : List (Text × Lang), write Hashed.same (Key.str s : Key sorts) (plain v) (named ps) = named (writeIn s v ps)
   | [] => rfl
   | (t, w) :: ps => by

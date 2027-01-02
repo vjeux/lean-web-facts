@@ -78,6 +78,15 @@ theorem Wrote.after_adds (h : Adds σ σ') (h' : Wrote ws σ' τ) : Wrote ws σ 
 theorem Wrote.adds (h : Wrote ws σ σ') (h' : Adds σ' τ) : Wrote ws σ τ := by
   have := h.trans (.nothing h'); rwa [List.append_nil] at this
 
+/-- Changes of what was made since are none of what was there before. -/
+theorem Adds.wrote (h : Adds σ σ') (h' : Wrote ws σ' τ) (new : ∀ w ∈ ws, M.contents σ w.at_ = .none M.toSorts) : Adds σ τ := by
+  induction h' with
+  | none => exact h
+  | list _ made ih => exact .more (ih h new) made
+  | record _ kind fields ih => exact .record (ih h new) kind fields
+  | fresh _ w new' there ih => exact .change (ih h new) w (h.empty new') there
+  | change _ w there ih => exact .change (ih h fun v hv => new v (List.mem_append_left _ hv)) w (new w (List.mem_append_right _ (.head _))) there
+
 /-- One change of something that was there. -/
 theorem Wrote.one (h : Adds σ τ) (w : Write M) (there : M.kind σ w.at_ ≠ Option.none) : Wrote [w] σ (w.to τ) :=
   .change (.nothing h) w (by rw [Properties.kept_kind h.keeps (there_of_kind there)]; exact there)

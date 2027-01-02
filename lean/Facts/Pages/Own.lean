@@ -1,5 +1,6 @@
 import Ecma.Meta.Decide
 import Facts.Entries
+import Facts.Making
 import Facts.Pages.AnswerMatch
 import Facts.PlainObjects
 
@@ -7,7 +8,7 @@ import Facts.PlainObjects
 # Built-ins on a page
 
 Each page that `Facts.Pages` has is a program of its own, which changes some algorithms of the standard. Here the kernel looks at the page with an answer, and finds in it the algorithms that the theorems about
-`hasOwnProperty` (`Facts.Own`), about a property that is read or written (`Facts.Setting`, `Facts.Looking`, `Facts.Referring`) and about a Map (`Facts.Entries`) ask for.
+`hasOwnProperty` (`Facts.Own`), about a property that is read or written (`Facts.Setting`, `Facts.Looking`, `Facts.Referring`), about a new object (`Facts.Making`) and about a Map (`Facts.Entries`) ask for.
 -/
 
 namespace Facts.Own
@@ -15,7 +16,7 @@ namespace Facts.Own
 open Ecma EcmaEngine EcmaEngine.KernelTest EcmaEngine.ShortcutCorrect EcmaEngine.ShortcutCorrect.Properties
 
 /-- All the algorithms that are asked for as ES2026 has them. -/
-def wanting : List AlgId := Setting.writing ++ asking ++ Entries.mapping ++ Looking.looking ++ Referring.referring
+def wanting : List AlgId := Setting.writing ++ asking ++ Entries.mapping ++ Looking.looking ++ Referring.referring ++ Making.making
 
 /-- The lines of GetValue and of PutValue that `o[k]` comes by. -/
 abbrev Parts := Option (AlgId × Nat × List Notation.ParamMode × List Machine.Line × Option Machine.Instr × List Machine.Line)
@@ -37,6 +38,7 @@ structure IsUsual (P : Machine.Program) : Prop where
   asking : ∀ a ∈ asking, P.def? a = (Es2026.def? a).map Machine.Def.plain
   mapping : Entries.HasMapping P
   referring : Referring.HasReferring P
+  making : Making.HasMaking P
 
 /-- The way past what is there on a page is the only difference. -/
 theorem moved_longer {P : Machine.Program} {a : AlgId} {x m n skip : Nat} (h : Referring.movedOf P a n = longer a x m skip) (there : ((Referring.movedOf Es2026 a m).map (·.1)) = some a) (hn : 3 + 1 + skip = n) :
@@ -53,17 +55,18 @@ theorem moved_longer {P : Machine.Program} {a : AlgId} {x m n skip : Nat} (h : R
 theorem parts_say {P : Machine.Program} (h : partsOf P = wanted) : IsUsual P.plain ∧ isGuarded P.plain = true := by
   have steps := List.map_inj_left.1 (show wanting.map P.def? = wanting.map Es2026.def? from congrArg Prod.fst h)
   have plain {a : AlgId} (ha : a ∈ wanting) : P.plain.def? a = (Es2026.def? a).map Machine.Def.plain := by rw [def?_plain, steps a ha]
-  have writing : Setting.HasWriting P.plain := ⟨fun a ha => plain (by simp only [wanting, List.mem_append]; exact .inl (.inl (.inl (.inl ha)))), congrArg (·.2.1) h⟩
-  have steps (a : AlgId) (ha : a ∈ asking ++ Entries.mapping ++ Looking.looking ++ Referring.referring) : P.plain.def? a = (Es2026.def? a).map Machine.Def.plain := plain (by
+  have writing : Setting.HasWriting P.plain := ⟨fun a ha => plain (by simp only [wanting, List.mem_append]; exact .inl (.inl (.inl (.inl (.inl ha))))), congrArg (·.2.1) h⟩
+  have steps (a : AlgId) (ha : a ∈ asking ++ Entries.mapping ++ Looking.looking ++ Referring.referring ++ Making.making) : P.plain.def? a = (Es2026.def? a).map Machine.Def.plain := plain (by
     simp only [wanting, List.mem_append] at ha ⊢
-    rcases ha with ((ha | ha) | ha) | ha
+    rcases ha with (((ha | ha) | ha) | ha) | ha
+    · exact .inl (.inl (.inl (.inl (.inr ha))))
     · exact .inl (.inl (.inl (.inr ha)))
     · exact .inl (.inl (.inr ha))
     · exact .inl (.inr ha)
     · exact .inr ha)
-  exact ⟨⟨writing, fun a ha => steps a (by simp only [List.mem_append]; exact .inl (.inl (.inl ha))), fun a ha => steps a (by simp only [List.mem_append]; exact .inl (.inl (.inr ha))),
-    ⟨⟨fun a ha => steps a (by simp only [List.mem_append]; exact .inl (.inr ha)), writing⟩, fun a ha => steps a (by simp only [List.mem_append]; exact .inr ha),
-      ⟨8, moved_longer (congrArg (·.2.2.2.1) h) (by decide +kernel) rfl⟩, ⟨13, moved_longer (congrArg (·.2.2.2.2) h) (by decide +kernel) rfl⟩⟩⟩, congrArg (·.2.2.1) h⟩
+  exact ⟨⟨writing, fun a ha => steps a (by simp only [List.mem_append]; exact .inl (.inl (.inl (.inl ha)))), fun a ha => steps a (by simp only [List.mem_append]; exact .inl (.inl (.inl (.inr ha)))),
+    ⟨⟨fun a ha => steps a (by simp only [List.mem_append]; exact .inl (.inl (.inr ha))), writing⟩, fun a ha => steps a (by simp only [List.mem_append]; exact .inl (.inr ha)),
+      ⟨8, moved_longer (congrArg (·.2.2.2.1) h) (by decide +kernel) rfl⟩, ⟨13, moved_longer (congrArg (·.2.2.2.2) h) (by decide +kernel) rfl⟩⟩, ⟨fun a ha => steps a (by simp only [List.mem_append]; exact .inr ha), writing⟩⟩, congrArg (·.2.2.1) h⟩
 
 /-- The parts of a page's program, if it can be linked, whatever parses its scripts. -/
 def linkedParts (es host : Notation.Program) (parser : ParserOps) := (Run.Test262.withHost (Page.asFarAsKnown (es.leave Page.ofTheVisitor)) parser host).toOption.map partsOf
