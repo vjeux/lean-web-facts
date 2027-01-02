@@ -885,11 +885,16 @@ theorem renderToString_html {n : Node} {t : Tree} (sane : Sane n) (is : treeOf n
     ∃ c', renderToString room c n = some (html t, c') ∧ c'.Right := by
   obtain ⟨s, h, shows⟩ := (renders plainNumbers room).1 sane is spoken deep { chunks := [], lastPushedText := false, caches := c } right
   refine ⟨s.caches, ?_, shows.caches⟩
-  unfold renderToString
-  dsimp only at h
-  rw [h]
   have text : textOf s.chunks = html t := shows.text
-  rw [Option.map_some, text]
+  have work : performWork room { pendingRootTasks := 1, allPendingTasks := 1 } c n =
+      some ({ pendingRootTasks := 0, allPendingTasks := 0, completedRootSegment := some { status := 1, chunks := s.chunks, lastPushedText := s.lastPushedText }, completedPreambleSegments := some [] }, s.caches) := by
+    unfold performWork
+    dsimp only at h ⊢
+    rw [h]
+    simp [finishedTask, pushSegmentFinale]
+  unfold renderToString
+  rw [work, ← text]
+  simp [flushCompletedQueues, flushSubtree, writeBootstrap]
 
 /-- So it is for the first page that a server renders. -/
 theorem renderToString_first {n : Node} {t : Tree} (sane : Sane n) (is : treeOf n = some t) (spoken : t.isDescribed = true) :

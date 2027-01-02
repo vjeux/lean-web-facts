@@ -258,11 +258,95 @@ def renderElement : (room : Nat) → State → Kind → List (Units × Node) →
         { chunks := s.chunks ++ [chunk], lastPushedText := false, caches := { s.caches with ends } }
 end
 
-/-! ## The whole -/
+/-! ## The whole
 
-/-- `renderToString`, line 6970, with all that it calls: `performWork` renders the node into one segment, and `flushCompletedQueues` joins its chunks. All other lists that it would write first, such as
-preloads, are empty for such a tree. -/
+`renderToString` is made for much more than a tree without components: for parts that come later, for scripts and styles that stand in front, for errors. For such a tree all of that is empty, and here
+that is *seen*: each list that React goes through is there, with what is in it, in the order in which React does so. -/
+
+/-- What `pushSegmentFinale`, line 2961, adds at the end of a segment: a comment, when the last thing in it is a text and another text comes behind it. -/
+def pushSegmentFinale (target : Chunks) (lastPushedText textEmbedded : Bool) : Chunks :=
+  if lastPushedText && textEmbedded then target ++ [("<!-- -->" : Units)] else target
+
+/-- What `createRenderState`, line 2788, begins with, as far as something of it can be written: all lists are empty, when nobody asks for scripts at the beginning. -/
+structure RenderState where
+  htmlChunks : Option Chunks := none
+  headChunks : Option Chunks := none
+  bodyChunks : Option Chunks := none
+  charsetChunks : Chunks := []
+  preconnects : List Chunks := []
+  viewportChunks : Chunks := []
+  fontPreloads : List Chunks := []
+  highImagePreloads : List Chunks := []
+  styles : List Chunks := []
+  importMapChunks : Chunks := []
+  bootstrapScripts : List Chunks := []
+  scripts : List Chunks := []
+  bulkPreloads : List Chunks := []
+  hoistableChunks : Chunks := []
+  bootstrapChunks : Chunks := []
+
+/-- A part of a page, line 4044. Of a tree without components there is one, and nothing is in its `children`, which are parts that come later. -/
+structure Segment where
+  /-- 0 is *pending*, 1 *completed* and 2 *flushed* -/
+  status : Nat := 0
+  chunks : Chunks := []
+  lastPushedText : Bool := false
+  textEmbedded : Bool := false
+
+/-- What is known of a request, line 3796, as far as it says what is written. -/
+structure Request where
+  renderState : RenderState := {}
+  pendingRootTasks : Nat := 0
+  allPendingTasks : Nat := 0
+  completedRootSegment : Option Segment := none
+  /-- the parts that belong into the head, when it's known which they are -/
+  completedPreambleSegments : Option (List Segment) := none
+
+/-- `finishedTask`, line 5894, for the one task of a page: its segment is the one of the page, and nothing is left to do. Then `completeShell` and `completeAll` look for parts that belong into the head
+(`preparePreamble`, line 6289), and find none. -/
+def finishedTask (request : Request) (segment : Segment) : Option Request :=
+  if request.completedRootSegment.isSome then none
+  else
+    let request := { request with completedRootSegment := some segment, pendingRootTasks := request.pendingRootTasks - 1, allPendingTasks := request.allPendingTasks - 1 }
+    some (if request.pendingRootTasks = 0 ∨ request.allPendingTasks = 0 then { request with completedPreambleSegments := some [] } else request)
+
+/-- `performWork`, line 5976: the one task renders its node into its segment. Nothing is written yet, since nobody reads (`request.destination` is *null*). -/
+def performWork (room : Nat) (request : Request) (caches : Caches) (node : Node) : Option (Request × Caches) :=
+  let segment : Segment := {}
+  (renderNodeDestructive room { chunks := segment.chunks, lastPushedText := segment.lastPushedText, caches } node).bind fun s =>
+    (finishedTask request { segment with status := 1, chunks := pushSegmentFinale s.chunks s.lastPushedText segment.textEmbedded, lastPushedText := s.lastPushedText }).map (·, s.caches)
+
+/-- `flushSubtree`, line 6307, of a segment that is completed and has no parts in it: its chunks, one after the other. -/
+def flushSubtree (destination : Chunks) (segment : Segment) : Option Chunks :=
+  if segment.status = 1 then some (destination ++ segment.chunks) else none
+
+/-- `writeBootstrap`, line 2018 -/
+def writeBootstrap (destination : Chunks) (bootstrapChunks : Chunks) : Chunks := destination ++ bootstrapChunks
+
+/-- `flushCompletedQueues`, line 6550: everything that stands in front, and then the page. -/
+def flushCompletedQueues (destination : Chunks) (caches : Caches) (request : Request) : Option (Chunks × Caches) :=
+  if 0 < request.pendingRootTasks then some (destination, caches)
+  else match request.completedRootSegment, request.completedPreambleSegments with
+    | none, _ => some (destination, caches)
+    | some _, none => some (destination, caches)
+    | some root, some preamble =>
+      let r := request.renderState
+      -- the beginning of `<html>` and `<head>`, when the page has them
+      let head : Option (Chunks × Caches) := match r.htmlChunks, r.headChunks with
+        | some html, some head => some (html ++ head, caches)
+        | some html, none => (startChunkForTag caches.starts "head").map fun (chunk, starts) => (html ++ [chunk, (">" : Units)], { caches with starts })
+        | none, some head => some (head, caches)
+        | none, none => some ([], caches)
+      head.bind fun (head, caches) =>
+      let front := r.charsetChunks ++ r.preconnects.flatten ++ r.viewportChunks ++ r.fontPreloads.flatten ++ r.highImagePreloads.flatten ++ r.styles.flatten ++ r.importMapChunks ++ r.bootstrapScripts.flatten ++
+        r.scripts.flatten ++ r.bulkPreloads.flatten ++ r.hoistableChunks
+      (preamble.foldlM flushSubtree (destination ++ head ++ front)).bind fun destination =>
+      let (destination, caches) := if r.htmlChunks.isSome || r.headChunks.isSome then let (chunk, ends) := endChunkForTag caches.ends "head"; (destination ++ [chunk], { caches with ends }) else (destination, caches)
+      (flushSubtree (destination ++ r.bodyChunks.getD []) root).map fun destination => (writeBootstrap destination r.bootstrapChunks, caches)
+
+/-- `renderToStringImpl`, line 6915, as `renderToString`, line 6970, calls it: a request with one task (`createRequest`), its work, and then the page is written to somebody who joins the chunks. -/
 def renderToString (room : Nat) (caches : Caches) (children : Node) : Option (Units × Caches) :=
-  (renderNodeDestructive room { chunks := [], lastPushedText := false, caches } children).map fun s => (textOf s.chunks, s.caches)
+  (performWork room { pendingRootTasks := 1, allPendingTasks := 1 } caches children).bind fun (request, caches) =>
+  (flushCompletedQueues [] caches request).map fun (chunks, caches) => (textOf chunks, caches)
 
 end ReactDom.Server
