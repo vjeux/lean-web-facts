@@ -1,6 +1,6 @@
 import Facts.Syntax.Random
 import ReactDom.Nodes
-import ReactDom.Server
+import ReactDom.Right
 
 /-!
 # The description beside React itself
@@ -220,12 +220,38 @@ def someProps (tag : Units) : Gen (List (Units × Node)) := do
   let at_ ← below (props.length + 1)
   return props.take at_ ++ [(("children" : Units), content)] ++ props.drop at_
 
+/-- A value that React can be given to render, as `jsx` and `createElement` make it. -/
+partial def someValueToRender (depth : Nat) : Gen Node := do
+  let key : Gen (Option Units) := do if (← below 4) == 0 then return some (← someText) else return none
+  if depth == 0 then
+    match ← below 8 with
+    | 0 => return .null
+    | 1 => return .undefined
+    | 2 => return .bool (← flag)
+    | 3 => return .number (← someNumber)
+    | _ => return .text (← someText)
+  match ← below 10 with
+  | 0 => someValueToRender 0
+  | 1 =>
+    let content ← someValueToRender (depth - 1)
+    return .element .fragment (← key) (if ← flag then [("children", content)] else [])
+  | 2 | 3 | 4 => return .array (← listOf 0 4 (someValueToRender (depth - 1)))
+  | _ =>
+    let tag ← oneOf tags
+    let props := (← someProps tag).filter (·.1 != ("children" : Units))
+    if isOneOf tag voidTags && (← below 8) != 0 || (← below 8) == 0 then return .element (.tag tag) (← key) props
+    let at_ ← below (props.length + 1)
+    return .element (.tag tag) (← key) (props.take at_ ++ [(("children" : Units), ← someValueToRender (depth - 1))] ++ props.drop at_)
+
 /-- A call of one of React's functions, as a line for `functions.js`, and what `Server.lean` says of it. Of some it says nothing. -/
 def someCall : Gen (String × Option String) := do
   let c ← someCaches
   let before ← listOf 0 2 (oneOf (["<div", ">", "x"] : List Units))
   let line (name : String) (args : List String) := listed ([quoted name, cachesJson c] ++ args)
-  match ← below 8 with
+  match ← below 10 with
+  | 8 | 9 =>
+    let value ← someValueToRender (← below 6)
+    return (line "renderToString" [nodeJson value], (Server.renderToString (Server.depth value) c value).map fun (text, c) => s!"{quoted text} {cachesJson c}")
   | 0 =>
     let tag ← oneOf tags
     let (chunk, ends) := Server.endChunkForTag c.ends tag
