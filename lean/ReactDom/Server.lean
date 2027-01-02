@@ -236,6 +236,8 @@ def renderNodeDestructive : (room : Nat) → State → Node → Option State
     | .number x => let (chunks, last) := pushTextInstance s.chunks (numberText x) s.lastPushedText; some { s with chunks, lastPushedText := last }
     | .array items => renderChildrenArray room s items
     | .element type _ props => renderElement room s type props
+    -- (not yet)
+    | .component .. | .provider .. => none
 /-- `renderChildrenArray`, line 5303 -/
 def renderChildrenArray : (room : Nat) → State → List Node → Option State
   | 0, _, _ => none

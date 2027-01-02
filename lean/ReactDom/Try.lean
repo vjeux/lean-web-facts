@@ -172,6 +172,7 @@ partial def nodeJson : Node → String
   | .number x => listed ["\"x\"", quoted (numberText x)]
   | .code => "[\"c\",true]"
   | .array items => listed ["\"l\"", listed (items.map nodeJson)]
+  | .component .. | .provider .. => "[\"?\"]"
   | .element type key props =>
     listed ["\"e\"", (match type with | .tag name => quoted name | .fragment => "null"), (key.map quoted).getD "null", listed (props.map fun (name, v) => listed [quoted name, nodeJson v])]
 
