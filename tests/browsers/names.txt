@@ -1,0 +1,2832 @@
+# The names that objects of the web have in Chromium 159.0.8154.112, Firefox 162.0.2 and WebKit 27.2 on Linux, January 1, 2027 (README.md).
+
+window
+  AbortController AbortSignal AbstractRange AggregateError AnalyserNode Animation AnimationEffect AnimationEvent AnimationPlaybackEvent AnimationTimeline Array ArrayBuffer
+    AsyncDisposableStack Atomics Attr Audio AudioBuffer AudioBufferSourceNode AudioContext AudioData AudioDecoder AudioDestinationNode AudioEncoder AudioListener AudioNode
+    AudioParam AudioParamMap AudioProcessingEvent AudioScheduledSourceNode AudioWorklet AudioWorkletNode BarProp BaseAudioContext BeforeUnloadEvent BigInt BigInt64Array
+    BigUint64Array BiquadFilterNode Blob Boolean BroadcastChannel ByteLengthQueuingStrategy CDATASection CSS CSSAnimation CSSConditionRule CSSContainerRule
+    CSSCounterStyleRule CSSFontFaceRule CSSFontFeatureValuesRule CSSFontPaletteValuesRule CSSGroupingRule CSSImageValue CSSImportRule CSSKeyframeRule CSSKeyframesRule
+    CSSKeywordValue CSSLayerBlockRule CSSLayerStatementRule CSSMathClamp CSSMathInvert CSSMathMax CSSMathMin CSSMathNegate CSSMathProduct CSSMathSum CSSMathValue
+    CSSMatrixComponent CSSMediaRule CSSNamespaceRule CSSNestedDeclarations CSSNumericArray CSSNumericValue CSSPageRule CSSPerspective CSSPositionTryDescriptors
+    CSSPositionTryRule CSSPropertyRule CSSRotate CSSRule CSSRuleList CSSScale CSSScopeRule CSSSkew CSSSkewX CSSSkewY CSSStartingStyleRule CSSStyleDeclaration CSSStyleRule
+    CSSStyleSheet CSSStyleValue CSSSupportsRule CSSTransformComponent CSSTransformValue CSSTransition CSSTranslate CSSUnitValue CSSUnparsedValue CSSVariableReferenceValue
+    CSSViewTransitionRule Cache CacheStorage CanvasGradient CanvasPattern CanvasRenderingContext2D CaretPosition ChannelMergerNode ChannelSplitterNode CharacterData
+    Clipboard ClipboardEvent ClipboardItem CloseEvent CloseWatcher CommandEvent Comment CompositionEvent CompressionStream ConstantSourceNode
+    ContentVisibilityAutoStateChangeEvent ConvolverNode CookieChangeEvent CookieStore CountQueuingStrategy Crypto CryptoKey CustomElementRegistry CustomEvent
+    CustomStateSet DOMException DOMImplementation DOMMatrix DOMMatrixReadOnly DOMParser DOMPoint DOMPointReadOnly DOMQuad DOMRect DOMRectList DOMRectReadOnly DOMStringList
+    DOMStringMap DOMTokenList DataTransfer DataTransferItem DataTransferItemList DataView Date DecompressionStream DelayNode DeviceMotionEvent DeviceOrientationEvent
+    DisposableStack Document DocumentFragment DocumentTimeline DocumentType DragEvent DynamicsCompressorNode Element ElementInternals EncodedAudioChunk EncodedVideoChunk
+    Error ErrorEvent EvalError Event EventCounts EventSource EventTarget File FileList FileReader FileSystemDirectoryHandle FileSystemFileHandle FileSystemHandle
+    FileSystemWritableFileStream FinalizationRegistry Float16Array Float32Array Float64Array FocusEvent FontFace FontFaceSet FormData FormDataEvent FragmentDirective
+    Function GainNode Gamepad GamepadButton GamepadEvent GamepadHapticActuator Geolocation GeolocationCoordinates GeolocationPosition GeolocationPositionError
+    HTMLAllCollection HTMLAnchorElement HTMLAreaElement HTMLAudioElement HTMLBRElement HTMLBaseElement HTMLBodyElement HTMLButtonElement HTMLCanvasElement HTMLCollection
+    HTMLDListElement HTMLDataElement HTMLDataListElement HTMLDetailsElement HTMLDialogElement HTMLDirectoryElement HTMLDivElement HTMLDocument HTMLElement HTMLEmbedElement
+    HTMLFieldSetElement HTMLFontElement HTMLFormControlsCollection HTMLFormElement HTMLFrameElement HTMLFrameSetElement HTMLHRElement HTMLHeadElement HTMLHeadingElement
+    HTMLHtmlElement HTMLIFrameElement HTMLImageElement HTMLInputElement HTMLLIElement HTMLLabelElement HTMLLegendElement HTMLLinkElement HTMLMapElement HTMLMarqueeElement
+    HTMLMediaElement HTMLMenuElement HTMLMetaElement HTMLMeterElement HTMLModElement HTMLOListElement HTMLObjectElement HTMLOptGroupElement HTMLOptionElement
+    HTMLOptionsCollection HTMLOutputElement HTMLParagraphElement HTMLParamElement HTMLPictureElement HTMLPreElement HTMLProgressElement HTMLQuoteElement HTMLScriptElement
+    HTMLSelectElement HTMLSlotElement HTMLSourceElement HTMLSpanElement HTMLStyleElement HTMLTableCaptionElement HTMLTableCellElement HTMLTableColElement HTMLTableElement
+    HTMLTableRowElement HTMLTableSectionElement HTMLTemplateElement HTMLTextAreaElement HTMLTimeElement HTMLTitleElement HTMLTrackElement HTMLUListElement
+    HTMLUnknownElement HTMLVideoElement HashChangeEvent Headers Highlight HighlightRegistry History IDBCursor IDBCursorWithValue IDBDatabase IDBFactory IDBIndex
+    IDBKeyRange IDBObjectStore IDBOpenDBRequest IDBRecord IDBRequest IDBTransaction IDBVersionChangeEvent IIRFilterNode IdleDeadline Image ImageBitmap
+    ImageBitmapRenderingContext ImageData ImageDecoder ImageTrack ImageTrackList Infinity InputEvent Int16Array Int32Array Int8Array IntersectionObserver
+    IntersectionObserverEntry Intl Iterator JSON KeyboardEvent KeyframeEffect LargestContentfulPaint Location Lock LockManager Map Math MathMLElement MediaCapabilities
+    MediaDeviceInfo MediaDevices MediaElementAudioSourceNode MediaEncryptedEvent MediaError MediaKeyMessageEvent MediaKeySession MediaKeyStatusMap MediaKeySystemAccess
+    MediaKeys MediaList MediaMetadata MediaQueryList MediaQueryListEvent MediaSession MediaSource MediaStream MediaStreamAudioDestinationNode MediaStreamAudioSourceNode
+    MediaStreamTrack MediaStreamTrackEvent MessageChannel MessageEvent MessagePort MimeType MimeTypeArray MouseEvent MutationObserver MutationRecord NaN NamedNodeMap
+    NavigateEvent Navigation NavigationActivation NavigationCurrentEntryChangeEvent NavigationDestination NavigationHistoryEntry NavigationPrecommitController
+    NavigationPreloadManager NavigationTransition Navigator Node NodeFilter NodeIterator NodeList Notification Number Object OfflineAudioCompletionEvent
+    OfflineAudioContext OffscreenCanvas OffscreenCanvasRenderingContext2D Option OscillatorNode PageRevealEvent PageSwapEvent PageTransitionEvent PannerNode Path2D
+    Performance PerformanceEntry PerformanceEventTiming PerformanceMark PerformanceMeasure PerformanceNavigation PerformanceNavigationTiming PerformanceObserver
+    PerformanceObserverEntryList PerformancePaintTiming PerformanceResourceTiming PerformanceServerTiming PerformanceTiming PeriodicWave PermissionStatus Permissions
+    Plugin PluginArray PointerEvent PopStateEvent ProcessingInstruction ProgressEvent Promise PromiseRejectionEvent Proxy RTCCertificate RTCDTMFSender
+    RTCDTMFToneChangeEvent RTCDataChannel RTCDataChannelEvent RTCDtlsTransport RTCError RTCErrorEvent RTCIceCandidate RTCIceTransport RTCPeerConnection
+    RTCPeerConnectionIceErrorEvent RTCPeerConnectionIceEvent RTCRtpReceiver RTCRtpSender RTCRtpTransceiver RTCSctpTransport RTCSessionDescription RTCStatsReport
+    RTCTrackEvent RadioNodeList Range RangeError ReadableByteStreamController ReadableStream ReadableStreamBYOBReader ReadableStreamBYOBRequest
+    ReadableStreamDefaultController ReadableStreamDefaultReader ReferenceError Reflect RegExp ReportingObserver Request ResizeObserver ResizeObserverEntry
+    ResizeObserverSize Response SVGAElement SVGAngle SVGAnimateElement SVGAnimateMotionElement SVGAnimateTransformElement SVGAnimatedAngle SVGAnimatedBoolean
+    SVGAnimatedEnumeration SVGAnimatedInteger SVGAnimatedLength SVGAnimatedLengthList SVGAnimatedNumber SVGAnimatedNumberList SVGAnimatedPreserveAspectRatio
+    SVGAnimatedRect SVGAnimatedString SVGAnimatedTransformList SVGAnimationElement SVGCircleElement SVGClipPathElement SVGComponentTransferFunctionElement SVGDefsElement
+    SVGDescElement SVGElement SVGEllipseElement SVGFEBlendElement SVGFEColorMatrixElement SVGFEComponentTransferElement SVGFECompositeElement SVGFEConvolveMatrixElement
+    SVGFEDiffuseLightingElement SVGFEDisplacementMapElement SVGFEDistantLightElement SVGFEDropShadowElement SVGFEFloodElement SVGFEFuncAElement SVGFEFuncBElement
+    SVGFEFuncGElement SVGFEFuncRElement SVGFEGaussianBlurElement SVGFEImageElement SVGFEMergeElement SVGFEMergeNodeElement SVGFEMorphologyElement SVGFEOffsetElement
+    SVGFEPointLightElement SVGFESpecularLightingElement SVGFESpotLightElement SVGFETileElement SVGFETurbulenceElement SVGFilterElement SVGForeignObjectElement SVGGElement
+    SVGGeometryElement SVGGradientElement SVGGraphicsElement SVGImageElement SVGLength SVGLengthList SVGLineElement SVGLinearGradientElement SVGMPathElement
+    SVGMarkerElement SVGMaskElement SVGMatrix SVGMetadataElement SVGNumber SVGNumberList SVGPathElement SVGPatternElement SVGPoint SVGPointList SVGPolygonElement
+    SVGPolylineElement SVGPreserveAspectRatio SVGRadialGradientElement SVGRect SVGRectElement SVGSVGElement SVGScriptElement SVGSetElement SVGStopElement SVGStringList
+    SVGStyleElement SVGSwitchElement SVGSymbolElement SVGTSpanElement SVGTextContentElement SVGTextElement SVGTextPathElement SVGTextPositioningElement SVGTitleElement
+    SVGTransform SVGTransformList SVGUnitTypes SVGUseElement SVGViewElement Screen ScreenOrientation ScriptProcessorNode ScrollTimeline SecurityPolicyViolationEvent
+    Selection ServiceWorker ServiceWorkerContainer ServiceWorkerRegistration Set ShadowRoot SharedWorker SourceBuffer SourceBufferList SpeechSynthesis
+    SpeechSynthesisErrorEvent SpeechSynthesisEvent SpeechSynthesisUtterance SpeechSynthesisVoice StaticRange StereoPannerNode Storage StorageEvent StorageManager String
+    StylePropertyMap StylePropertyMapReadOnly StyleSheet StyleSheetList SubmitEvent SubtleCrypto SuppressedError Symbol SyntaxError Temporal Text TextDecoder
+    TextDecoderStream TextEncoder TextEncoderStream TextEvent TextMetrics TextTrack TextTrackCue TextTrackCueList TextTrackList TimeRanges ToggleEvent TrackEvent
+    TransformStream TransformStreamDefaultController TransitionEvent TreeWalker TrustedHTML TrustedScript TrustedScriptURL TrustedTypePolicy TrustedTypePolicyFactory
+    TypeError UIEvent URIError URL URLPattern URLSearchParams Uint16Array Uint32Array Uint8Array Uint8ClampedArray UserActivation VTTCue ValidityState VideoColorSpace
+    VideoDecoder VideoEncoder VideoFrame VideoPlaybackQuality ViewTimeline ViewTransition ViewTransitionTypeSet VisualViewport WakeLock WakeLockSentinel WaveShaperNode
+    WeakMap WeakRef WeakSet WebAssembly WebGL2RenderingContext WebGLActiveInfo WebGLBuffer WebGLContextEvent WebGLFramebuffer WebGLProgram WebGLQuery WebGLRenderbuffer
+    WebGLRenderingContext WebGLSampler WebGLShader WebGLShaderPrecisionFormat WebGLSync WebGLTexture WebGLTransformFeedback WebGLUniformLocation WebGLVertexArrayObject
+    WebKitCSSMatrix WebSocket WheelEvent Window Worker Worklet WritableStream WritableStreamDefaultController WritableStreamDefaultWriter XMLDocument XMLHttpRequest
+    XMLHttpRequestEventTarget XMLHttpRequestUpload XMLSerializer XPathEvaluator XPathExpression XPathResult addEventListener alert atob blur btoa caches
+    cancelAnimationFrame cancelIdleCallback captureEvents clearInterval clearTimeout clientInformation close closed confirm console cookieStore createImageBitmap
+    crossOriginIsolated crypto customElements decodeURI decodeURIComponent devicePixelRatio dispatchEvent document encodeURI encodeURIComponent escape eval event fetch
+    find focus frameElement frames getComputedStyle getSelection globalThis history indexedDB innerHeight innerWidth isFinite isNaN isSecureContext length localStorage
+    location locationbar matchMedia menubar moveBy moveTo name navigation navigator onabort onafterprint onanimationcancel onanimationend onanimationiteration
+    onanimationstart onauxclick onbeforeinput onbeforematch onbeforeprint onbeforetoggle onbeforeunload onblur oncancel oncanplay oncanplaythrough onchange onclick onclose
+    oncommand oncontentvisibilityautostatechange oncontextmenu oncuechange ondblclick ondevicemotion ondeviceorientation ondrag ondragend ondragenter ondragleave
+    ondragover ondragstart ondrop ondurationchange onemptied onended onerror onfocus onformdata ongamepadconnected ongamepaddisconnected ongotpointercapture onhashchange
+    oninput oninvalid onkeydown onkeypress onkeyup onlanguagechange onload onloadeddata onloadedmetadata onloadstart onlostpointercapture onmessage onmessageerror
+    onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onoffline ononline onpagehide onpagereveal onpageshow onpageswap onpause onplay
+    onplaying onpointercancel onpointerdown onpointerenter onpointerleave onpointermove onpointerout onpointerover onpointerup onpopstate onprogress onratechange
+    onrejectionhandled onreset onresize onscroll onscrollend onsecuritypolicyviolation onseeked onseeking onselect onselectionchange onselectstart onslotchange onstalled
+    onstorage onsubmit onsuspend ontimeupdate ontoggle ontransitioncancel ontransitionend ontransitionrun ontransitionstart onunhandledrejection onunload onvolumechange
+    onwaiting onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkittransitionend onwheel open opener origin originAgentCluster outerHeight
+    outerWidth pageXOffset pageYOffset parent parseFloat parseInt performance personalbar postMessage print prompt queueMicrotask releaseEvents removeEventListener
+    reportError requestAnimationFrame requestIdleCallback resizeBy resizeTo screen screenLeft screenTop screenX screenY scroll scrollBy scrollTo scrollX scrollY scrollbars
+    self sessionStorage setInterval setTimeout speechSynthesis status statusbar stop structuredClone toolbar top trustedTypes undefined unescape visualViewport webkitURL
+    window
+  chromium: AbsoluteOrientationSensor Accelerometer AudioPlaybackStats BackgroundFetchManager BackgroundFetchRecord BackgroundFetchRegistration BatteryManager
+    BeforeInstallPromptEvent BrowserCaptureMediaStreamTrack CSSMarginRule CSSPositionValue CSSPseudoElement CanvasPaintEvent CaptureController ChapterInformation
+    CharacterBoundsUpdateEvent ClipboardChangeEvent CrashReportContext CreateMonitor CropTarget DOMError DelegatedInkTrailPresenter DeviceMotionEventAcceleration
+    DeviceMotionEventRotationRate DevicePosture DigitalCredential EditContext ElementGeometryUpdateEvent ElementImage External EyeDropper FeaturePolicy FederatedCredential
+    Fence FencedFrameConfig FetchLaterResult FileSystemObserver FontData GPU GPUAdapter GPUAdapterInfo GPUBindGroup GPUBindGroupLayout GPUBuffer GPUBufferUsage
+    GPUCanvasContext GPUColorWrite GPUCommandBuffer GPUCommandEncoder GPUCompilationInfo GPUCompilationMessage GPUComputePassEncoder GPUComputePipeline GPUDevice
+    GPUDeviceLostInfo GPUError GPUExternalTexture GPUInternalError GPUMapMode GPUOutOfMemoryError GPUPipelineError GPUPipelineLayout GPUQuerySet GPUQueue GPURenderBundle
+    GPURenderBundleEncoder GPURenderPassEncoder GPURenderPipeline GPUSampler GPUShaderModule GPUShaderStage GPUSupportedFeatures GPUSupportedLimits GPUTexture
+    GPUTextureUsage GPUTextureView GPUUncapturedErrorEvent GPUValidationError GravitySensor Gyroscope HID HIDConnectionEvent HIDDevice HIDInputReportEvent
+    HTMLCameraElement HTMLFencedFrameElement HTMLGeolocationElement HTMLInstallElement HTMLMicrophoneElement HTMLUserMediaElement IdentityCredential
+    IdentityCredentialError IdentityProvider IdleDetector ImageCapture Ink InputDeviceCapabilities InstallResultEvent InteractionContentfulPaint InterestEvent Keyboard
+    KeyboardLayoutMap LanguageDetector LanguageModel LaunchParams LaunchQueue LayoutShift LayoutShiftAttribution LinearAccelerationSensor MediaSourceHandle
+    MediaStreamTrackAudioStats MediaStreamTrackGenerator MediaStreamTrackProcessor MediaStreamTrackVideoStats NavigatorManagedData NavigatorUAData NetworkInformation
+    NodeRange NotRestoredReasonDetails NotRestoredReasons OTPCredential Observable OpaqueRange OrientationSensor PERSISTENT PasswordCredential PaymentAddress
+    PaymentManager PaymentMethodChangeEvent PaymentRequest PaymentRequestUpdateEvent PaymentResponse PerformanceElementTiming PerformanceLongAnimationFrameTiming
+    PerformanceLongTaskTiming PerformanceScriptTiming PerformanceSoftNavigation PerformanceTimingConfidence PeriodicSyncManager PermissionsPolicy Presentation
+    PresentationAvailability PresentationConnection PresentationConnectionAvailableEvent PresentationConnectionCloseEvent PresentationConnectionList PresentationReceiver
+    PresentationRequest PressureObserver PressureRecord Profiler RelativeOrientationSensor RemotePlayback RestrictionTarget Scheduling ScreenDetailed ScreenDetails Sensor
+    SensorErrorEvent SnapEvent StorageBucket StorageBucketManager Subscriber Summarizer SyncManager TEMPORARY TaskAttributionTiming TextFormat TextFormatUpdateEvent
+    TextUpdateEvent TimelineTriggerRangeList Translator TrustedHTMLParserOptions USB USBAlternateInterface USBConfiguration USBConnectionEvent USBDevice USBEndpoint
+    USBInTransferResult USBInterface USBIsochronousInTransferPacket USBIsochronousInTransferResult USBIsochronousOutTransferPacket USBIsochronousOutTransferResult
+    USBOutTransferResult Viewport VirtualKeyboard VirtualKeyboardGeometryChangeEvent VisibilityStateEntry WGSLLanguageFeatures WebGLObject WebSocketError WebSocketStream
+    WindowControlsOverlay WindowControlsOverlayGeometryChangeEvent XRAnchor XRAnchorSet XRBoundedReferenceSpace XRCPUDepthInformation XRCamera XRCompositionLayer
+    XRCubeLayer XRCylinderLayer XRDOMOverlayState XRDepthInformation XREquirectLayer XRFrame XRHand XRHitTestResult XRHitTestSource XRInputSource XRInputSourceArray
+    XRInputSourceEvent XRInputSourcesChangeEvent XRJointPose XRJointSpace XRLayer XRLayerEvent XRLightEstimate XRLightProbe XRPlane XRPlaneSet XRPose XRProjectionLayer
+    XRQuadLayer XRRay XRReferenceSpace XRReferenceSpaceEvent XRRenderState XRRigidTransform XRSession XRSessionEvent XRSpace XRSubImage XRSystem
+    XRTransientInputHitTestResult XRTransientInputHitTestSource XRView XRViewerPose XRViewport XRVisibilityMaskChangeEvent XRWebGLBinding XRWebGLDepthInformation
+    XRWebGLLayer XRWebGLSubImage chrome crashReport credentialless fence fetchLater getScreenDetails launchQueue onappinstalled onbeforeinstallprompt onbeforexrselect
+    oninstallresult onscrollsnapchange onscrollsnapchanging onsearch queryLocalFonts requestResize showDirectoryPicker showOpenFilePicker showSaveFilePicker viewport
+    webkitMediaStream webkitRTCPeerConnection webkitRequestFileSystem webkitResolveLocalFileSystemURL webkitSpeechRecognitionError webkitSpeechRecognitionEvent when
+  chromium, webkit: AnimationTrigger AudioSinkInfo CSSFunctionDeclarations CSSFunctionDescriptors CSSFunctionRule CanvasCaptureMediaStreamTrack HTMLSelectedContentElement
+    InputDeviceInfo Origin OverconstrainedError QuotaExceededError TimelineTrigger TimelineTriggerRange Touch TouchEvent TouchList WebKitMutationObserver
+    offscreenBuffering onmousewheel styleMedia webkitCancelAnimationFrame webkitRequestAnimationFrame
+  webkit: AudioTrack AudioTrackConfiguration AudioTrackList BufferedChangeEvent CSSPrimitiveValue CSSValue CSSValueList CameraMovedEvent Counter DataCue ManagedMediaSource
+    ManagedSourceBuffer MathMLMathElement MediaController OverconstrainedErrorEvent RGBColor Rect SQLTransaction SVGViewSpec UserMessageHandler
+    UserMessageHandlersNamespace VideoTrack VideoTrackConfiguration VideoTrackList WebAuthnOperationException WebKitNamespace WebKitPoint XMLHttpRequestProgressEvent
+    onorientationchange ontouchcancel ontouchend ontouchforcechange ontouchmove ontouchstart onwebkitmouseforcechanged onwebkitmouseforcedown onwebkitmouseforceup
+    onwebkitmouseforcewillbegin openDatabase orientation webkitCancelRequestAnimationFrame webkitConvertPointFromNodeToPage webkitConvertPointFromPageToNode
+    webkitIndexedDB
+  chromium, firefox: AuthenticatorAssertionResponse AuthenticatorAttestationResponse AuthenticatorResponse BlobEvent CSPViolationReportBody CookieStoreManager Credential
+    CredentialsContainer DocumentPictureInPicture DocumentPictureInPictureEvent FontFaceSetLoadEvent IntegrityViolationReportBody MIDIAccess MIDIConnectionEvent MIDIInput
+    MIDIInputMap MIDIMessageEvent MIDIOutput MIDIOutputMap MIDIPort MediaRecorder MediaStreamEvent NavigatorLogin PictureInPictureEvent PictureInPictureWindow
+    PublicKeyCredential PushManager PushSubscription PushSubscriptionOptions RTCEncodedAudioFrame RTCEncodedVideoFrame RTCRtpScriptTransform ReportBody Sanitizer Scheduler
+    Serial SerialPort SpeechGrammar SpeechGrammarList SpeechRecognition SpeechRecognitionErrorEvent SpeechRecognitionEvent SpeechRecognitionPhrase TaskController
+    TaskPriorityChangeEvent TaskSignal WebTransport WebTransportBidirectionalStream WebTransportDatagramDuplexStream WebTransportDatagramsWritable WebTransportError
+    WebTransportReceiveStream WebTransportSendGroup WebTransportSendStream documentPictureInPicture external oncontextlost oncontextrestored ondeviceorientationabsolute
+    onpointerrawupdate scheduler webkitSpeechGrammar webkitSpeechGrammarList webkitSpeechRecognition
+  firefox, webkit: CSSFontFaceDescriptors CSSPageDescriptors CSSStyleProperties FileSystem FileSystemDirectoryEntry FileSystemDirectoryReader FileSystemEntry
+    FileSystemFileEntry VTTRegion XSLTProcessor oncopy oncut onpaste
+  firefox: CSSMozDocumentRule CanvasCaptureMediaStream Directory GamepadPose InstallTrigger InternalError KeyEvent MediaKeyError MediaRecorderErrorEvent
+    MediaStreamTrackAudioSourceNode MouseScrollEvent PaintRequest PaintRequestList PopupBlockedEvent RTCIceCandidatePair ScrollAreaEvent SpeechRecognitionAlternative
+    SpeechRecognitionResult SpeechRecognitionResultList TimeEvent dump fullScreen getDefaultComputedStyle mozInnerScreenX mozInnerScreenY netscape ondragexit
+    onmozfullscreenchange onmozfullscreenerror pushManager scrollByLines scrollByPages scrollMaxX scrollMaxY setResizable updateCommands
+AbortController
+  abort signal
+AbortSignal
+  abort aborted any onabort reason throwIfAborted timeout
+AbstractRange
+  collapsed endOffset startOffset
+  firefox, webkit: endContainer startContainer
+Accelerometer
+  chromium: x y z
+AggregateError
+  message name
+AnalyserNode
+  fftSize frequencyBinCount getByteFrequencyData getByteTimeDomainData getFloatFrequencyData getFloatTimeDomainData maxDecibels minDecibels smoothingTimeConstant
+Animation
+  cancel commitStyles currentTime effect finish finished id oncancel onfinish onremove overallProgress pause pending persist play playState playbackRate rangeEnd
+    rangeStart ready replaceState reverse startTime timeline updatePlaybackRate
+AnimationEffect
+  getComputedTiming getTiming updateTiming
+AnimationEvent
+  animation animationName elapsedTime pseudoElement
+  chromium: pseudoTarget
+AnimationPlaybackEvent
+  currentTime timelineTime
+AnimationTimeline
+  currentTime duration
+AnimationTrigger
+  chromium, webkit: addAnimation getAnimations removeAnimation
+Array
+  at concat copyWithin entries every fill filter find findIndex findLast findLastIndex flat flatMap forEach from fromAsync includes indexOf isArray join keys lastIndexOf
+    length map of pop push reduce reduceRight reverse shift slice some sort splice toLocaleString toReversed toSorted toSpliced toString unshift values with
+ArrayBuffer
+  byteLength detached isView maxByteLength resizable resize slice transfer transferToFixedLength
+AsyncDisposableStack
+  adopt defer disposeAsync disposed move use
+Atomics
+  add and compareExchange exchange isLockFree load notify or pause store sub wait waitAsync xor
+  firefox: wake
+Attr
+  localName name namespaceURI ownerElement prefix specified value
+AudioBuffer
+  copyFromChannel copyToChannel duration getChannelData length numberOfChannels sampleRate
+AudioBufferSourceNode
+  buffer detune loop loopEnd loopStart playbackRate start
+AudioContext
+  baseLatency close createMediaElementSource createMediaStreamDestination createMediaStreamSource getOutputTimestamp outputLatency suspend
+  firefox: createMediaStreamTrackSource
+  chromium, webkit: onerror onsinkchange resume setSinkId sinkId
+  chromium: playbackStats
+AudioData
+  allocationSize clone close copyTo duration format numberOfChannels numberOfFrames sampleRate timestamp
+AudioDecoder
+  close configure decode decodeQueueSize flush isConfigSupported ondequeue reset state
+AudioDestinationNode
+  maxChannelCount
+AudioEncoder
+  close configure encode encodeQueueSize flush isConfigSupported ondequeue reset state
+AudioListener
+  chromium, webkit: forwardX forwardY forwardZ positionX positionY positionZ upX upY upZ
+  setOrientation setPosition
+AudioNode
+  channelCount channelCountMode channelInterpretation connect context disconnect numberOfInputs numberOfOutputs
+AudioParam
+  chromium, webkit: automationRate cancelAndHoldAtTime
+  cancelScheduledValues defaultValue exponentialRampToValueAtTime linearRampToValueAtTime maxValue minValue setTargetAtTime setValueAtTime setValueCurveAtTime value
+AudioParamMap
+  entries forEach get has keys size values
+AudioPlaybackStats
+  chromium: averageLatency maximumLatency minimumLatency resetLatency toJSON totalDuration underrunDuration underrunEvents
+AudioProcessingEvent
+  inputBuffer outputBuffer playbackTime
+AudioScheduledSourceNode
+  onended start stop
+AudioSinkInfo
+  chromium, webkit: type
+AudioTrack
+  webkit: configuration enabled id kind label language sourceBuffer
+AudioTrackConfiguration
+  webkit: bitrate codec numberOfChannels sampleRate
+AudioTrackList
+  webkit: getTrackById item length onaddtrack onchange onremovetrack
+AudioWorklet
+  firefox, webkit: port
+AudioWorkletNode
+  onprocessorerror parameters port
+AuthenticatorAssertionResponse
+  chromium, firefox: authenticatorData signature userHandle
+AuthenticatorAttestationResponse
+  chromium, firefox: attestationObject getAuthenticatorData getPublicKey getPublicKeyAlgorithm getTransports
+AuthenticatorResponse
+  chromium, firefox: clientDataJSON
+BackgroundFetchManager
+  chromium: fetch get getIds
+BackgroundFetchRecord
+  chromium: request responseReady
+BackgroundFetchRegistration
+  chromium: abort downloadTotal downloaded failureReason id match matchAll onprogress recordsAvailable result uploadTotal uploaded
+BarProp
+  visible
+BaseAudioContext
+  audioWorklet createAnalyser createBiquadFilter createBuffer createBufferSource createChannelMerger createChannelSplitter createConstantSource createConvolver createDelay
+    createDynamicsCompressor createGain createIIRFilter createOscillator createPanner createPeriodicWave createScriptProcessor createStereoPanner createWaveShaper
+    currentTime decodeAudioData destination listener onstatechange sampleRate state
+  chromium: renderQuantumSize
+  firefox: resume
+BatteryManager
+  chromium: charging chargingTime dischargingTime level onchargingchange onchargingtimechange ondischargingtimechange onlevelchange
+BeforeInstallPromptEvent
+  chromium: platforms prompt userChoice
+BeforeUnloadEvent
+  returnValue
+BigInt
+  asIntN asUintN toLocaleString toString valueOf
+BigInt64Array
+  BYTES_PER_ELEMENT
+BigUint64Array
+  BYTES_PER_ELEMENT
+BiquadFilterNode
+  Q detune frequency gain getFrequencyResponse type
+Blob
+  arrayBuffer bytes size slice stream text type
+  chromium: textStream
+BlobEvent
+  chromium, firefox: data
+  chromium: timecode
+Boolean
+  toString valueOf
+BroadcastChannel
+  close name onmessage onmessageerror postMessage
+BrowserCaptureMediaStreamTrack
+  chromium: cropTo restrictTo
+BufferedChangeEvent
+  webkit: addedRanges removedRanges
+ByteLengthQueuingStrategy
+  highWaterMark size
+CSPViolationReportBody
+  chromium, firefox: blockedURL columnNumber disposition documentURL effectiveDirective lineNumber originalPolicy referrer sample sourceFile statusCode toJSON
+CSS
+  Hz Q cap ch cm cqb cqh cqi cqmax cqmin cqw deg dpcm dpi dppx dvb dvh dvi dvmax dvmin dvw em escape ex fr grad highlights ic in kHz lh lvb lvh lvi lvmax lvmin lvw mm ms
+    number pc percent pt px rad rcap rch registerProperty rem rex ric rlh s supports svb svh svi svmax svmin svw turn vb vh vi vmax vmin vw
+  chromium, webkit: paintWorklet
+  chromium: x
+CSSAnimation
+  animationName
+CSSConditionRule
+  conditionText
+CSSContainerRule
+  conditions containerName containerQuery
+CSSCounterStyleRule
+  additiveSymbols fallback name negative pad prefix range speakAs suffix symbols system
+CSSFontFaceDescriptors
+  firefox, webkit: ascentOverride descentOverride fontDisplay fontFamily fontFeatureSettings fontStretch fontStyle fontWeight fontWidth lineGapOverride sizeAdjust src
+    unicodeRange
+  firefox: fontLanguageOverride fontVariationSettings
+CSSFontFaceRule
+  style
+CSSFontFeatureValuesRule
+  chromium: annotation characterVariant ornaments styleset stylistic swash
+  fontFamily
+  firefox: valueText
+CSSFontPaletteValuesRule
+  basePalette fontFamily name overrideColors
+CSSFunctionDeclarations
+  chromium, webkit: style
+CSSFunctionDescriptors
+  chromium, webkit: result
+CSSFunctionRule
+  chromium, webkit: getParameters name returnType
+CSSGroupingRule
+  cssRules deleteRule insertRule
+CSSImportRule
+  href layerName media styleSheet supportsText
+CSSKeyframeRule
+  keyText style
+CSSKeyframesRule
+  appendRule cssRules deleteRule findRule length name
+CSSKeywordValue
+  value
+CSSLayerBlockRule
+  name
+CSSLayerStatementRule
+  nameList
+CSSMarginRule
+  chromium: name style
+CSSMathClamp
+  lower upper value
+CSSMathInvert
+  value
+CSSMathMax
+  values
+CSSMathMin
+  values
+CSSMathNegate
+  value
+CSSMathProduct
+  values
+CSSMathSum
+  values
+CSSMathValue
+  operator
+CSSMatrixComponent
+  matrix
+CSSMediaRule
+  webkit: matches
+  media
+CSSNamespaceRule
+  namespaceURI prefix
+CSSNestedDeclarations
+  style
+CSSNumericArray
+  entries forEach keys length values
+CSSNumericValue
+  add div equals max min mul parse sub to toSum type
+CSSPageDescriptors
+  firefox, webkit: margin marginBottom marginLeft marginRight marginTop size
+  firefox: marginBlock marginInline paddingBlock paddingInline pageOrientation
+CSSPageRule
+  selectorText style
+CSSPerspective
+  length
+CSSPositionTryDescriptors
+  firefox: MozMarginEnd MozMarginStart WebkitAlignSelf paddingBlock paddingInline webkitAlignSelf
+  alignSelf blockSize bottom height inlineSize inset insetBlock insetBlockEnd insetBlockStart insetInline insetInlineEnd insetInlineStart justifySelf left margin
+    marginBlock marginBlockEnd marginBlockStart marginBottom marginInline marginInlineEnd marginInlineStart marginLeft marginRight marginTop maxBlockSize maxHeight
+    maxInlineSize maxWidth minBlockSize minHeight minInlineSize minWidth placeSelf positionAnchor positionArea right top width
+CSSPositionTryRule
+  name style
+CSSPositionValue
+  chromium: x y
+CSSPrimitiveValue
+  webkit: CSS_ATTR CSS_CM CSS_COUNTER CSS_DEG CSS_DIMENSION CSS_EMS CSS_EXS CSS_GRAD CSS_HZ CSS_IDENT CSS_IN CSS_KHZ CSS_MM CSS_MS CSS_NUMBER CSS_PC CSS_PERCENTAGE CSS_PT
+    CSS_PX CSS_RAD CSS_RECT CSS_RGBCOLOR CSS_S CSS_STRING CSS_UNKNOWN CSS_URI getCounterValue getFloatValue getRGBColorValue getRectValue getStringValue primitiveType
+    setFloatValue setStringValue
+CSSPropertyRule
+  inherits initialValue name syntax
+CSSPseudoElement
+  chromium: element parent pseudo type
+CSSRotate
+  angle x y z
+CSSRule
+  CHARSET_RULE COUNTER_STYLE_RULE FONT_FACE_RULE FONT_FEATURE_VALUES_RULE IMPORT_RULE KEYFRAMES_RULE KEYFRAME_RULE MEDIA_RULE NAMESPACE_RULE PAGE_RULE STYLE_RULE
+    SUPPORTS_RULE cssText parentRule parentStyleSheet type
+  chromium, webkit: MARGIN_RULE
+CSSRuleList
+  item length
+CSSScale
+  x y z
+CSSScopeRule
+  end start
+CSSSkew
+  ax ay
+CSSSkewX
+  ax
+CSSSkewY
+  ay
+CSSStyleDeclaration
+  chromium: cssFloat
+  webkit: cssRules getPropertyCSSValue
+  cssText getPropertyPriority getPropertyValue item length parentRule removeProperty setProperty
+CSSStyleProperties
+  webkit: EpubCaptionSide EpubHyphens EpubTextCombine EpubTextEmphasis EpubTextEmphasisColor EpubTextEmphasisStyle EpubTextOrientation EpubTextTransform EpubWordBreak
+    EpubWritingMode WebkitBackdropFilter WebkitBorderAfter WebkitBorderAfterColor WebkitBorderAfterStyle WebkitBorderAfterWidth WebkitBorderBefore WebkitBorderBeforeColor
+    WebkitBorderBeforeStyle WebkitBorderBeforeWidth WebkitBorderEnd WebkitBorderEndColor WebkitBorderEndStyle WebkitBorderEndWidth WebkitBorderHorizontalSpacing
+    WebkitBorderStart WebkitBorderStartColor WebkitBorderStartStyle WebkitBorderStartWidth WebkitBorderVerticalSpacing WebkitBoxDecorationBreak WebkitBoxFlexGroup
+    WebkitBoxLines WebkitBoxReflect WebkitColumnAxis WebkitColumnBreakAfter WebkitColumnBreakBefore WebkitColumnBreakInside WebkitColumnCount WebkitColumnFill
+    WebkitColumnGap WebkitColumnProgression WebkitColumnRule WebkitColumnRuleColor WebkitColumnRuleStyle WebkitColumnRuleWidth WebkitColumnSpan WebkitColumnWidth
+    WebkitColumns WebkitCursorVisibility WebkitFontKerning WebkitFontSmoothing WebkitHyphenateCharacter WebkitHyphenateLimitAfter WebkitHyphenateLimitBefore
+    WebkitHyphenateLimitLines WebkitHyphens WebkitInitialLetter WebkitJustifyItems WebkitLineAlign WebkitLineBoxContain WebkitLineBreak WebkitLineGrid WebkitLineSnap
+    WebkitLocale WebkitLogicalHeight WebkitLogicalWidth WebkitMarginAfter WebkitMarginBefore WebkitMarginEnd WebkitMarginStart WebkitMaskBoxImage WebkitMaskBoxImageOutset
+    WebkitMaskBoxImageRepeat WebkitMaskBoxImageSlice WebkitMaskBoxImageSource WebkitMaskBoxImageWidth WebkitMaskSourceType WebkitMaxLogicalHeight WebkitMaxLogicalWidth
+    WebkitMinLogicalHeight WebkitMinLogicalWidth WebkitNbspMode WebkitOpacity WebkitPaddingAfter WebkitPaddingBefore WebkitPaddingEnd WebkitPaddingStart
+    WebkitPerspectiveOriginX WebkitPerspectiveOriginY WebkitPrintColorAdjust WebkitRtlOrdering WebkitRubyPosition WebkitShapeImageThreshold WebkitShapeMargin
+    WebkitShapeOutside WebkitTapHighlightColor WebkitTextCombine WebkitTextDecoration WebkitTextDecorationColor WebkitTextDecorationLine WebkitTextDecorationSkip
+    WebkitTextDecorationStyle WebkitTextDecorationsInEffect WebkitTextEmphasis WebkitTextEmphasisColor WebkitTextEmphasisPosition WebkitTextEmphasisStyle
+    WebkitTextOrientation WebkitTextUnderlinePosition WebkitTextZoom WebkitTransformOriginX WebkitTransformOriginY WebkitTransformOriginZ WebkitUserDrag WebkitUserModify
+    WebkitWritingMode animationTrigger blockEllipsis borderBlockEndRadius borderBlockStartRadius borderBottomRadius borderInlineEndRadius borderInlineStartRadius
+    borderLeftRadius borderRightRadius borderShape borderTopRadius bufferedRendering continue cornerBlockEndShape cornerBlockStartShape cornerBottomLeftShape
+    cornerBottomRightShape cornerBottomShape cornerEndEndShape cornerEndStartShape cornerInlineEndShape cornerInlineStartShape cornerLeftShape cornerRightShape cornerShape
+    cornerStartEndShape cornerStartStartShape cornerTopLeftShape cornerTopRightShape cornerTopShape displayVisibility epubCaptionSide epubHyphens epubTextCombine
+    epubTextEmphasis epubTextEmphasisColor epubTextEmphasisStyle epubTextOrientation epubTextTransform epubWordBreak epubWritingMode fitTolerance flowTolerance
+    glyphOrientationVertical hangingPunctuation hyphenateLimitLines interpolateSize lineClamp linkParameters marginTrim maskBorder maskBorderOutset maskBorderRepeat
+    maskBorderSlice maskBorderSource maskBorderWidth maxLines objectViewBox orphans perspectiveOriginX perspectiveOriginY rubyOverhang speakAs strokeColor
+    supportedColorSchemes textDecorationSkip timelineTrigger timelineTriggerActivationRange timelineTriggerActivationRangeEnd timelineTriggerActivationRangeStart
+    timelineTriggerActiveRange timelineTriggerActiveRangeEnd timelineTriggerActiveRangeStart timelineTriggerName timelineTriggerSource transformOriginX transformOriginY
+    transformOriginZ triggerScope webkitBackdropFilter webkitBorderAfter webkitBorderAfterColor webkitBorderAfterStyle webkitBorderAfterWidth webkitBorderBefore
+    webkitBorderBeforeColor webkitBorderBeforeStyle webkitBorderBeforeWidth webkitBorderEnd webkitBorderEndColor webkitBorderEndStyle webkitBorderEndWidth
+    webkitBorderHorizontalSpacing webkitBorderStart webkitBorderStartColor webkitBorderStartStyle webkitBorderStartWidth webkitBorderVerticalSpacing
+    webkitBoxDecorationBreak webkitBoxFlexGroup webkitBoxLines webkitBoxReflect webkitColumnAxis webkitColumnBreakAfter webkitColumnBreakBefore webkitColumnBreakInside
+    webkitColumnCount webkitColumnFill webkitColumnGap webkitColumnProgression webkitColumnRule webkitColumnRuleColor webkitColumnRuleStyle webkitColumnRuleWidth
+    webkitColumnSpan webkitColumnWidth webkitColumns webkitCursorVisibility webkitFontKerning webkitFontSmoothing webkitHyphenateCharacter webkitHyphenateLimitAfter
+    webkitHyphenateLimitBefore webkitHyphenateLimitLines webkitHyphens webkitInitialLetter webkitJustifyItems webkitLineAlign webkitLineBoxContain webkitLineBreak
+    webkitLineGrid webkitLineSnap webkitLocale webkitLogicalHeight webkitLogicalWidth webkitMarginAfter webkitMarginBefore webkitMarginEnd webkitMarginStart
+    webkitMaskBoxImage webkitMaskBoxImageOutset webkitMaskBoxImageRepeat webkitMaskBoxImageSlice webkitMaskBoxImageSource webkitMaskBoxImageWidth webkitMaskSourceType
+    webkitMaxLogicalHeight webkitMaxLogicalWidth webkitMinLogicalHeight webkitMinLogicalWidth webkitNbspMode webkitOpacity webkitPaddingAfter webkitPaddingBefore
+    webkitPaddingEnd webkitPaddingStart webkitPerspectiveOriginX webkitPerspectiveOriginY webkitPrintColorAdjust webkitRtlOrdering webkitRubyPosition
+    webkitShapeImageThreshold webkitShapeMargin webkitShapeOutside webkitTapHighlightColor webkitTextCombine webkitTextDecoration webkitTextDecorationColor
+    webkitTextDecorationLine webkitTextDecorationSkip webkitTextDecorationStyle webkitTextDecorationsInEffect webkitTextEmphasis webkitTextEmphasisColor
+    webkitTextEmphasisPosition webkitTextEmphasisStyle webkitTextOrientation webkitTextUnderlinePosition webkitTextZoom webkitTransformOriginX webkitTransformOriginY
+    webkitTransformOriginZ webkitUserDrag webkitUserModify webkitWritingMode whiteSpaceTrim widows wrapInside
+  firefox: MozAnimation MozAnimationDelay MozAnimationDirection MozAnimationDuration MozAnimationFillMode MozAnimationIterationCount MozAnimationName MozAnimationPlayState
+    MozAnimationTimingFunction MozBackfaceVisibility MozBorderEnd MozBorderEndColor MozBorderEndStyle MozBorderEndWidth MozBorderImage MozBorderStart MozBorderStartColor
+    MozBorderStartStyle MozBorderStartWidth MozBoxAlign MozBoxDirection MozBoxFlex MozBoxOrdinalGroup MozBoxOrient MozBoxPack MozBoxSizing MozFloatEdge
+    MozFontFeatureSettings MozFontLanguageOverride MozForceBrokenImageIcon MozHyphens MozMarginEnd MozMarginStart MozOrient MozPaddingEnd MozPaddingStart MozPerspective
+    MozPerspectiveOrigin MozTabSize MozTextSizeAdjust MozTransform MozTransformOrigin MozTransformStyle MozTransition MozTransitionDelay MozTransitionDuration
+    MozTransitionProperty MozTransitionTimingFunction MozUserSelect WebkitFontFeatureSettings WebkitTextSizeAdjust baselineSource boxDecorationBreak fontLanguageOverride
+    fontSynthesisPosition forcedColorAdjust imeMode maskPositionX maskPositionY overflowClipMargin textJustify webkitFontFeatureSettings webkitTextSizeAdjust
+  firefox, webkit: WebkitAlignContent WebkitAlignItems WebkitAlignSelf WebkitAnimation WebkitAnimationDelay WebkitAnimationDirection WebkitAnimationDuration
+    WebkitAnimationFillMode WebkitAnimationIterationCount WebkitAnimationName WebkitAnimationPlayState WebkitAnimationTimingFunction WebkitAppearance
+    WebkitBackfaceVisibility WebkitBackgroundClip WebkitBackgroundOrigin WebkitBackgroundSize WebkitBorderBottomLeftRadius WebkitBorderBottomRightRadius WebkitBorderImage
+    WebkitBorderRadius WebkitBorderTopLeftRadius WebkitBorderTopRightRadius WebkitBoxAlign WebkitBoxDirection WebkitBoxFlex WebkitBoxOrdinalGroup WebkitBoxOrient
+    WebkitBoxPack WebkitBoxShadow WebkitBoxSizing WebkitClipPath WebkitFilter WebkitFlex WebkitFlexBasis WebkitFlexDirection WebkitFlexFlow WebkitFlexGrow WebkitFlexShrink
+    WebkitFlexWrap WebkitJustifyContent WebkitLineClamp WebkitMask WebkitMaskClip WebkitMaskComposite WebkitMaskImage WebkitMaskOrigin WebkitMaskPosition
+    WebkitMaskPositionX WebkitMaskPositionY WebkitMaskRepeat WebkitMaskSize WebkitOrder WebkitPerspective WebkitPerspectiveOrigin WebkitTextFillColor WebkitTextSecurity
+    WebkitTextStroke WebkitTextStrokeColor WebkitTextStrokeWidth WebkitTransform WebkitTransformOrigin WebkitTransformStyle WebkitTransition WebkitTransitionDelay
+    WebkitTransitionDuration WebkitTransitionProperty WebkitTransitionTimingFunction WebkitUserSelect accentColor alignContent alignItems alignSelf alignmentBaseline all
+    anchorName anchorScope animation animationComposition animationDelay animationDirection animationDuration animationFillMode animationIterationCount animationName
+    animationPlayState animationRange animationRangeEnd animationRangeStart animationTimeline animationTimingFunction appearance aspectRatio backdropFilter
+    backfaceVisibility background backgroundAttachment backgroundBlendMode backgroundClip backgroundColor backgroundImage backgroundOrigin backgroundPosition
+    backgroundPositionX backgroundPositionY backgroundRepeat backgroundSize baselineShift blockSize border borderBlock borderBlockColor borderBlockEnd borderBlockEndColor
+    borderBlockEndStyle borderBlockEndWidth borderBlockStart borderBlockStartColor borderBlockStartStyle borderBlockStartWidth borderBlockStyle borderBlockWidth
+    borderBottom borderBottomColor borderBottomLeftRadius borderBottomRightRadius borderBottomStyle borderBottomWidth borderCollapse borderColor borderEndEndRadius
+    borderEndStartRadius borderImage borderImageOutset borderImageRepeat borderImageSlice borderImageSource borderImageWidth borderInline borderInlineColor borderInlineEnd
+    borderInlineEndColor borderInlineEndStyle borderInlineEndWidth borderInlineStart borderInlineStartColor borderInlineStartStyle borderInlineStartWidth borderInlineStyle
+    borderInlineWidth borderLeft borderLeftColor borderLeftStyle borderLeftWidth borderRadius borderRight borderRightColor borderRightStyle borderRightWidth borderSpacing
+    borderStartEndRadius borderStartStartRadius borderStyle borderTop borderTopColor borderTopLeftRadius borderTopRightRadius borderTopStyle borderTopWidth borderWidth
+    bottom boxShadow boxSizing breakAfter breakBefore breakInside captionSide caretColor clear clip clipPath clipRule color colorAdjust colorInterpolation
+    colorInterpolationFilters colorScheme columnCount columnFill columnGap columnRule columnRuleColor columnRuleStyle columnRuleWidth columnSpan columnWidth columns
+    contain containIntrinsicBlockSize containIntrinsicHeight containIntrinsicInlineSize containIntrinsicSize containIntrinsicWidth container containerName containerType
+    content contentVisibility counterIncrement counterReset counterSet cssFloat cursor cx cy d direction display dominantBaseline emptyCells fieldSizing fill fillOpacity
+    fillRule filter flex flexBasis flexDirection flexFlow flexGrow flexShrink flexWrap float floodColor floodOpacity font fontFamily fontFeatureSettings fontKerning
+    fontOpticalSizing fontPalette fontSize fontSizeAdjust fontStretch fontStyle fontSynthesis fontSynthesisSmallCaps fontSynthesisStyle fontSynthesisWeight fontVariant
+    fontVariantAlternates fontVariantCaps fontVariantEastAsian fontVariantEmoji fontVariantLigatures fontVariantNumeric fontVariantPosition fontVariationSettings
+    fontWeight fontWidth gap grid gridArea gridAutoColumns gridAutoFlow gridAutoRows gridColumn gridColumnEnd gridColumnGap gridColumnStart gridGap gridRow gridRowEnd
+    gridRowGap gridRowStart gridTemplate gridTemplateAreas gridTemplateColumns gridTemplateRows height hyphenateCharacter hyphenateLimitChars hyphens imageOrientation
+    imageRendering inlineSize inset insetBlock insetBlockEnd insetBlockStart insetInline insetInlineEnd insetInlineStart isolation justifyContent justifyItems justifySelf
+    left letterSpacing lightingColor lineBreak lineHeight listStyle listStyleImage listStylePosition listStyleType margin marginBlock marginBlockEnd marginBlockStart
+    marginBottom marginInline marginInlineEnd marginInlineStart marginLeft marginRight marginTop marker markerEnd markerMid markerStart mask maskClip maskComposite
+    maskImage maskMode maskOrigin maskPosition maskRepeat maskSize maskType mathDepth mathShift mathStyle maxBlockSize maxHeight maxInlineSize maxWidth minBlockSize
+    minHeight minInlineSize minWidth mixBlendMode objectFit objectPosition offset offsetAnchor offsetDistance offsetPath offsetPosition offsetRotate opacity order outline
+    outlineColor outlineOffset outlineStyle outlineWidth overflow overflowAnchor overflowBlock overflowInline overflowWrap overflowX overflowY overscrollBehavior
+    overscrollBehaviorBlock overscrollBehaviorInline overscrollBehaviorX overscrollBehaviorY padding paddingBlock paddingBlockEnd paddingBlockStart paddingBottom
+    paddingInline paddingInlineEnd paddingInlineStart paddingLeft paddingRight paddingTop page pageBreakAfter pageBreakBefore pageBreakInside paintOrder perspective
+    perspectiveOrigin placeContent placeItems placeSelf pointerEvents position positionAnchor positionArea positionTry positionTryFallbacks positionTryOrder
+    positionVisibility printColorAdjust quotes r resize right rotate rowGap rubyAlign rubyPosition rx ry scale scrollBehavior scrollMargin scrollMarginBlock
+    scrollMarginBlockEnd scrollMarginBlockStart scrollMarginBottom scrollMarginInline scrollMarginInlineEnd scrollMarginInlineStart scrollMarginLeft scrollMarginRight
+    scrollMarginTop scrollPadding scrollPaddingBlock scrollPaddingBlockEnd scrollPaddingBlockStart scrollPaddingBottom scrollPaddingInline scrollPaddingInlineEnd
+    scrollPaddingInlineStart scrollPaddingLeft scrollPaddingRight scrollPaddingTop scrollSnapAlign scrollSnapStop scrollSnapType scrollTimeline scrollTimelineAxis
+    scrollTimelineName scrollbarColor scrollbarGutter scrollbarWidth shapeImageThreshold shapeMargin shapeOutside shapeRendering stopColor stopOpacity stroke
+    strokeDasharray strokeDashoffset strokeLinecap strokeLinejoin strokeMiterlimit strokeOpacity strokeWidth tabSize tableLayout textAlign textAlignLast textAnchor
+    textAutospace textBox textBoxEdge textBoxTrim textCombineUpright textDecoration textDecorationColor textDecorationInset textDecorationLine textDecorationSkipInk
+    textDecorationStyle textDecorationThickness textEmphasis textEmphasisColor textEmphasisPosition textEmphasisStyle textIndent textOrientation textOverflow textRendering
+    textShadow textTransform textUnderlineOffset textUnderlinePosition textWrap textWrapMode textWrapStyle timelineScope top touchAction transform transformBox
+    transformOrigin transformStyle transition transitionBehavior transitionDelay transitionDuration transitionProperty transitionTimingFunction translate unicodeBidi
+    userSelect vectorEffect verticalAlign viewTimeline viewTimelineAxis viewTimelineInset viewTimelineName viewTransitionClass viewTransitionName visibility
+    webkitAlignContent webkitAlignItems webkitAlignSelf webkitAnimation webkitAnimationDelay webkitAnimationDirection webkitAnimationDuration webkitAnimationFillMode
+    webkitAnimationIterationCount webkitAnimationName webkitAnimationPlayState webkitAnimationTimingFunction webkitAppearance webkitBackfaceVisibility webkitBackgroundClip
+    webkitBackgroundOrigin webkitBackgroundSize webkitBorderBottomLeftRadius webkitBorderBottomRightRadius webkitBorderImage webkitBorderRadius webkitBorderTopLeftRadius
+    webkitBorderTopRightRadius webkitBoxAlign webkitBoxDirection webkitBoxFlex webkitBoxOrdinalGroup webkitBoxOrient webkitBoxPack webkitBoxShadow webkitBoxSizing
+    webkitClipPath webkitFilter webkitFlex webkitFlexBasis webkitFlexDirection webkitFlexFlow webkitFlexGrow webkitFlexShrink webkitFlexWrap webkitJustifyContent
+    webkitLineClamp webkitMask webkitMaskClip webkitMaskComposite webkitMaskImage webkitMaskOrigin webkitMaskPosition webkitMaskPositionX webkitMaskPositionY
+    webkitMaskRepeat webkitMaskSize webkitOrder webkitPerspective webkitPerspectiveOrigin webkitTextFillColor webkitTextSecurity webkitTextStroke webkitTextStrokeColor
+    webkitTextStrokeWidth webkitTransform webkitTransformOrigin webkitTransformStyle webkitTransition webkitTransitionDelay webkitTransitionDuration
+    webkitTransitionProperty webkitTransitionTimingFunction webkitUserSelect whiteSpace whiteSpaceCollapse width willChange wordBreak wordSpacing wordWrap writingMode x y
+    zIndex zoom
+CSSStyleRule
+  chromium, webkit: cssRules deleteRule insertRule
+  selectorText style styleMap
+CSSStyleSheet
+  addRule cssRules deleteRule insertRule ownerRule removeRule replace replaceSync rules
+CSSStyleValue
+  parse parseAll toString
+CSSSupportsRule
+  webkit: matches
+CSSTransformComponent
+  is2D toMatrix toString
+CSSTransformValue
+  entries forEach is2D keys length toMatrix values
+CSSTransition
+  transitionProperty
+CSSTranslate
+  x y z
+CSSUnitValue
+  unit value
+CSSUnparsedValue
+  entries forEach keys length values
+CSSValue
+  webkit: CSS_CUSTOM CSS_INHERIT CSS_PRIMITIVE_VALUE CSS_VALUE_LIST cssText cssValueType
+CSSValueList
+  webkit: item length
+CSSVariableReferenceValue
+  fallback variable
+CSSViewTransitionRule
+  navigation types
+Cache
+  add addAll delete keys match matchAll put
+CacheStorage
+  delete has keys match open
+CameraMovedEvent
+  webkit: fieldOfView pitch yaw
+CanvasCaptureMediaStream
+  firefox: canvas requestFrame
+CanvasCaptureMediaStreamTrack
+  chromium, webkit: canvas requestFrame
+CanvasGradient
+  addColorStop
+CanvasPaintEvent
+  chromium: changedElements
+CanvasPattern
+  setTransform
+CanvasRenderingContext2D
+  arc arcTo beginPath bezierCurveTo canvas clearRect clip closePath createConicGradient createImageData createLinearGradient createPattern createRadialGradient direction
+    drawFocusIfNeeded drawImage ellipse fill fillRect fillStyle fillText font fontKerning fontStretch fontVariantCaps getContextAttributes getImageData getLineDash
+    getTransform globalAlpha globalCompositeOperation imageSmoothingEnabled isPointInPath isPointInStroke lang letterSpacing lineCap lineDashOffset lineJoin lineTo
+    lineWidth measureText miterLimit moveTo putImageData quadraticCurveTo rect reset resetTransform restore rotate roundRect save scale setLineDash setTransform shadowBlur
+    shadowColor shadowOffsetX shadowOffsetY stroke strokeRect strokeStyle strokeText textAlign textBaseline textRendering transform translate wordSpacing
+  webkit: clearShadow setFillColor setLineCap setLineJoin setLineWidth setMiterLimit setShadow setStrokeColor webkitLineDash webkitLineDashOffset
+  chromium: drawElementImage
+  chromium, firefox: filter isContextLost
+  chromium, webkit: imageSmoothingQuality
+CaptureController
+  chromium: decreaseZoomLevel forwardWheel getSupportedZoomLevels increaseZoomLevel onzoomlevelchange resetZoomLevel setFocusBehavior zoomLevel
+CaretPosition
+  getClientRect offset offsetNode
+ChapterInformation
+  chromium: artwork startTime title
+CharacterBoundsUpdateEvent
+  chromium: rangeEnd rangeStart
+CharacterData
+  after appendData before data deleteData insertData length nextElementSibling previousElementSibling remove replaceData replaceWith substringData
+  chromium: afterHTML afterHTMLUnsafe beforeHTML beforeHTMLUnsafe replaceWithHTML replaceWithHTMLUnsafe streamAfterHTML streamAfterHTMLUnsafe streamBeforeHTML
+    streamBeforeHTMLUnsafe streamReplaceWithHTML streamReplaceWithHTMLUnsafe
+Clipboard
+  chromium: onclipboardchange
+  read readText write writeText
+ClipboardChangeEvent
+  chromium: changeId types
+ClipboardEvent
+  clipboardData
+ClipboardItem
+  getType supports types
+  firefox, webkit: presentationStyle
+CloseEvent
+  code reason wasClean
+CloseWatcher
+  close destroy oncancel onclose requestClose
+CommandEvent
+  command source
+CompositionEvent
+  data initCompositionEvent
+CompressionStream
+  readable writable
+ConstantSourceNode
+  offset
+ContentVisibilityAutoStateChangeEvent
+  skipped
+ConvolverNode
+  buffer normalize
+CookieChangeEvent
+  changed deleted
+CookieStore
+  delete get getAll onchange set
+CookieStoreManager
+  chromium, firefox: getSubscriptions subscribe unsubscribe
+CountQueuingStrategy
+  highWaterMark size
+Counter
+  webkit: identifier listStyle separator
+CrashReportContext
+  chromium: delete initialize set
+CreateMonitor
+  chromium: ondownloadprogress
+Credential
+  chromium, firefox: id type
+  chromium: isConditionalMediationAvailable
+CredentialsContainer
+  chromium, firefox: create get preventSilentAccess store
+CropTarget
+  chromium: fromElement
+Crypto
+  getRandomValues randomUUID subtle
+CryptoKey
+  algorithm extractable type usages
+CustomElementRegistry
+  define get getName initialize upgrade whenDefined
+CustomEvent
+  detail initCustomEvent
+CustomStateSet
+  add clear delete entries forEach has keys size values
+DOMError
+  chromium: message name
+DOMException
+  ABORT_ERR DATA_CLONE_ERR DOMSTRING_SIZE_ERR HIERARCHY_REQUEST_ERR INDEX_SIZE_ERR INUSE_ATTRIBUTE_ERR INVALID_ACCESS_ERR INVALID_CHARACTER_ERR INVALID_MODIFICATION_ERR
+    INVALID_NODE_TYPE_ERR INVALID_STATE_ERR NAMESPACE_ERR NETWORK_ERR NOT_FOUND_ERR NOT_SUPPORTED_ERR NO_DATA_ALLOWED_ERR NO_MODIFICATION_ALLOWED_ERR QUOTA_EXCEEDED_ERR
+    SECURITY_ERR SYNTAX_ERR TIMEOUT_ERR TYPE_MISMATCH_ERR URL_MISMATCH_ERR VALIDATION_ERR WRONG_DOCUMENT_ERR code message name
+  firefox: columnNumber data filename lineNumber result stack
+DOMImplementation
+  createDocument createDocumentType createHTMLDocument hasFeature
+DOMMatrix
+  a b c d e f fromFloat32Array fromFloat64Array fromMatrix invertSelf m11 m12 m13 m14 m21 m22 m23 m24 m31 m32 m33 m34 m41 m42 m43 m44 multiplySelf preMultiplySelf
+    rotateAxisAngleSelf rotateFromVectorSelf rotateSelf scale3dSelf scaleSelf setMatrixValue skewXSelf skewYSelf translateSelf
+DOMMatrixReadOnly
+  a b c d e f flipX flipY fromFloat32Array fromFloat64Array fromMatrix inverse is2D isIdentity m11 m12 m13 m14 m21 m22 m23 m24 m31 m32 m33 m34 m41 m42 m43 m44 multiply
+    rotate rotateAxisAngle rotateFromVector scale scale3d scaleNonUniform skewX skewY toFloat32Array toFloat64Array toJSON toString transformPoint translate
+DOMParser
+  parseFromString
+DOMPoint
+  fromPoint w x y z
+DOMPointReadOnly
+  fromPoint matrixTransform toJSON w x y z
+DOMQuad
+  fromQuad fromRect getBounds p1 p2 p3 p4 toJSON
+DOMRect
+  fromRect height width x y
+DOMRectList
+  item length
+DOMRectReadOnly
+  bottom fromRect height left right toJSON top width x y
+DOMStringList
+  contains item length
+DOMTokenList
+  add contains entries forEach item keys length remove replace supports toString toggle value values
+DataCue
+  webkit: data type value
+DataTransfer
+  firefox: addElement mozCursor mozSourceNode mozUserCancelled
+  clearData dropEffect effectAllowed files getData items setData setDragImage types
+DataTransferItem
+  getAsFile getAsString kind type webkitGetAsEntry
+  chromium: getAsFileSystemHandle
+DataTransferItemList
+  add clear length remove
+DataView
+  webkit: BYTES_PER_ELEMENT
+  buffer byteLength byteOffset getBigInt64 getBigUint64 getFloat16 getFloat32 getFloat64 getInt16 getInt32 getInt8 getUint16 getUint32 getUint8 setBigInt64 setBigUint64
+    setFloat16 setFloat32 setFloat64 setInt16 setInt32 setInt8 setUint16 setUint32 setUint8
+Date
+  UTC getDate getDay getFullYear getHours getMilliseconds getMinutes getMonth getSeconds getTime getTimezoneOffset getUTCDate getUTCDay getUTCFullYear getUTCHours
+    getUTCMilliseconds getUTCMinutes getUTCMonth getUTCSeconds getYear now parse setDate setFullYear setHours setMilliseconds setMinutes setMonth setSeconds setTime
+    setUTCDate setUTCFullYear setUTCHours setUTCMilliseconds setUTCMinutes setUTCMonth setUTCSeconds setYear toDateString toGMTString toISOString toJSON toLocaleDateString
+    toLocaleString toLocaleTimeString toString toTemporalInstant toTimeString toUTCString valueOf
+DecompressionStream
+  readable writable
+DelayNode
+  delayTime
+DelegatedInkTrailPresenter
+  chromium: presentationArea updateInkTrailStartPoint
+DeviceMotionEvent
+  acceleration accelerationIncludingGravity interval rotationRate
+  firefox, webkit: initDeviceMotionEvent
+  chromium: requestPermission
+DeviceMotionEventAcceleration
+  chromium: x y z
+DeviceMotionEventRotationRate
+  chromium: alpha beta gamma
+DeviceOrientationEvent
+  absolute alpha beta gamma
+  firefox, webkit: initDeviceOrientationEvent
+  chromium: requestPermission
+DevicePosture
+  chromium: onchange type
+DigitalCredential
+  chromium: data protocol toJSON userAgentAllowsProtocol
+Directory
+  firefox: getFiles getFilesAndDirectories name path
+DisposableStack
+  adopt defer dispose disposed move use
+Document
+  URL activeElement activeViewTransition adoptNode adoptedStyleSheets alinkColor all anchors append applets bgColor body captureEvents caretPositionFromPoint
+    caretRangeFromPoint characterSet charset childElementCount children clear close compatMode contentType cookie createAttribute createAttributeNS createCDATASection
+    createComment createDocumentFragment createElement createElementNS createEvent createExpression createNSResolver createNodeIterator createProcessingInstruction
+    createRange createTextNode createTreeWalker currentScript customElementRegistry defaultView designMode dir doctype documentElement documentURI domain elementFromPoint
+    elementsFromPoint embeds evaluate execCommand exitFullscreen exitPointerLock fgColor firstElementChild fonts forms fragmentDirective fullscreen fullscreenElement
+    fullscreenEnabled getAnimations getElementById getElementsByClassName getElementsByName getElementsByTagName getElementsByTagNameNS getSelection hasFocus
+    hasStorageAccess head hidden images implementation importNode inputEncoding lastElementChild lastModified linkColor links onabort onanimationcancel onanimationend
+    onanimationiteration onanimationstart onauxclick onbeforeinput onbeforematch onbeforetoggle onblur oncancel oncanplay oncanplaythrough onchange onclick onclose
+    oncommand oncontentvisibilityautostatechange oncontextmenu oncopy oncuechange oncut ondblclick ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop
+    ondurationchange onemptied onended onerror onfocus onformdata onfullscreenchange onfullscreenerror ongotpointercapture oninput oninvalid onkeydown onkeypress onkeyup
+    onload onloadeddata onloadedmetadata onloadstart onlostpointercapture onmousedown onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onpaste
+    onpause onplay onplaying onpointercancel onpointerdown onpointerenter onpointerleave onpointerlockchange onpointerlockerror onpointermove onpointerout onpointerover
+    onpointerup onprogress onratechange onreadystatechange onreset onresize onscroll onscrollend onsecuritypolicyviolation onseeked onseeking onselect onselectionchange
+    onselectstart onslotchange onstalled onsubmit onsuspend ontimeupdate ontoggle ontransitioncancel ontransitionend ontransitionrun ontransitionstart onvisibilitychange
+    onvolumechange onwaiting onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkittransitionend onwheel open parseHTMLUnsafe plugins
+    pointerLockElement prepend queryCommandEnabled queryCommandIndeterm queryCommandState queryCommandSupported queryCommandValue querySelector querySelectorAll readyState
+    referrer releaseEvents replaceChildren requestStorageAccess rootElement scripts scrollingElement startViewTransition styleSheets timeline title visibilityState
+    vlinkColor write writeln
+  chromium, firefox: ariaNotify exitPictureInPicture moveBefore oncontextlost oncontextrestored onpointerrawupdate parseHTML pictureInPictureElement
+    pictureInPictureEnabled
+  webkit: createTouch createTouchList getCSSCanvasContext ontouchcancel ontouchend ontouchforcechange ontouchmove ontouchstart onwebkitmouseforcechanged
+    onwebkitmouseforcedown onwebkitmouseforceup onwebkitmouseforcewillbegin webkitFullScreenKeyboardInputAllowed
+  firefox: enableStyleSheetsForSet lastStyleSheetSet mozCancelFullScreen mozFullScreen mozFullScreenElement mozFullScreenEnabled mozSetImageElement ondragexit
+    onmozfullscreenchange onmozfullscreenerror preferredStyleSheetSet releaseCapture selectedStyleSheetSet styleSheetSets
+  chromium: featurePolicy hasPrivateToken hasRedemptionRecord hasUnpartitionedCookieAccess onbeforexrselect onfreeze oninstallresult onprerenderingchange onresume
+    onscrollsnapchange onscrollsnapchanging onsearch prerendering wasDiscarded webkitHidden webkitVisibilityState
+  chromium, webkit: onbeforecopy onbeforecut onbeforepaste onmousewheel onwebkitfullscreenchange onwebkitfullscreenerror webkitCancelFullScreen
+    webkitCurrentFullScreenElement webkitExitFullscreen webkitFullscreenElement webkitFullscreenEnabled webkitIsFullScreen xmlEncoding xmlStandalone xmlVersion
+DocumentFragment
+  append childElementCount children firstElementChild getElementById lastElementChild prepend querySelector querySelectorAll replaceChildren
+  chromium, firefox: moveBefore
+DocumentPictureInPicture
+  chromium, firefox: onenter requestWindow window
+DocumentPictureInPictureEvent
+  chromium, firefox: window
+DocumentType
+  after before name publicId remove replaceWith systemId
+DragEvent
+  dataTransfer
+  firefox: initDragEvent
+DynamicsCompressorNode
+  attack knee ratio reduction release threshold
+EditContext
+  chromium: attachedElements characterBounds characterBoundsRangeStart oncharacterboundsupdate oncompositionend oncompositionstart ontextformatupdate ontextupdate
+    selectionEnd selectionStart text updateCharacterBounds updateControlBounds updateSelection updateSelectionBounds updateText
+Element
+  chromium: activeViewTransition afterHTML afterHTMLUnsafe appendHTML appendHTMLUnsafe ariaActionsElements beforeHTML beforeHTMLUnsafe elementTiming onbeforecopy
+    onbeforecut onbeforepaste onsearch prependHTML prependHTMLUnsafe pseudo replaceWithHTML replaceWithHTMLUnsafe startViewTransition streamAfterHTML streamAfterHTMLUnsafe
+    streamAppendHTML streamAppendHTMLUnsafe streamBeforeHTML streamBeforeHTMLUnsafe streamHTML streamHTMLUnsafe streamPrependHTML streamPrependHTMLUnsafe
+    streamReplaceWithHTML streamReplaceWithHTMLUnsafe
+  after animate append ariaActiveDescendantElement ariaAtomic ariaAutoComplete ariaBrailleLabel ariaBrailleRoleDescription ariaBusy ariaChecked ariaColCount ariaColIndex
+    ariaColIndexText ariaColSpan ariaControlsElements ariaCurrent ariaDescribedByElements ariaDescription ariaDetailsElements ariaDisabled ariaErrorMessageElements
+    ariaExpanded ariaFlowToElements ariaHasPopup ariaHidden ariaInvalid ariaKeyShortcuts ariaLabel ariaLabelledByElements ariaLevel ariaLive ariaModal ariaMultiLine
+    ariaMultiSelectable ariaOrientation ariaPlaceholder ariaPosInSet ariaPressed ariaReadOnly ariaRelevant ariaRequired ariaRoleDescription ariaRowCount ariaRowIndex
+    ariaRowIndexText ariaRowSpan ariaSelected ariaSetSize ariaSort ariaValueMax ariaValueMin ariaValueNow ariaValueText assignedSlot attachShadow attributes before
+    checkVisibility childElementCount children classList className clientHeight clientLeft clientTop clientWidth closest computedStyleMap customElementRegistry
+    firstElementChild getAnimations getAttribute getAttributeNS getAttributeNames getAttributeNode getAttributeNodeNS getBoundingClientRect getClientRects
+    getElementsByClassName getElementsByTagName getElementsByTagNameNS getHTML hasAttribute hasAttributeNS hasAttributes hasPointerCapture id innerHTML
+    insertAdjacentElement insertAdjacentHTML insertAdjacentText lastElementChild localName matches namespaceURI nextElementSibling onfullscreenchange onfullscreenerror
+    outerHTML part prefix prepend previousElementSibling querySelector querySelectorAll releasePointerCapture remove removeAttribute removeAttributeNS removeAttributeNode
+    replaceChildren replaceWith requestFullscreen requestPointerLock role scroll scrollBy scrollHeight scrollIntoView scrollLeft scrollTo scrollTop scrollWidth
+    setAttribute setAttributeNS setAttributeNode setAttributeNodeNS setHTMLUnsafe setPointerCapture shadowRoot slot tagName toggleAttribute webkitMatchesSelector
+  chromium, firefox: ariaNotify currentCSSZoom moveBefore setHTML
+  firefox, webkit: ariaOwnsElements
+  firefox: mozMatchesSelector mozRequestFullScreen releaseCapture scrollLeftMax scrollTopMax setCapture
+  webkit: onbeforeload onfocusin onfocusout
+  chromium, webkit: onwebkitfullscreenchange onwebkitfullscreenerror scrollIntoViewIfNeeded webkitRequestFullScreen webkitRequestFullscreen
+ElementGeometryUpdateEvent
+  chromium: elements
+ElementImage
+  chromium: close
+ElementInternals
+  chromium: ariaActionsElements
+  ariaActiveDescendantElement ariaAtomic ariaAutoComplete ariaBrailleLabel ariaBrailleRoleDescription ariaBusy ariaChecked ariaColCount ariaColIndex ariaColSpan
+    ariaControlsElements ariaCurrent ariaDescribedByElements ariaDetailsElements ariaDisabled ariaErrorMessageElements ariaExpanded ariaFlowToElements ariaHasPopup
+    ariaHidden ariaInvalid ariaKeyShortcuts ariaLabel ariaLabelledByElements ariaLevel ariaLive ariaModal ariaMultiLine ariaMultiSelectable ariaOrientation ariaPlaceholder
+    ariaPosInSet ariaPressed ariaReadOnly ariaRelevant ariaRequired ariaRoleDescription ariaRowCount ariaRowIndex ariaRowSpan ariaSelected ariaSetSize ariaSort
+    ariaValueMax ariaValueMin ariaValueNow ariaValueText checkValidity form labels reportValidity role setFormValue setValidity shadowRoot states validationMessage
+    validity willValidate
+  chromium, firefox: ariaColIndexText ariaDescription ariaRowIndexText
+  firefox, webkit: ariaOwnsElements
+EncodedAudioChunk
+  byteLength copyTo duration timestamp type
+EncodedVideoChunk
+  byteLength copyTo duration timestamp type
+Error
+  captureStackTrace isError message name stackTraceLimit toString
+  firefox: stack
+ErrorEvent
+  colno error filename lineno message
+EvalError
+  message name
+Event
+  firefox: ALT_MASK CONTROL_MASK META_MASK SHIFT_MASK explicitOriginalTarget originalTarget
+  AT_TARGET BUBBLING_PHASE CAPTURING_PHASE NONE bubbles cancelBubble cancelable composed composedPath currentTarget defaultPrevented eventPhase initEvent preventDefault
+    returnValue srcElement stopImmediatePropagation stopPropagation target timeStamp type
+EventCounts
+  entries forEach get has keys size values
+EventSource
+  CLOSED CONNECTING OPEN close onerror onmessage onopen readyState url withCredentials
+EventTarget
+  addEventListener dispatchEvent removeEventListener
+  chromium: when
+External
+  chromium: AddSearchProvider IsSearchProviderInstalled
+EyeDropper
+  chromium: open
+FeaturePolicy
+  chromium: allowedFeatures allowsFeature features getAllowlistForFeature
+FederatedCredential
+  chromium: iconURL name protocol provider
+Fence
+  chromium: getNestedConfigs reportEvent setReportEventDataForAutomaticBeacons
+FetchLaterResult
+  chromium: activated
+File
+  lastModified name webkitRelativePath
+  chromium: lastModifiedDate
+FileList
+  item length
+FileReader
+  DONE EMPTY LOADING abort error onabort onerror onload onloadend onloadstart onprogress readAsArrayBuffer readAsBinaryString readAsDataURL readAsText readyState result
+FileSystem
+  firefox, webkit: name root
+FileSystemDirectoryEntry
+  firefox, webkit: createReader getDirectory getFile
+FileSystemDirectoryHandle
+  entries getDirectoryHandle getFileHandle keys removeEntry resolve values
+FileSystemDirectoryReader
+  firefox, webkit: readEntries
+FileSystemEntry
+  firefox, webkit: filesystem fullPath getParent isDirectory isFile name
+FileSystemFileEntry
+  firefox, webkit: file
+FileSystemFileHandle
+  createWritable getFile
+  chromium: move
+FileSystemHandle
+  isSameEntry kind name
+  firefox, webkit: move
+  chromium: queryPermission remove requestPermission
+FileSystemObserver
+  chromium: disconnect observe
+FileSystemWritableFileStream
+  chromium: mode
+  seek truncate write
+FinalizationRegistry
+  register unregister
+Float16Array
+  BYTES_PER_ELEMENT
+Float32Array
+  BYTES_PER_ELEMENT
+Float64Array
+  BYTES_PER_ELEMENT
+FocusEvent
+  relatedTarget
+FontData
+  chromium: blob family fullName postscriptName style
+FontFace
+  ascentOverride descentOverride display family featureSettings lineGapOverride load loaded sizeAdjust status stretch style unicodeRange weight width
+  chromium, firefox: variant variationSettings
+FontFaceSet
+  add check clear delete entries forEach has keys load onloading onloadingdone onloadingerror ready size status values
+FontFaceSetLoadEvent
+  chromium, firefox: fontfaces
+FormData
+  append delete entries forEach get getAll has keys set values
+FormDataEvent
+  formData
+Function
+  apply arguments bind call caller length name toString
+GPU
+  chromium: getPreferredCanvasFormat requestAdapter wgslLanguageFeatures
+GPUAdapter
+  chromium: features info limits requestDevice
+GPUAdapterInfo
+  chromium: architecture description device isFallbackAdapter subgroupMaxSize subgroupMinSize vendor
+GPUBindGroup
+  chromium: label
+GPUBindGroupLayout
+  chromium: label
+GPUBuffer
+  chromium: destroy getMappedRange label mapAsync mapState size unmap usage
+GPUBufferUsage
+  chromium: COPY_DST COPY_SRC INDEX INDIRECT MAP_READ MAP_WRITE QUERY_RESOLVE STORAGE UNIFORM VERTEX
+GPUCanvasContext
+  chromium: canvas configure getConfiguration getCurrentTexture unconfigure
+GPUColorWrite
+  chromium: ALL ALPHA BLUE GREEN RED
+GPUCommandBuffer
+  chromium: label
+GPUCommandEncoder
+  chromium: beginComputePass beginRenderPass clearBuffer copyBufferToBuffer copyBufferToTexture copyTextureToBuffer copyTextureToTexture finish insertDebugMarker label
+    popDebugGroup pushDebugGroup resolveQuerySet
+GPUCompilationInfo
+  chromium: messages
+GPUCompilationMessage
+  chromium: length lineNum linePos message offset type
+GPUComputePassEncoder
+  chromium: dispatchWorkgroups dispatchWorkgroupsIndirect end insertDebugMarker label popDebugGroup pushDebugGroup setBindGroup setImmediates setPipeline writeTimestamp
+GPUComputePipeline
+  chromium: getBindGroupLayout label
+GPUDevice
+  chromium: adapterInfo createBindGroup createBindGroupLayout createBuffer createCommandEncoder createComputePipeline createComputePipelineAsync createPipelineLayout
+    createQuerySet createRenderBundleEncoder createRenderPipeline createRenderPipelineAsync createSampler createShaderModule createTexture destroy features
+    importExternalTexture label limits lost onuncapturederror popErrorScope pushErrorScope queue
+GPUDeviceLostInfo
+  chromium: message reason
+GPUError
+  chromium: message
+GPUExternalTexture
+  chromium: label
+GPUMapMode
+  chromium: READ WRITE
+GPUPipelineError
+  chromium: reason
+GPUPipelineLayout
+  chromium: label
+GPUQuerySet
+  chromium: count destroy label type
+GPUQueue
+  chromium: copyExternalImageToTexture drawElementImageToTexture label onSubmittedWorkDone submit writeBuffer writeTexture
+GPURenderBundle
+  chromium: label
+GPURenderBundleEncoder
+  chromium: draw drawIndexed drawIndexedIndirect drawIndirect finish insertDebugMarker label popDebugGroup pushDebugGroup setBindGroup setImmediates setIndexBuffer
+    setPipeline setVertexBuffer
+GPURenderPassEncoder
+  chromium: beginOcclusionQuery draw drawIndexed drawIndexedIndirect drawIndirect end endOcclusionQuery executeBundles insertDebugMarker label popDebugGroup pushDebugGroup
+    setBindGroup setBlendConstant setImmediates setIndexBuffer setPipeline setScissorRect setStencilReference setVertexBuffer setViewport writeTimestamp
+GPURenderPipeline
+  chromium: getBindGroupLayout label
+GPUSampler
+  chromium: label
+GPUShaderModule
+  chromium: getCompilationInfo label
+GPUShaderStage
+  chromium: COMPUTE FRAGMENT VERTEX
+GPUSupportedFeatures
+  chromium: entries forEach has keys size values
+GPUSupportedLimits
+  chromium: maxBindGroups maxBindGroupsPlusVertexBuffers maxBindingsPerBindGroup maxBufferSize maxColorAttachmentBytesPerSample maxColorAttachments
+    maxComputeInvocationsPerWorkgroup maxComputeWorkgroupSizeX maxComputeWorkgroupSizeY maxComputeWorkgroupSizeZ maxComputeWorkgroupStorageSize
+    maxComputeWorkgroupsPerDimension maxDynamicStorageBuffersPerPipelineLayout maxDynamicUniformBuffersPerPipelineLayout maxImmediateSize maxInterStageShaderVariables
+    maxSampledTexturesPerShaderStage maxSamplersPerShaderStage maxStorageBufferBindingSize maxStorageBuffersInFragmentStage maxStorageBuffersInVertexStage
+    maxStorageBuffersPerShaderStage maxStorageTexturesInFragmentStage maxStorageTexturesInVertexStage maxStorageTexturesPerShaderStage maxTextureArrayLayers
+    maxTextureDimension1D maxTextureDimension2D maxTextureDimension3D maxUniformBufferBindingSize maxUniformBuffersPerShaderStage maxVertexAttributes
+    maxVertexBufferArrayStride maxVertexBuffers minStorageBufferOffsetAlignment minUniformBufferOffsetAlignment
+GPUTexture
+  chromium: createView depthOrArrayLayers destroy dimension format height label mipLevelCount sampleCount textureBindingViewDimension usage width
+GPUTextureUsage
+  chromium: COPY_DST COPY_SRC RENDER_ATTACHMENT STORAGE_BINDING TEXTURE_BINDING TRANSIENT_ATTACHMENT
+GPUTextureView
+  chromium: label
+GPUUncapturedErrorEvent
+  chromium: error
+GainNode
+  gain
+Gamepad
+  axes buttons connected id index mapping timestamp
+  firefox: hand hapticActuators pose
+  chromium, webkit: vibrationActuator
+GamepadButton
+  pressed value
+  chromium, firefox: touched
+GamepadEvent
+  gamepad
+GamepadHapticActuator
+  webkit: canPlay canPlayEffectType
+  chromium: effects
+  chromium, webkit: playEffect reset
+  firefox: pulse
+  type
+GamepadPose
+  firefox: angularAcceleration angularVelocity hasOrientation hasPosition linearAcceleration linearVelocity orientation position
+Geolocation
+  clearWatch getCurrentPosition watchPosition
+GeolocationCoordinates
+  accuracy altitude altitudeAccuracy heading latitude longitude speed toJSON
+  webkit: floorLevel
+GeolocationPosition
+  coords timestamp toJSON
+GeolocationPositionError
+  PERMISSION_DENIED POSITION_UNAVAILABLE TIMEOUT code message
+Gyroscope
+  chromium: x y z
+HID
+  chromium: getDevices onconnect ondisconnect requestDevice
+HIDConnectionEvent
+  chromium: device
+HIDDevice
+  chromium: close collections forget oninputreport open opened productId productName receiveFeatureReport sendFeatureReport sendReport vendorId
+HIDInputReportEvent
+  chromium: data device reportId
+HTMLAllCollection
+  item length namedItem
+HTMLAnchorElement
+  webkit: attributionDestination attributionSourceId
+  charset coords download hash host hostname href hreflang name origin password pathname ping port protocol referrerPolicy rel relList rev search shape target text
+    toString type username
+  chromium: hrefTranslate interestForElement
+HTMLAreaElement
+  alt coords download hash host hostname href noHref origin password pathname ping port protocol referrerPolicy rel relList search shape target toString username
+  firefox: hreflang type
+  chromium: interestForElement
+HTMLBRElement
+  clear
+HTMLBaseElement
+  href target
+HTMLBodyElement
+  aLink background bgColor link onafterprint onbeforeprint onbeforeunload ongamepadconnected ongamepaddisconnected onhashchange onlanguagechange onmessage onmessageerror
+    onoffline ononline onpagehide onpageshow onpopstate onrejectionhandled onstorage onunhandledrejection onunload text vLink
+  chromium, webkit: onblur onerror onfocus onload onresize onscroll
+  webkit: onfocusin onfocusout onorientationchange onwebkitmouseforcechanged onwebkitmouseforcedown onwebkitmouseforceup onwebkitmouseforcewillbegin
+  firefox, webkit: onpagereveal onpageswap
+HTMLButtonElement
+  checkValidity command commandForElement disabled form formAction formEnctype formMethod formNoValidate formTarget labels name popoverTargetAction popoverTargetElement
+    reportValidity setCustomValidity type validationMessage validity value willValidate
+  chromium: interestForElement
+HTMLCameraElement
+  chromium: error oncancel onerror ontrack setConstraints track
+HTMLCanvasElement
+  chromium: captureElementImage clearElementGeometry content getElementImageDefaultSize getElementTransform onelementgeometryupdate onpaint requestPaint
+    updateElementGeometry
+  captureStream getContext height toBlob toDataURL transferControlToOffscreen width
+  firefox: mozOpaque mozPrintCallback
+HTMLCollection
+  item length namedItem
+HTMLDListElement
+  compact
+HTMLDataElement
+  value
+HTMLDataListElement
+  options
+HTMLDetailsElement
+  name open
+HTMLDialogElement
+  close closedBy open requestClose returnValue show showModal
+HTMLDirectoryElement
+  compact
+HTMLDivElement
+  align
+HTMLElement
+  accessKey attachInternals attributeStyleMap autocapitalize autofocus blur click contentEditable dataset dir draggable focus hidden hidePopover inert innerText inputMode
+    isContentEditable lang nonce offsetHeight offsetLeft offsetParent offsetTop offsetWidth onabort onanimationcancel onanimationend onanimationiteration onanimationstart
+    onauxclick onbeforeinput onbeforematch onbeforetoggle onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncontentvisibilityautostatechange
+    oncontextmenu oncopy oncuechange oncut ondblclick ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended onerror
+    onfocus onformdata ongotpointercapture oninput oninvalid onkeydown onkeypress onkeyup onload onloadeddata onloadedmetadata onloadstart onlostpointercapture onmousedown
+    onmouseenter onmouseleave onmousemove onmouseout onmouseover onmouseup onpaste onpause onplay onplaying onpointercancel onpointerdown onpointerenter onpointerleave
+    onpointermove onpointerout onpointerover onpointerup onprogress onratechange onreset onresize onscroll onscrollend onsecuritypolicyviolation onseeked onseeking
+    onselect onselectionchange onselectstart onslotchange onstalled onsubmit onsuspend ontimeupdate ontoggle ontransitioncancel ontransitionend ontransitionrun
+    ontransitionstart onvolumechange onwaiting onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkittransitionend onwheel outerText popover
+    showPopover spellcheck style tabIndex title togglePopover translate
+  firefox, webkit: accessKeyLabel headingOffset headingReset
+  chromium, firefox: autocorrect enterKeyHint oncontextlost oncontextrestored onpointerrawupdate
+  webkit: cue cuebackground htmlCustomElementRegistry onbeforecopy onbeforecut onbeforepaste ontouchcancel ontouchend ontouchforcechange ontouchmove ontouchstart
+    onwebkitmouseforcechanged onwebkitmouseforcedown onwebkitmouseforceup onwebkitmouseforcewillbegin webkitdropzone
+  chromium: editContext focusGroup focusGroupStart onbeforexrselect oninstallresult onscrollsnapchange onscrollsnapchanging virtualKeyboardPolicy writingSuggestions
+  firefox: ondragexit onmozfullscreenchange onmozfullscreenerror
+  chromium, webkit: onmousewheel
+HTMLEmbedElement
+  align getSVGDocument height name src type width
+HTMLFencedFrameElement
+  chromium: allow config height sandbox width
+HTMLFieldSetElement
+  checkValidity disabled elements form name reportValidity setCustomValidity type validationMessage validity willValidate
+HTMLFontElement
+  color face size
+HTMLFormControlsCollection
+  namedItem
+HTMLFormElement
+  acceptCharset action autocomplete checkValidity elements encoding enctype length method name noValidate rel relList reportValidity requestSubmit reset submit target
+HTMLFrameElement
+  contentDocument contentWindow frameBorder longDesc marginHeight marginWidth name noResize scrolling src
+HTMLFrameSetElement
+  cols onafterprint onbeforeprint onbeforeunload ongamepadconnected ongamepaddisconnected onhashchange onlanguagechange onmessage onmessageerror onoffline ononline
+    onpagehide onpageshow onpopstate onrejectionhandled onstorage onunhandledrejection onunload rows
+  chromium, webkit: onblur onerror onfocus onload onresize onscroll
+  webkit: onfocusin onfocusout
+  firefox, webkit: onpagereveal onpageswap
+HTMLGeolocationElement
+  chromium: accuracymode autolocate error initialPermissionStatus invalidReason isValid onlocation onpromptaction onpromptdismiss onvalidationstatuschange permissionStatus
+    position watch
+HTMLHRElement
+  align color noShade size width
+HTMLHeadingElement
+  align
+HTMLHtmlElement
+  version
+HTMLIFrameElement
+  align allow allowFullscreen contentDocument contentWindow frameBorder getSVGDocument height loading longDesc marginHeight marginWidth name referrerPolicy sandbox
+    scrolling src srcdoc width
+  chromium: allowPaymentRequest credentialless csp featurePolicy privateToken
+HTMLImageElement
+  align alt border complete crossOrigin currentSrc decode decoding fetchPriority height hspace isMap loading longDesc lowsrc name naturalHeight naturalWidth referrerPolicy
+    sizes src srcset useMap vspace width x y
+HTMLInputElement
+  accept align alt autocomplete checkValidity checked defaultChecked defaultValue dirName disabled files form formAction formEnctype formMethod formNoValidate formTarget
+    height indeterminate labels list max maxLength min minLength multiple name pattern placeholder popoverTargetAction popoverTargetElement readOnly reportValidity
+    required select selectionDirection selectionEnd selectionStart setCustomValidity setRangeText setSelectionRange showPicker size src step stepDown stepUp type useMap
+    validationMessage validity value valueAsDate valueAsNumber webkitEntries webkitdirectory width willValidate
+  webkit: alpha
+  firefox, webkit: colorSpace
+  chromium: createValueRange incremental
+  firefox: textLength
+HTMLInstallElement
+  chromium: invalidReason isValid manifest manifestId onvalidationstatuschange
+HTMLLIElement
+  type value
+HTMLLabelElement
+  control form htmlFor
+HTMLLegendElement
+  align form
+HTMLLinkElement
+  as blocking charset crossOrigin disabled fetchPriority href hreflang imageSizes imageSrcset integrity media referrerPolicy rel relList rev sheet sizes target type
+HTMLMapElement
+  areas name
+HTMLMarqueeElement
+  behavior bgColor direction height hspace loop scrollAmount scrollDelay start stop trueSpeed vspace width
+HTMLMediaElement
+  HAVE_CURRENT_DATA HAVE_ENOUGH_DATA HAVE_FUTURE_DATA HAVE_METADATA HAVE_NOTHING NETWORK_EMPTY NETWORK_IDLE NETWORK_LOADING NETWORK_NO_SOURCE addTextTrack autoplay
+    buffered canPlayType controls crossOrigin currentSrc currentTime defaultMuted defaultPlaybackRate duration ended error load loop mediaKeys muted networkState
+    onencrypted onwaitingforkey pause paused play playbackRate played preload preservesPitch readyState seekable seeking setMediaKeys src srcObject textTracks volume
+  webkit: audioTracks controller getStartDate getVideoPlaybackQuality mediaGroup removeTextTrack videoTracks
+  chromium, firefox: captureStream setSinkId sinkId
+  chromium: controlsList disableRemotePlayback remote webkitAudioDecodedByteCount webkitVideoDecodedByteCount
+  firefox, webkit: fastSeek
+  chromium, webkit: loading
+  firefox: mozAudioCaptured mozCaptureStream mozCaptureStreamUntilEnded mozFragmentEnd mozGetMetadata
+HTMLMenuElement
+  compact
+HTMLMetaElement
+  content httpEquiv media name scheme
+HTMLMeterElement
+  high labels low max min optimum value
+HTMLMicrophoneElement
+  chromium: error oncancel onerror ontrack setConstraints track
+HTMLModElement
+  cite dateTime
+HTMLOListElement
+  compact reversed start type
+HTMLObjectElement
+  align archive border checkValidity code codeBase codeType contentDocument contentWindow data declare form getSVGDocument height hspace name reportValidity
+    setCustomValidity standby type useMap validationMessage validity vspace width willValidate
+HTMLOptGroupElement
+  disabled label
+HTMLOptionElement
+  defaultSelected disabled form index label selected text value
+HTMLOptionsCollection
+  add length remove selectedIndex
+  webkit: item namedItem
+HTMLOutputElement
+  checkValidity defaultValue form htmlFor labels name reportValidity setCustomValidity type validationMessage validity value willValidate
+HTMLParagraphElement
+  align
+HTMLParamElement
+  name type value valueType
+HTMLPreElement
+  width
+HTMLProgressElement
+  labels max position value
+HTMLQuoteElement
+  cite
+HTMLScriptElement
+  async blocking charset crossOrigin defer event fetchPriority htmlFor innerText integrity noModule referrerPolicy src supports text textContent type
+HTMLSelectElement
+  add autocomplete checkValidity disabled form item labels length multiple name namedItem options remove reportValidity required selectedIndex selectedOptions
+    setCustomValidity size type validationMessage validity value willValidate
+  chromium, firefox: showPicker
+HTMLSlotElement
+  assign assignedElements assignedNodes name
+HTMLSourceElement
+  height media sizes src srcset type width
+HTMLStyleElement
+  blocking disabled media sheet type
+HTMLTableCaptionElement
+  align
+HTMLTableCellElement
+  abbr align axis bgColor cellIndex ch chOff colSpan headers height noWrap rowSpan scope vAlign width
+HTMLTableColElement
+  align ch chOff span vAlign width
+HTMLTableElement
+  align bgColor border caption cellPadding cellSpacing createCaption createTBody createTFoot createTHead deleteCaption deleteRow deleteTFoot deleteTHead frame insertRow
+    rows rules summary tBodies tFoot tHead width
+HTMLTableRowElement
+  align bgColor cells ch chOff deleteCell insertCell rowIndex sectionRowIndex vAlign
+HTMLTableSectionElement
+  align ch chOff deleteRow insertRow rows vAlign
+HTMLTemplateElement
+  content shadowRootClonable shadowRootCustomElementRegistry shadowRootDelegatesFocus shadowRootMode shadowRootSerializable shadowRootSlotAssignment
+  chromium: htmlFor shadowRootReferenceTarget
+HTMLTextAreaElement
+  autocomplete checkValidity cols defaultValue dirName disabled form labels maxLength minLength name placeholder readOnly reportValidity required rows select
+    selectionDirection selectionEnd selectionStart setCustomValidity setRangeText setSelectionRange textLength type validationMessage validity value willValidate wrap
+  chromium: createValueRange
+HTMLTimeElement
+  dateTime
+HTMLTitleElement
+  text
+HTMLTrackElement
+  ERROR LOADED LOADING NONE default kind label readyState src srclang track
+HTMLUListElement
+  compact type
+HTMLUserMediaElement
+  chromium: error oncancel onerror onstream setConstraints stream
+HTMLVideoElement
+  cancelVideoFrameCallback getVideoPlaybackQuality height poster requestVideoFrameCallback videoHeight videoWidth width
+  webkit: defaultFieldOfView defaultPitch defaultYaw fieldOfView oncameramoved pitch projection webkitDisplayingFullscreen webkitEnterFullScreen webkitEnterFullscreen
+    webkitExitFullScreen webkitExitFullscreen webkitSupportsFullscreen yaw
+  chromium, firefox: disablePictureInPicture onenterpictureinpicture onleavepictureinpicture requestPictureInPicture
+  firefox: mozDecodedFrames mozFrameDelay mozHasAudio mozPaintedFrames mozParsedFrames mozPresentedFrames
+  chromium, webkit: playsInline
+  chromium: webkitDecodedFrameCount webkitDroppedFrameCount
+HashChangeEvent
+  newURL oldURL
+Headers
+  append delete entries forEach get getSetCookie has keys set values
+Highlight
+  add clear delete entries forEach has keys priority size type values
+HighlightRegistry
+  clear delete entries forEach get has highlightsFromPoint keys set size values
+History
+  back forward go length pushState replaceState scrollRestoration state
+IDBCursor
+  advance continue continuePrimaryKey delete direction key primaryKey request source update
+IDBCursorWithValue
+  value
+IDBDatabase
+  close createObjectStore deleteObjectStore name objectStoreNames onabort onclose onerror onversionchange transaction version
+IDBFactory
+  cmp databases deleteDatabase open
+IDBIndex
+  count get getAll getAllKeys getAllRecords getKey keyPath multiEntry name objectStore openCursor openKeyCursor unique
+  firefox: mozGetAll mozGetAllKeys
+IDBKeyRange
+  bound includes lower lowerBound lowerOpen only upper upperBound upperOpen
+IDBObjectStore
+  add autoIncrement clear count createIndex delete deleteIndex get getAll getAllKeys getAllRecords getKey index indexNames keyPath name openCursor openKeyCursor put
+    transaction
+  firefox: mozGetAll
+IDBOpenDBRequest
+  onblocked onupgradeneeded
+IDBRecord
+  key primaryKey value
+IDBRequest
+  error onerror onsuccess readyState result source transaction
+IDBTransaction
+  abort commit db durability error mode objectStore objectStoreNames onabort oncomplete onerror
+IDBVersionChangeEvent
+  chromium: dataLoss dataLossMessage
+  newVersion oldVersion
+IIRFilterNode
+  getFrequencyResponse
+IdentityCredential
+  chromium: configURL disconnect isAutoSelected token
+IdentityCredentialError
+  chromium: code error url
+IdentityProvider
+  chromium: close getUserInfo resolve
+IdleDeadline
+  didTimeout timeRemaining
+IdleDetector
+  chromium: onchange requestPermission screenState start userState
+Image
+  align alt border complete crossOrigin currentSrc decode decoding fetchPriority height hspace isMap loading longDesc lowsrc name naturalHeight naturalWidth referrerPolicy
+    sizes src srcset useMap vspace width x y
+ImageBitmap
+  close height width
+ImageBitmapRenderingContext
+  canvas transferFromImageBitmap
+  firefox: transferImageBitmap
+ImageCapture
+  chromium: getPhotoCapabilities getPhotoSettings grabFrame takePhoto track
+ImageData
+  chromium, webkit: colorSpace
+  data height width
+  chromium: pixelFormat
+ImageDecoder
+  close complete completed decode isTypeSupported reset tracks type
+ImageTrack
+  animated frameCount repetitionCount selected
+ImageTrackList
+  length ready selectedIndex selectedTrack
+Ink
+  chromium: requestPresenter
+InputDeviceCapabilities
+  chromium: firesTouchEvents
+InputDeviceInfo
+  chromium, webkit: getCapabilities
+InputEvent
+  data dataTransfer getTargetRanges inputType isComposing
+InstallResultEvent
+  chromium: result
+Int16Array
+  BYTES_PER_ELEMENT
+Int32Array
+  BYTES_PER_ELEMENT
+Int8Array
+  BYTES_PER_ELEMENT
+IntegrityViolationReportBody
+  chromium, firefox: blockedURL destination documentURL reportOnly toJSON
+InteractionContentfulPaint
+  chromium: interactionId largestContentfulPaint paintTime presentationTime toJSON
+InterestEvent
+  chromium: source
+InternalError
+  firefox: message name
+IntersectionObserver
+  chromium: delay trackVisibility
+  disconnect observe root rootMargin scrollMargin takeRecords thresholds unobserve
+IntersectionObserverEntry
+  boundingClientRect intersectionRatio intersectionRect isIntersecting rootBounds target time
+  chromium: isVisible
+Intl
+  Collator DateTimeFormat DisplayNames DurationFormat ListFormat Locale NumberFormat PluralRules RelativeTimeFormat Segmenter getCanonicalLocales supportedValuesOf
+  chromium: v8BreakIterator
+Iterator
+  firefox, webkit: chunks windows
+  concat drop every filter find flatMap forEach from includes join map reduce some take toArray zip zipKeyed
+JSON
+  isRawJSON parse rawJSON stringify
+KeyEvent
+  firefox: DOM_VK_0 DOM_VK_1 DOM_VK_2 DOM_VK_3 DOM_VK_4 DOM_VK_5 DOM_VK_6 DOM_VK_7 DOM_VK_8 DOM_VK_9 DOM_VK_A DOM_VK_ACCEPT DOM_VK_ADD DOM_VK_ALT DOM_VK_ALTGR
+    DOM_VK_AMPERSAND DOM_VK_ASTERISK DOM_VK_AT DOM_VK_ATTN DOM_VK_B DOM_VK_BACK_QUOTE DOM_VK_BACK_SLASH DOM_VK_BACK_SPACE DOM_VK_C DOM_VK_CANCEL DOM_VK_CAPS_LOCK
+    DOM_VK_CIRCUMFLEX DOM_VK_CLEAR DOM_VK_CLOSE_BRACKET DOM_VK_CLOSE_CURLY_BRACKET DOM_VK_CLOSE_PAREN DOM_VK_COLON DOM_VK_COMMA DOM_VK_CONTEXT_MENU DOM_VK_CONTROL
+    DOM_VK_CONVERT DOM_VK_CRSEL DOM_VK_D DOM_VK_DECIMAL DOM_VK_DELETE DOM_VK_DIVIDE DOM_VK_DOLLAR DOM_VK_DOUBLE_QUOTE DOM_VK_DOWN DOM_VK_E DOM_VK_EISU DOM_VK_END
+    DOM_VK_EQUALS DOM_VK_EREOF DOM_VK_ESCAPE DOM_VK_EXCLAMATION DOM_VK_EXECUTE DOM_VK_EXSEL DOM_VK_F DOM_VK_F1 DOM_VK_F10 DOM_VK_F11 DOM_VK_F12 DOM_VK_F13 DOM_VK_F14
+    DOM_VK_F15 DOM_VK_F16 DOM_VK_F17 DOM_VK_F18 DOM_VK_F19 DOM_VK_F2 DOM_VK_F20 DOM_VK_F21 DOM_VK_F22 DOM_VK_F23 DOM_VK_F24 DOM_VK_F3 DOM_VK_F4 DOM_VK_F5 DOM_VK_F6
+    DOM_VK_F7 DOM_VK_F8 DOM_VK_F9 DOM_VK_FINAL DOM_VK_G DOM_VK_GREATER_THAN DOM_VK_H DOM_VK_HANGUL DOM_VK_HANJA DOM_VK_HASH DOM_VK_HELP DOM_VK_HOME DOM_VK_HYPHEN_MINUS
+    DOM_VK_I DOM_VK_INSERT DOM_VK_J DOM_VK_JUNJA DOM_VK_K DOM_VK_KANA DOM_VK_KANJI DOM_VK_L DOM_VK_LEFT DOM_VK_LESS_THAN DOM_VK_M DOM_VK_META DOM_VK_MODECHANGE
+    DOM_VK_MULTIPLY DOM_VK_N DOM_VK_NONCONVERT DOM_VK_NUMPAD0 DOM_VK_NUMPAD1 DOM_VK_NUMPAD2 DOM_VK_NUMPAD3 DOM_VK_NUMPAD4 DOM_VK_NUMPAD5 DOM_VK_NUMPAD6 DOM_VK_NUMPAD7
+    DOM_VK_NUMPAD8 DOM_VK_NUMPAD9 DOM_VK_NUM_LOCK DOM_VK_O DOM_VK_OPEN_BRACKET DOM_VK_OPEN_CURLY_BRACKET DOM_VK_OPEN_PAREN DOM_VK_P DOM_VK_PA1 DOM_VK_PAGE_DOWN
+    DOM_VK_PAGE_UP DOM_VK_PAUSE DOM_VK_PERCENT DOM_VK_PERIOD DOM_VK_PIPE DOM_VK_PLAY DOM_VK_PLUS DOM_VK_PRINT DOM_VK_PRINTSCREEN DOM_VK_PROCESSKEY DOM_VK_Q
+    DOM_VK_QUESTION_MARK DOM_VK_QUOTE DOM_VK_R DOM_VK_RETURN DOM_VK_RIGHT DOM_VK_S DOM_VK_SCROLL_LOCK DOM_VK_SELECT DOM_VK_SEMICOLON DOM_VK_SEPARATOR DOM_VK_SHIFT
+    DOM_VK_SLASH DOM_VK_SLEEP DOM_VK_SPACE DOM_VK_SUBTRACT DOM_VK_T DOM_VK_TAB DOM_VK_TILDE DOM_VK_U DOM_VK_UNDERSCORE DOM_VK_UP DOM_VK_V DOM_VK_VOLUME_DOWN
+    DOM_VK_VOLUME_MUTE DOM_VK_VOLUME_UP DOM_VK_W DOM_VK_WIN DOM_VK_WIN_ICO_00 DOM_VK_WIN_ICO_CLEAR DOM_VK_WIN_ICO_HELP DOM_VK_WIN_OEM_ATTN DOM_VK_WIN_OEM_AUTO
+    DOM_VK_WIN_OEM_BACKTAB DOM_VK_WIN_OEM_CLEAR DOM_VK_WIN_OEM_COPY DOM_VK_WIN_OEM_CUSEL DOM_VK_WIN_OEM_ENLW DOM_VK_WIN_OEM_FINISH DOM_VK_WIN_OEM_FJ_JISHO
+    DOM_VK_WIN_OEM_FJ_LOYA DOM_VK_WIN_OEM_FJ_MASSHOU DOM_VK_WIN_OEM_FJ_ROYA DOM_VK_WIN_OEM_FJ_TOUROKU DOM_VK_WIN_OEM_JUMP DOM_VK_WIN_OEM_PA1 DOM_VK_WIN_OEM_PA2
+    DOM_VK_WIN_OEM_PA3 DOM_VK_WIN_OEM_RESET DOM_VK_WIN_OEM_WSCTRL DOM_VK_X DOM_VK_Y DOM_VK_Z DOM_VK_ZOOM
+Keyboard
+  chromium: getLayoutMap lock unlock
+KeyboardEvent
+  DOM_KEY_LOCATION_LEFT DOM_KEY_LOCATION_NUMPAD DOM_KEY_LOCATION_RIGHT DOM_KEY_LOCATION_STANDARD altKey charCode code ctrlKey getModifierState initKeyboardEvent
+    isComposing key keyCode location metaKey repeat shiftKey
+  firefox: DOM_VK_0 DOM_VK_1 DOM_VK_2 DOM_VK_3 DOM_VK_4 DOM_VK_5 DOM_VK_6 DOM_VK_7 DOM_VK_8 DOM_VK_9 DOM_VK_A DOM_VK_ACCEPT DOM_VK_ADD DOM_VK_ALT DOM_VK_ALTGR
+    DOM_VK_AMPERSAND DOM_VK_ASTERISK DOM_VK_AT DOM_VK_ATTN DOM_VK_B DOM_VK_BACK_QUOTE DOM_VK_BACK_SLASH DOM_VK_BACK_SPACE DOM_VK_C DOM_VK_CANCEL DOM_VK_CAPS_LOCK
+    DOM_VK_CIRCUMFLEX DOM_VK_CLEAR DOM_VK_CLOSE_BRACKET DOM_VK_CLOSE_CURLY_BRACKET DOM_VK_CLOSE_PAREN DOM_VK_COLON DOM_VK_COMMA DOM_VK_CONTEXT_MENU DOM_VK_CONTROL
+    DOM_VK_CONVERT DOM_VK_CRSEL DOM_VK_D DOM_VK_DECIMAL DOM_VK_DELETE DOM_VK_DIVIDE DOM_VK_DOLLAR DOM_VK_DOUBLE_QUOTE DOM_VK_DOWN DOM_VK_E DOM_VK_EISU DOM_VK_END
+    DOM_VK_EQUALS DOM_VK_EREOF DOM_VK_ESCAPE DOM_VK_EXCLAMATION DOM_VK_EXECUTE DOM_VK_EXSEL DOM_VK_F DOM_VK_F1 DOM_VK_F10 DOM_VK_F11 DOM_VK_F12 DOM_VK_F13 DOM_VK_F14
+    DOM_VK_F15 DOM_VK_F16 DOM_VK_F17 DOM_VK_F18 DOM_VK_F19 DOM_VK_F2 DOM_VK_F20 DOM_VK_F21 DOM_VK_F22 DOM_VK_F23 DOM_VK_F24 DOM_VK_F3 DOM_VK_F4 DOM_VK_F5 DOM_VK_F6
+    DOM_VK_F7 DOM_VK_F8 DOM_VK_F9 DOM_VK_FINAL DOM_VK_G DOM_VK_GREATER_THAN DOM_VK_H DOM_VK_HANGUL DOM_VK_HANJA DOM_VK_HASH DOM_VK_HELP DOM_VK_HOME DOM_VK_HYPHEN_MINUS
+    DOM_VK_I DOM_VK_INSERT DOM_VK_J DOM_VK_JUNJA DOM_VK_K DOM_VK_KANA DOM_VK_KANJI DOM_VK_L DOM_VK_LEFT DOM_VK_LESS_THAN DOM_VK_M DOM_VK_META DOM_VK_MODECHANGE
+    DOM_VK_MULTIPLY DOM_VK_N DOM_VK_NONCONVERT DOM_VK_NUMPAD0 DOM_VK_NUMPAD1 DOM_VK_NUMPAD2 DOM_VK_NUMPAD3 DOM_VK_NUMPAD4 DOM_VK_NUMPAD5 DOM_VK_NUMPAD6 DOM_VK_NUMPAD7
+    DOM_VK_NUMPAD8 DOM_VK_NUMPAD9 DOM_VK_NUM_LOCK DOM_VK_O DOM_VK_OPEN_BRACKET DOM_VK_OPEN_CURLY_BRACKET DOM_VK_OPEN_PAREN DOM_VK_P DOM_VK_PA1 DOM_VK_PAGE_DOWN
+    DOM_VK_PAGE_UP DOM_VK_PAUSE DOM_VK_PERCENT DOM_VK_PERIOD DOM_VK_PIPE DOM_VK_PLAY DOM_VK_PLUS DOM_VK_PRINT DOM_VK_PRINTSCREEN DOM_VK_PROCESSKEY DOM_VK_Q
+    DOM_VK_QUESTION_MARK DOM_VK_QUOTE DOM_VK_R DOM_VK_RETURN DOM_VK_RIGHT DOM_VK_S DOM_VK_SCROLL_LOCK DOM_VK_SELECT DOM_VK_SEMICOLON DOM_VK_SEPARATOR DOM_VK_SHIFT
+    DOM_VK_SLASH DOM_VK_SLEEP DOM_VK_SPACE DOM_VK_SUBTRACT DOM_VK_T DOM_VK_TAB DOM_VK_TILDE DOM_VK_U DOM_VK_UNDERSCORE DOM_VK_UP DOM_VK_V DOM_VK_VOLUME_DOWN
+    DOM_VK_VOLUME_MUTE DOM_VK_VOLUME_UP DOM_VK_W DOM_VK_WIN DOM_VK_WIN_ICO_00 DOM_VK_WIN_ICO_CLEAR DOM_VK_WIN_ICO_HELP DOM_VK_WIN_OEM_ATTN DOM_VK_WIN_OEM_AUTO
+    DOM_VK_WIN_OEM_BACKTAB DOM_VK_WIN_OEM_CLEAR DOM_VK_WIN_OEM_COPY DOM_VK_WIN_OEM_CUSEL DOM_VK_WIN_OEM_ENLW DOM_VK_WIN_OEM_FINISH DOM_VK_WIN_OEM_FJ_JISHO
+    DOM_VK_WIN_OEM_FJ_LOYA DOM_VK_WIN_OEM_FJ_MASSHOU DOM_VK_WIN_OEM_FJ_ROYA DOM_VK_WIN_OEM_FJ_TOUROKU DOM_VK_WIN_OEM_JUMP DOM_VK_WIN_OEM_PA1 DOM_VK_WIN_OEM_PA2
+    DOM_VK_WIN_OEM_PA3 DOM_VK_WIN_OEM_RESET DOM_VK_WIN_OEM_WSCTRL DOM_VK_X DOM_VK_Y DOM_VK_Z DOM_VK_ZOOM
+  webkit: keyIdentifier
+KeyboardLayoutMap
+  chromium: entries forEach get has keys size values
+KeyframeEffect
+  composite getKeyframes pseudoElement setKeyframes target
+  firefox, webkit: iterationComposite
+LanguageDetector
+  chromium: availability create destroy detect expectedInputLanguages inputQuota measureInputUsage
+LanguageModel
+  chromium: append availability clone contextUsage contextWindow create destroy measureContextUsage oncontextoverflow prompt promptStreaming
+LargestContentfulPaint
+  element id loadTime paintTime presentationTime renderTime size toJSON url
+LaunchParams
+  chromium: files targetURL
+LaunchQueue
+  chromium: setConsumer
+LayoutShift
+  chromium: hadRecentInput lastInputTime sources toJSON value
+LayoutShiftAttribution
+  chromium: currentRect node previousRect toJSON
+Lock
+  mode name
+LockManager
+  query request
+MIDIAccess
+  chromium, firefox: inputs onstatechange outputs sysexEnabled
+MIDIConnectionEvent
+  chromium, firefox: port
+MIDIInput
+  chromium, firefox: onmidimessage
+MIDIInputMap
+  chromium, firefox: entries forEach get has keys size values
+MIDIMessageEvent
+  chromium, firefox: data
+MIDIOutput
+  firefox: clear
+  chromium, firefox: send
+MIDIOutputMap
+  chromium, firefox: entries forEach get has keys size values
+MIDIPort
+  chromium, firefox: close connection id manufacturer name onstatechange open state type version
+ManagedMediaSource
+  webkit: isTypeSupported onendstreaming onqualitychange onstartstreaming quality streaming
+ManagedSourceBuffer
+  webkit: onbufferedchange
+Map
+  clear delete entries forEach get getOrInsert getOrInsertComputed groupBy has keys set size values
+Math
+  E LN10 LN2 LOG10E LOG2E PI SQRT1_2 SQRT2 abs acos acosh asin asinh atan atan2 atanh cbrt ceil clz32 cos cosh exp expm1 f16round floor fround hypot imul log log10 log1p
+    log2 max min pow random round sign sin sinh sqrt sumPrecise tan tanh trunc
+MathMLElement
+  attributeStyleMap autofocus blur dataset focus nonce onabort onanimationcancel onanimationend onanimationiteration onanimationstart onauxclick onbeforeinput
+    onbeforematch onbeforetoggle onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncontentvisibilityautostatechange oncontextmenu oncopy
+    oncuechange oncut ondblclick ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended onerror onfocus onformdata
+    ongotpointercapture oninput oninvalid onkeydown onkeypress onkeyup onload onloadeddata onloadedmetadata onloadstart onlostpointercapture onmousedown onmouseenter
+    onmouseleave onmousemove onmouseout onmouseover onmouseup onpaste onpause onplay onplaying onpointercancel onpointerdown onpointerenter onpointerleave onpointermove
+    onpointerout onpointerover onpointerup onprogress onratechange onreset onresize onscroll onscrollend onsecuritypolicyviolation onseeked onseeking onselect
+    onselectionchange onselectstart onslotchange onstalled onsubmit onsuspend ontimeupdate ontoggle ontransitioncancel ontransitionend ontransitionrun ontransitionstart
+    onvolumechange onwaiting onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkittransitionend onwheel style tabIndex
+  chromium: focusGroup focusGroupStart onbeforexrselect oninstallresult onscrollsnapchange onscrollsnapchanging
+  webkit: onbeforecopy onbeforecut onbeforepaste ontouchcancel ontouchend ontouchforcechange ontouchmove ontouchstart onwebkitmouseforcechanged onwebkitmouseforcedown
+    onwebkitmouseforceup onwebkitmouseforcewillbegin
+  chromium, firefox: oncontextlost oncontextrestored onpointerrawupdate
+  firefox: ondragexit onmozfullscreenchange onmozfullscreenerror
+  chromium, webkit: onmousewheel
+MediaCapabilities
+  decodingInfo encodingInfo
+MediaController
+  webkit: buffered currentTime defaultPlaybackRate duration muted pause paused play playbackRate playbackState played seekable unpause volume
+MediaDeviceInfo
+  deviceId groupId kind label toJSON
+MediaDevices
+  enumerateDevices getDisplayMedia getSupportedConstraints getUserMedia ondevicechange
+  firefox: selectAudioOutput
+  chromium: setCaptureHandleConfig
+MediaElementAudioSourceNode
+  mediaElement
+MediaEncryptedEvent
+  initData initDataType
+MediaError
+  MEDIA_ERR_ABORTED MEDIA_ERR_DECODE MEDIA_ERR_NETWORK MEDIA_ERR_SRC_NOT_SUPPORTED code message
+MediaKeyError
+  firefox: systemCode
+MediaKeyMessageEvent
+  message messageType
+MediaKeySession
+  close closed expiration generateRequest keyStatuses load onkeystatuseschange onmessage remove sessionId update
+  firefox: error
+MediaKeyStatusMap
+  entries forEach get has keys size values
+MediaKeySystemAccess
+  createMediaKeys getConfiguration keySystem
+MediaKeys
+  createSession setServerCertificate
+  chromium, firefox: getStatusForPolicy
+  firefox: keySystem
+MediaList
+  appendMedium deleteMedium item length mediaText toString
+MediaMetadata
+  album artist artwork title
+  chromium: chapterInfo
+MediaQueryList
+  addListener matches media onchange removeListener
+MediaQueryListEvent
+  matches media
+MediaRecorder
+  chromium: audioBitrateMode
+  chromium, firefox: audioBitsPerSecond isTypeSupported mimeType ondataavailable onerror onpause onresume onstart onstop pause requestData resume start state stop stream
+    videoBitsPerSecond
+MediaRecorderErrorEvent
+  firefox: error
+MediaSession
+  webkit: callActionHandler
+  metadata playbackState setActionHandler setPositionState
+  chromium: setCameraActive setMicrophoneActive
+MediaSource
+  activeSourceBuffers addSourceBuffer clearLiveSeekableRange duration endOfStream isTypeSupported onsourceclose onsourceended onsourceopen readyState removeSourceBuffer
+    setLiveSeekableRange sourceBuffers
+  chromium: canConstructInDedicatedWorker
+MediaStream
+  active addTrack clone getAudioTracks getTrackById getTracks getVideoTracks id onaddtrack onremovetrack removeTrack
+  chromium: onactive oninactive
+MediaStreamAudioDestinationNode
+  stream
+MediaStreamAudioSourceNode
+  mediaStream
+MediaStreamEvent
+  chromium, firefox: stream
+MediaStreamTrack
+  applyConstraints clone enabled getCapabilities getConstraints getSettings id kind label muted onended onmute onunmute readyState stop
+  chromium, webkit: contentHint
+  chromium: getCaptureHandle oncapturehandlechange stats
+  webkit: onconfigurationchange
+MediaStreamTrackAudioStats
+  chromium: averageLatency deliveredFrames deliveredFramesDuration latency maximumLatency minimumLatency resetLatency toJSON totalFrames totalFramesDuration
+MediaStreamTrackEvent
+  track
+MediaStreamTrackGenerator
+  chromium: writable
+MediaStreamTrackProcessor
+  chromium: discardedFrames readable totalFrames
+MediaStreamTrackVideoStats
+  chromium: deliveredFrames discardedFrames toJSON totalFrames
+MessageChannel
+  port1 port2
+MessageEvent
+  data initMessageEvent lastEventId origin ports source
+  chromium: userActivation
+MessagePort
+  close onmessage onmessageerror postMessage start
+MimeType
+  description enabledPlugin suffixes type
+MimeTypeArray
+  item length namedItem
+MouseEvent
+  firefox: MOZ_SOURCE_CURSOR MOZ_SOURCE_ERASER MOZ_SOURCE_KEYBOARD MOZ_SOURCE_MOUSE MOZ_SOURCE_PEN MOZ_SOURCE_TOUCH MOZ_SOURCE_UNKNOWN initNSMouseEvent mozInputSource
+    mozPressure
+  webkit: WEBKIT_FORCE_AT_FORCE_MOUSE_DOWN WEBKIT_FORCE_AT_MOUSE_DOWN webkitForce
+  altKey button buttons clientX clientY ctrlKey getModifierState initMouseEvent metaKey movementX movementY offsetX offsetY relatedTarget screenX screenY shiftKey x y
+  chromium, webkit: fromElement toElement
+  chromium: layerX layerY
+  chromium, firefox: pageX pageY
+MouseScrollEvent
+  firefox: HORIZONTAL_AXIS VERTICAL_AXIS axis initMouseScrollEvent
+MutationObserver
+  disconnect observe takeRecords
+MutationRecord
+  addedNodes attributeName attributeNamespace nextSibling oldValue previousSibling removedNodes target type
+NamedNodeMap
+  getNamedItem getNamedItemNS item length removeNamedItem removeNamedItemNS setNamedItem setNamedItemNS
+NavigateEvent
+  canIntercept destination downloadRequest formData hasUAVisualTransition hashChange info intercept navigationType scroll signal sourceElement userInitiated
+Navigation
+  activation back canGoBack canGoForward currentEntry entries forward navigate oncurrententrychange onnavigate onnavigateerror onnavigatesuccess reload transition
+    traverseTo updateCurrentEntry
+NavigationActivation
+  entry from navigationType
+NavigationCurrentEntryChangeEvent
+  from navigationType
+NavigationDestination
+  getState id index key sameDocument url
+NavigationHistoryEntry
+  getState id index key ondispose sameDocument url
+NavigationPrecommitController
+  addHandler redirect
+NavigationPreloadManager
+  disable enable getState setHeaderValue
+NavigationTransition
+  committed finished from navigationType to
+Navigator
+  appCodeName appName appVersion clipboard cookieEnabled geolocation getGamepads hardwareConcurrency javaEnabled language languages locks maxTouchPoints mediaCapabilities
+    mediaDevices mediaSession mimeTypes onLine pdfViewerEnabled permissions platform plugins product productSub requestMediaKeySystemAccess sendBeacon serviceWorker
+    storage userActivation userAgent vendor vendorSub wakeLock webdriver
+  firefox: buildID getAutoplayPolicy globalPrivacyControl mozGetUserMedia oscpu taintEnabled
+  chromium: clearAppBadge connection cpuPerformance deviceMemory devicePosture getBattery getInstalledRelatedApps getUserMedia gpu hid ink install keyboard managed
+    presentation scheduling setAppBadge storageBuckets unregisterProtocolHandler usb userAgentData vibrate virtualKeyboard webkitGetUserMedia webkitPersistentStorage
+    webkitTemporaryStorage windowControlsOverlay xr
+  chromium, firefox: credentials doNotTrack login registerProtocolHandler requestMIDIAccess serial
+NavigatorLogin
+  chromium, firefox: setStatus
+NavigatorManagedData
+  chromium: getManagedConfiguration onmanagedconfigurationchange
+NavigatorUAData
+  chromium: brands getHighEntropyValues mobile platform toJSON
+NetworkInformation
+  chromium: downlink effectiveType onchange rtt saveData
+Node
+  ATTRIBUTE_NODE CDATA_SECTION_NODE COMMENT_NODE DOCUMENT_FRAGMENT_NODE DOCUMENT_NODE DOCUMENT_POSITION_CONTAINED_BY DOCUMENT_POSITION_CONTAINS
+    DOCUMENT_POSITION_DISCONNECTED DOCUMENT_POSITION_FOLLOWING DOCUMENT_POSITION_IMPLEMENTATION_SPECIFIC DOCUMENT_POSITION_PRECEDING DOCUMENT_TYPE_NODE ELEMENT_NODE
+    ENTITY_NODE ENTITY_REFERENCE_NODE NOTATION_NODE PROCESSING_INSTRUCTION_NODE TEXT_NODE appendChild baseURI childNodes cloneNode compareDocumentPosition contains
+    firstChild getRootNode hasChildNodes insertBefore isConnected isDefaultNamespace isEqualNode isSameNode lastChild lookupNamespaceURI lookupPrefix nextSibling nodeName
+    nodeType nodeValue normalize ownerDocument parentElement parentNode previousSibling removeChild replaceChild textContent
+NodeFilter
+  FILTER_ACCEPT FILTER_REJECT FILTER_SKIP SHOW_ALL SHOW_ATTRIBUTE SHOW_CDATA_SECTION SHOW_COMMENT SHOW_DOCUMENT SHOW_DOCUMENT_FRAGMENT SHOW_DOCUMENT_TYPE SHOW_ELEMENT
+    SHOW_ENTITY SHOW_ENTITY_REFERENCE SHOW_NOTATION SHOW_PROCESSING_INSTRUCTION SHOW_TEXT
+NodeIterator
+  detach filter nextNode pointerBeforeReferenceNode previousNode referenceNode root whatToShow
+NodeList
+  entries forEach item keys length values
+NodeRange
+  chromium: endContainer startContainer
+NotRestoredReasonDetails
+  chromium: reason toJSON
+NotRestoredReasons
+  chromium: children id name reasons src toJSON url
+Notification
+  chromium, firefox: actions maxActions requireInteraction
+  chromium: badge image renotify timestamp vibrate
+  body close data dir icon lang onclick onclose onerror onshow permission requestPermission silent tag title
+  firefox: navigate
+  webkit: ondisplay show
+Number
+  EPSILON MAX_SAFE_INTEGER MAX_VALUE MIN_SAFE_INTEGER MIN_VALUE NEGATIVE_INFINITY NaN POSITIVE_INFINITY isFinite isInteger isNaN isSafeInteger parseFloat parseInt
+    toExponential toFixed toLocaleString toPrecision toString valueOf
+OTPCredential
+  chromium: code
+Object
+  __defineGetter__ __defineSetter__ __lookupGetter__ __lookupSetter__ __proto__ assign create defineProperties defineProperty entries freeze fromEntries
+    getOwnPropertyDescriptor getOwnPropertyDescriptors getOwnPropertyNames getOwnPropertySymbols getPrototypeOf groupBy hasOwn hasOwnProperty is isExtensible isFrozen
+    isPrototypeOf isSealed keys preventExtensions propertyIsEnumerable seal setPrototypeOf toLocaleString toString valueOf values
+Observable
+  chromium: catch drop every filter finally find first flatMap forEach from inspect last map reduce some subscribe switchMap take takeUntil toArray
+OfflineAudioCompletionEvent
+  renderedBuffer
+OfflineAudioContext
+  chromium: close
+  length oncomplete startRendering
+  chromium, webkit: resume suspend
+OffscreenCanvas
+  chromium: clearElementGeometry getElementImageDefaultSize updateElementGeometry
+  convertToBlob getContext height transferToImageBitmap width
+  chromium, firefox: oncontextlost oncontextrestored
+  firefox: toBlob
+OffscreenCanvasRenderingContext2D
+  arc arcTo beginPath bezierCurveTo canvas clearRect clip closePath createConicGradient createImageData createLinearGradient createPattern createRadialGradient direction
+    drawImage ellipse fill fillRect fillStyle fillText font fontKerning fontStretch fontVariantCaps getImageData getLineDash getTransform globalAlpha
+    globalCompositeOperation imageSmoothingEnabled isPointInPath isPointInStroke lang letterSpacing lineCap lineDashOffset lineJoin lineTo lineWidth measureText miterLimit
+    moveTo putImageData quadraticCurveTo rect reset resetTransform restore rotate roundRect save scale setLineDash setTransform shadowBlur shadowColor shadowOffsetX
+    shadowOffsetY stroke strokeRect strokeStyle strokeText textAlign textBaseline textRendering transform translate wordSpacing
+  firefox: commit
+  chromium: drawElementImage
+  chromium, firefox: filter isContextLost
+  chromium, webkit: getContextAttributes imageSmoothingQuality
+OpaqueRange
+  chromium: disconnect getBoundingClientRect getClientRects
+Option
+  defaultSelected disabled form index label selected text value
+OrientationSensor
+  chromium: populateMatrix quaternion
+Origin
+  chromium, webkit: from isSameOrigin isSameSite opaque
+OscillatorNode
+  detune frequency setPeriodicWave type
+OverconstrainedError
+  chromium, webkit: constraint
+OverconstrainedErrorEvent
+  webkit: error
+PageRevealEvent
+  viewTransition
+PageSwapEvent
+  activation viewTransition
+PageTransitionEvent
+  persisted
+PaintRequest
+  firefox: clientRect reason
+PaintRequestList
+  firefox: item length
+PannerNode
+  coneInnerAngle coneOuterAngle coneOuterGain distanceModel maxDistance orientationX orientationY orientationZ panningModel positionX positionY positionZ refDistance
+    rolloffFactor setOrientation setPosition
+PasswordCredential
+  chromium: iconURL name password
+Path2D
+  addPath arc arcTo bezierCurveTo closePath ellipse lineTo moveTo quadraticCurveTo rect roundRect
+PaymentAddress
+  chromium: addressLine city country dependentLocality organization phone postalCode recipient region sortingCode toJSON
+PaymentManager
+  chromium: enableDelegations userHint
+PaymentMethodChangeEvent
+  chromium: methodDetails methodName
+PaymentRequest
+  chromium: abort canMakePayment getSecurePaymentConfirmationCapabilities hasEnrolledInstrument id onpaymentmethodchange onshippingaddresschange onshippingoptionchange
+    securePaymentConfirmationAvailability shippingAddress shippingOption shippingType show
+PaymentRequestUpdateEvent
+  chromium: updateWith
+PaymentResponse
+  chromium: complete details methodName onpayerdetailchange payerEmail payerName payerPhone requestId retry shippingAddress shippingOption toJSON
+Performance
+  clearMarks clearMeasures clearResourceTimings eventCounts getEntries getEntriesByName getEntriesByType interactionCount mark measure navigation now
+    onresourcetimingbufferfull setResourceTimingBufferSize timeOrigin timing toJSON
+  chromium: memory
+PerformanceElementTiming
+  chromium: element id identifier intersectionRect loadTime naturalHeight naturalWidth paintTime presentationTime renderTime toJSON url
+PerformanceEntry
+  duration entryType name startTime toJSON
+  chromium: navigationId
+PerformanceEventTiming
+  cancelable interactionId processingEnd processingStart target toJSON
+PerformanceLongAnimationFrameTiming
+  chromium: blockingDuration firstUIEventTimestamp layoutDuration paintTime presentationTime renderStart scripts styleAndLayoutStart styleDuration toJSON
+PerformanceLongTaskTiming
+  chromium: attribution toJSON
+PerformanceMark
+  detail
+PerformanceMeasure
+  detail
+PerformanceNavigation
+  TYPE_BACK_FORWARD TYPE_NAVIGATE TYPE_RELOAD TYPE_RESERVED redirectCount toJSON type
+PerformanceNavigationTiming
+  chromium: activationStart confidence criticalCHRestart notRestoredReasons
+  domComplete domContentLoadedEventEnd domContentLoadedEventStart domInteractive loadEventEnd loadEventStart redirectCount toJSON type unloadEventEnd unloadEventStart
+PerformanceObserver
+  disconnect observe supportedEntryTypes takeRecords
+PerformanceObserverEntryList
+  getEntries getEntriesByName getEntriesByType
+PerformancePaintTiming
+  chromium, firefox: paintTime presentationTime toJSON
+PerformanceResourceTiming
+  connectEnd connectStart decodedBodySize deliveryType domainLookupEnd domainLookupStart encodedBodySize fetchStart finalResponseHeadersStart firstInterimResponseStart
+    initiatorType nextHopProtocol redirectEnd redirectStart requestStart responseEnd responseStart secureConnectionStart serverTiming toJSON transferSize workerStart
+  chromium: contentEncoding workerFinalSourceType workerMatchedSourceType
+  chromium, firefox: contentType renderBlockingStatus responseStatus
+  chromium, webkit: workerCacheLookupStart workerFinalRouterSource workerMatchedRouterSource workerRouterEvaluationStart
+PerformanceScriptTiming
+  chromium: executionStart forcedLayoutDuration forcedStyleAndLayoutDuration forcedStyleDuration invoker invokerType pauseDuration sourceCharPosition sourceFunctionName
+    sourceURL toJSON window windowAttribution
+PerformanceServerTiming
+  description duration name toJSON
+PerformanceSoftNavigation
+  chromium: getLargestInteractionContentfulPaint interactionId navigationType paintTime presentationTime
+PerformanceTiming
+  connectEnd connectStart domComplete domContentLoadedEventEnd domContentLoadedEventStart domInteractive domLoading domainLookupEnd domainLookupStart fetchStart
+    loadEventEnd loadEventStart navigationStart redirectEnd redirectStart requestStart responseEnd responseStart secureConnectionStart toJSON unloadEventEnd
+    unloadEventStart
+PerformanceTimingConfidence
+  chromium: randomizedTriggerRate toJSON value
+PeriodicSyncManager
+  chromium: getTags register unregister
+PermissionStatus
+  name onchange state
+Permissions
+  query
+PermissionsPolicy
+  chromium: allowedFeatures allowsFeature features getAllowlistForFeature
+PictureInPictureEvent
+  chromium, firefox: pictureInPictureWindow
+PictureInPictureWindow
+  chromium, firefox: height onresize width
+Plugin
+  description filename item length name namedItem
+PluginArray
+  item length namedItem refresh
+PointerEvent
+  chromium, firefox: altitudeAngle azimuthAngle persistentDeviceId
+  getCoalescedEvents getPredictedEvents height isPrimary pointerId pointerType pressure tangentialPressure tiltX tiltY twist width
+PopStateEvent
+  hasUAVisualTransition state
+PopupBlockedEvent
+  firefox: popupWindowFeatures popupWindowName popupWindowURI requestingWindow
+Presentation
+  chromium: defaultRequest receiver
+PresentationAvailability
+  chromium: onchange value
+PresentationConnection
+  chromium: binaryType close id onclose onconnect onmessage onterminate send state terminate url
+PresentationConnectionAvailableEvent
+  chromium: connection
+PresentationConnectionCloseEvent
+  chromium: message reason
+PresentationConnectionList
+  chromium: connections onconnectionavailable
+PresentationReceiver
+  chromium: connectionList
+PresentationRequest
+  chromium: getAvailability onconnectionavailable reconnect start
+PressureObserver
+  chromium: disconnect knownSources observe takeRecords unobserve
+PressureRecord
+  chromium: source state time toJSON
+ProcessingInstruction
+  chromium: getAttribute getAttributeNames hasAttribute hasAttributes removeAttribute setAttribute toggleAttribute
+  sheet target
+Profiler
+  chromium: sampleInterval stop stopped
+ProgressEvent
+  lengthComputable loaded total
+Promise
+  all allSettled any catch finally race reject resolve then try withResolvers
+  firefox: allKeyed allSettledKeyed
+PromiseRejectionEvent
+  promise reason
+Proxy
+  revocable
+PublicKeyCredential
+  chromium, firefox: authenticatorAttachment getClientCapabilities getClientExtensionResults isConditionalMediationAvailable isUserVerifyingPlatformAuthenticatorAvailable
+    parseCreationOptionsFromJSON parseRequestOptionsFromJSON rawId response toJSON
+  chromium: signalAllAcceptedCredentials signalCurrentUserDetails signalUnknownCredential
+PushManager
+  chromium, firefox: getSubscription permissionState subscribe supportedContentEncodings
+PushSubscription
+  chromium, firefox: endpoint expirationTime getKey options toJSON unsubscribe
+PushSubscriptionOptions
+  chromium, firefox: applicationServerKey
+  chromium: userVisibleOnly
+QuotaExceededError
+  chromium, webkit: quota requested
+RGBColor
+  webkit: alpha blue green red
+RTCCertificate
+  expires getFingerprints
+RTCDTMFSender
+  canInsertDTMF insertDTMF ontonechange toneBuffer
+RTCDTMFToneChangeEvent
+  tone
+RTCDataChannel
+  binaryType bufferedAmount bufferedAmountLowThreshold close id label maxPacketLifeTime maxRetransmits negotiated onbufferedamountlow onclose onclosing onerror onmessage
+    onopen ordered protocol readyState send
+  webkit: priority
+  chromium: reliable
+RTCDataChannelEvent
+  channel
+RTCDtlsTransport
+  getRemoteCertificates iceTransport onerror onstatechange state
+RTCEncodedAudioFrame
+  chromium, firefox: data getMetadata timestamp
+  chromium: toString
+RTCEncodedVideoFrame
+  chromium, firefox: data getMetadata timestamp type
+  chromium: toString
+RTCError
+  errorDetail receivedAlert sctpCauseCode sdpLineNumber sentAlert
+  chromium: httpRequestStatusCode
+RTCErrorEvent
+  error
+RTCIceCandidate
+  address candidate component foundation port priority protocol relatedAddress relatedPort sdpMLineIndex sdpMid tcpType toJSON type usernameFragment
+  chromium: relayProtocol url
+RTCIceCandidatePair
+  firefox: local remote
+RTCIceTransport
+  gatheringState getSelectedCandidatePair ongatheringstatechange onselectedcandidatepairchange onstatechange state
+  chromium: getLocalCandidates getLocalParameters getRemoteCandidates getRemoteParameters
+  chromium, firefox: role
+RTCPeerConnection
+  addIceCandidate addTrack addTransceiver canTrickleIceCandidates close connectionState createAnswer createDataChannel createOffer currentLocalDescription
+    currentRemoteDescription generateCertificate getConfiguration getReceivers getSenders getStats getTransceivers iceConnectionState iceGatheringState localDescription
+    onconnectionstatechange ondatachannel onicecandidate onicecandidateerror oniceconnectionstatechange onicegatheringstatechange onnegotiationneeded
+    onsignalingstatechange ontrack pendingLocalDescription pendingRemoteDescription remoteDescription removeTrack restartIce sctp setConfiguration setLocalDescription
+    setRemoteDescription signalingState
+  chromium, firefox: addStream getLocalStreams getRemoteStreams onaddstream
+  chromium: cancelDiagnosticLogging createDTMFSender onremovestream removeStream startDiagnosticLogging stopDiagnosticLogging
+  firefox: getIdentityAssertion idpLoginUrl onaddtrack peerIdentity setIdentityProvider
+RTCPeerConnectionIceErrorEvent
+  address errorCode errorText port url
+  chromium: hostCandidate
+RTCPeerConnectionIceEvent
+  candidate
+  webkit: url
+RTCRtpReceiver
+  chromium: createEncodedStreams playoutDelayHint rtcpTransport
+  getCapabilities getContributingSources getParameters getStats getSynchronizationSources jitterBufferTarget track transport
+  chromium, firefox: transform
+RTCRtpSender
+  chromium: createEncodedStreams rtcpTransport
+  dtmf getCapabilities getParameters getStats replaceTrack setParameters setStreams track transport
+  chromium, firefox: transform
+RTCRtpTransceiver
+  currentDirection direction mid receiver sender setCodecPreferences stop stopped
+  chromium: getHeaderExtensionsToNegotiate getNegotiatedHeaderExtensions setHeaderExtensionsToNegotiate
+RTCSctpTransport
+  maxChannels maxMessageSize onstatechange state transport
+RTCSessionDescription
+  sdp toJSON type
+RTCStatsReport
+  entries forEach get has keys size values
+RTCTrackEvent
+  receiver streams track transceiver
+RadioNodeList
+  value
+Range
+  END_TO_END END_TO_START START_TO_END START_TO_START cloneContents cloneRange collapse commonAncestorContainer compareBoundaryPoints comparePoint createContextualFragment
+    deleteContents detach extractContents getBoundingClientRect getClientRects insertNode intersectsNode isPointInRange selectNode selectNodeContents setEnd setEndAfter
+    setEndBefore setStart setStartAfter setStartBefore surroundContents toString
+  webkit: NODE_AFTER NODE_BEFORE NODE_BEFORE_AND_AFTER NODE_INSIDE compareNode
+  chromium, webkit: expand
+RangeError
+  message name
+ReadableByteStreamController
+  byobRequest close desiredSize enqueue error
+ReadableStream
+  cancel getReader locked pipeThrough pipeTo tee values
+  firefox, webkit: from
+ReadableStreamBYOBReader
+  cancel closed read releaseLock
+ReadableStreamBYOBRequest
+  respond respondWithNewView view
+ReadableStreamDefaultController
+  close desiredSize enqueue error
+ReadableStreamDefaultReader
+  cancel closed read releaseLock
+Rect
+  webkit: bottom left right top
+ReferenceError
+  message name
+Reflect
+  apply construct defineProperty deleteProperty get getOwnPropertyDescriptor getPrototypeOf has isExtensible ownKeys preventExtensions set setPrototypeOf
+RegExp
+  $1 $2 $3 $4 $5 $6 $7 $8 $9 $_ compile dotAll escape exec flags global hasIndices ignoreCase input lastMatch lastParen leftContext multiline rightContext source sticky
+    test toString unicode unicodeSets
+RemotePlayback
+  chromium: cancelWatchAvailability onconnect onconnecting ondisconnect prompt state watchAvailability
+ReportBody
+  chromium, firefox: toJSON
+ReportingObserver
+  disconnect observe takeRecords
+Request
+  arrayBuffer blob bodyUsed bytes cache clone credentials destination formData headers integrity json keepalive method mode redirect referrer referrerPolicy signal text
+    url
+  chromium, webkit: body duplex
+  chromium: isHistoryNavigation isReloadNavigation targetAddressSpace textStream
+ResizeObserver
+  disconnect observe unobserve
+ResizeObserverEntry
+  borderBoxSize contentBoxSize contentRect target
+  chromium, firefox: devicePixelContentBoxSize
+ResizeObserverSize
+  blockSize inlineSize
+Response
+  arrayBuffer blob body bodyUsed bytes clone error formData headers json ok redirect redirected status statusText text type url
+  chromium: textStream
+RestrictionTarget
+  chromium: fromElement
+SQLTransaction
+  webkit: executeSql
+SVGAElement
+  download href hreflang referrerPolicy rel relList target type
+  firefox, webkit: hash host hostname origin password pathname port protocol search username
+  chromium: interestForElement
+  chromium, firefox: ping
+SVGAngle
+  SVG_ANGLETYPE_DEG SVG_ANGLETYPE_GRAD SVG_ANGLETYPE_RAD SVG_ANGLETYPE_UNKNOWN SVG_ANGLETYPE_UNSPECIFIED convertToSpecifiedUnits newValueSpecifiedUnits unitType value
+    valueAsString valueInSpecifiedUnits
+SVGAnimatedAngle
+  animVal baseVal
+SVGAnimatedBoolean
+  animVal baseVal
+SVGAnimatedEnumeration
+  animVal baseVal
+SVGAnimatedInteger
+  animVal baseVal
+SVGAnimatedLength
+  animVal baseVal
+SVGAnimatedLengthList
+  animVal baseVal
+SVGAnimatedNumber
+  animVal baseVal
+SVGAnimatedNumberList
+  animVal baseVal
+SVGAnimatedPreserveAspectRatio
+  animVal baseVal
+SVGAnimatedRect
+  animVal baseVal
+SVGAnimatedString
+  animVal baseVal
+SVGAnimatedTransformList
+  animVal baseVal
+SVGAnimationElement
+  beginElement beginElementAt endElement endElementAt getCurrentTime getSimpleDuration getStartTime onbegin onend onrepeat requiredExtensions systemLanguage targetElement
+SVGCircleElement
+  cx cy r
+SVGClipPathElement
+  clipPathUnits transform
+SVGComponentTransferFunctionElement
+  SVG_FECOMPONENTTRANSFER_TYPE_DISCRETE SVG_FECOMPONENTTRANSFER_TYPE_GAMMA SVG_FECOMPONENTTRANSFER_TYPE_IDENTITY SVG_FECOMPONENTTRANSFER_TYPE_LINEAR
+    SVG_FECOMPONENTTRANSFER_TYPE_TABLE SVG_FECOMPONENTTRANSFER_TYPE_UNKNOWN amplitude exponent intercept offset slope tableValues type
+SVGElement
+  attributeStyleMap autofocus blur className dataset focus nonce onabort onanimationcancel onanimationend onanimationiteration onanimationstart onauxclick onbeforeinput
+    onbeforematch onbeforetoggle onblur oncancel oncanplay oncanplaythrough onchange onclick onclose oncommand oncontentvisibilityautostatechange oncontextmenu oncopy
+    oncuechange oncut ondblclick ondrag ondragend ondragenter ondragleave ondragover ondragstart ondrop ondurationchange onemptied onended onerror onfocus onformdata
+    ongotpointercapture oninput oninvalid onkeydown onkeypress onkeyup onload onloadeddata onloadedmetadata onloadstart onlostpointercapture onmousedown onmouseenter
+    onmouseleave onmousemove onmouseout onmouseover onmouseup onpaste onpause onplay onplaying onpointercancel onpointerdown onpointerenter onpointerleave onpointermove
+    onpointerout onpointerover onpointerup onprogress onratechange onreset onresize onscroll onscrollend onsecuritypolicyviolation onseeked onseeking onselect
+    onselectionchange onselectstart onslotchange onstalled onsubmit onsuspend ontimeupdate ontoggle ontransitioncancel ontransitionend ontransitionrun ontransitionstart
+    onvolumechange onwaiting onwebkitanimationend onwebkitanimationiteration onwebkitanimationstart onwebkittransitionend onwheel ownerSVGElement style tabIndex
+    viewportElement
+  chromium: focusGroup focusGroupStart onbeforexrselect oninstallresult onscrollsnapchange onscrollsnapchanging
+  firefox: id ondragexit onmozfullscreenchange onmozfullscreenerror
+  webkit: onbeforecopy onbeforecut onbeforepaste ontouchcancel ontouchend ontouchforcechange ontouchmove ontouchstart onwebkitmouseforcechanged onwebkitmouseforcedown
+    onwebkitmouseforceup onwebkitmouseforcewillbegin
+  chromium, firefox: oncontextlost oncontextrestored onpointerrawupdate
+  chromium, webkit: onmousewheel
+SVGEllipseElement
+  cx cy rx ry
+SVGFEBlendElement
+  SVG_FEBLEND_MODE_COLOR SVG_FEBLEND_MODE_COLOR_BURN SVG_FEBLEND_MODE_COLOR_DODGE SVG_FEBLEND_MODE_DARKEN SVG_FEBLEND_MODE_DIFFERENCE SVG_FEBLEND_MODE_EXCLUSION
+    SVG_FEBLEND_MODE_HARD_LIGHT SVG_FEBLEND_MODE_HUE SVG_FEBLEND_MODE_LIGHTEN SVG_FEBLEND_MODE_LUMINOSITY SVG_FEBLEND_MODE_MULTIPLY SVG_FEBLEND_MODE_NORMAL
+    SVG_FEBLEND_MODE_OVERLAY SVG_FEBLEND_MODE_SATURATION SVG_FEBLEND_MODE_SCREEN SVG_FEBLEND_MODE_SOFT_LIGHT SVG_FEBLEND_MODE_UNKNOWN height in1 in2 mode result width x y
+SVGFEColorMatrixElement
+  SVG_FECOLORMATRIX_TYPE_HUEROTATE SVG_FECOLORMATRIX_TYPE_LUMINANCETOALPHA SVG_FECOLORMATRIX_TYPE_MATRIX SVG_FECOLORMATRIX_TYPE_SATURATE SVG_FECOLORMATRIX_TYPE_UNKNOWN
+    height in1 result type values width x y
+SVGFEComponentTransferElement
+  height in1 result width x y
+SVGFECompositeElement
+  SVG_FECOMPOSITE_OPERATOR_ARITHMETIC SVG_FECOMPOSITE_OPERATOR_ATOP SVG_FECOMPOSITE_OPERATOR_IN SVG_FECOMPOSITE_OPERATOR_OUT SVG_FECOMPOSITE_OPERATOR_OVER
+    SVG_FECOMPOSITE_OPERATOR_UNKNOWN SVG_FECOMPOSITE_OPERATOR_XOR height in1 in2 k1 k2 k3 k4 operator result width x y
+  firefox, webkit: SVG_FECOMPOSITE_OPERATOR_LIGHTER
+SVGFEConvolveMatrixElement
+  SVG_EDGEMODE_DUPLICATE SVG_EDGEMODE_NONE SVG_EDGEMODE_UNKNOWN SVG_EDGEMODE_WRAP bias divisor edgeMode height in1 kernelMatrix kernelUnitLengthX kernelUnitLengthY orderX
+    orderY preserveAlpha result targetX targetY width x y
+SVGFEDiffuseLightingElement
+  diffuseConstant height in1 kernelUnitLengthX kernelUnitLengthY result surfaceScale width x y
+SVGFEDisplacementMapElement
+  SVG_CHANNEL_A SVG_CHANNEL_B SVG_CHANNEL_G SVG_CHANNEL_R SVG_CHANNEL_UNKNOWN height in1 in2 result scale width x xChannelSelector y yChannelSelector
+SVGFEDistantLightElement
+  azimuth elevation
+SVGFEDropShadowElement
+  dx dy height in1 result setStdDeviation stdDeviationX stdDeviationY width x y
+SVGFEFloodElement
+  height result width x y
+SVGFEGaussianBlurElement
+  webkit: SVG_EDGEMODE_DUPLICATE SVG_EDGEMODE_NONE SVG_EDGEMODE_UNKNOWN SVG_EDGEMODE_WRAP edgeMode
+  height in1 result setStdDeviation stdDeviationX stdDeviationY width x y
+SVGFEImageElement
+  firefox: crossOrigin fetchPriority referrerPolicy
+  height href preserveAspectRatio result width x y
+SVGFEMergeElement
+  height result width x y
+SVGFEMergeNodeElement
+  in1
+SVGFEMorphologyElement
+  SVG_MORPHOLOGY_OPERATOR_DILATE SVG_MORPHOLOGY_OPERATOR_ERODE SVG_MORPHOLOGY_OPERATOR_UNKNOWN height in1 operator radiusX radiusY result width x y
+SVGFEOffsetElement
+  dx dy height in1 result width x y
+SVGFEPointLightElement
+  x y z
+SVGFESpecularLightingElement
+  height in1 kernelUnitLengthX kernelUnitLengthY result specularConstant specularExponent surfaceScale width x y
+SVGFESpotLightElement
+  limitingConeAngle pointsAtX pointsAtY pointsAtZ specularExponent x y z
+SVGFETileElement
+  height in1 result width x y
+SVGFETurbulenceElement
+  SVG_STITCHTYPE_NOSTITCH SVG_STITCHTYPE_STITCH SVG_STITCHTYPE_UNKNOWN SVG_TURBULENCE_TYPE_FRACTALNOISE SVG_TURBULENCE_TYPE_TURBULENCE SVG_TURBULENCE_TYPE_UNKNOWN
+    baseFrequencyX baseFrequencyY height numOctaves result seed stitchTiles type width x y
+SVGFilterElement
+  filterUnits height href primitiveUnits width x y
+SVGForeignObjectElement
+  height width x y
+SVGGeometryElement
+  getPointAtLength getTotalLength isPointInFill isPointInStroke pathLength
+SVGGradientElement
+  SVG_SPREADMETHOD_PAD SVG_SPREADMETHOD_REFLECT SVG_SPREADMETHOD_REPEAT SVG_SPREADMETHOD_UNKNOWN gradientTransform gradientUnits href spreadMethod
+SVGGraphicsElement
+  chromium: farthestViewportElement nearestViewportElement
+  getBBox getCTM getScreenCTM requiredExtensions systemLanguage transform
+SVGImageElement
+  crossOrigin decode height href preserveAspectRatio width x y
+  chromium, firefox: decoding
+  firefox: fetchPriority
+  firefox, webkit: referrerPolicy
+SVGLength
+  SVG_LENGTHTYPE_CM SVG_LENGTHTYPE_EMS SVG_LENGTHTYPE_EXS SVG_LENGTHTYPE_IN SVG_LENGTHTYPE_MM SVG_LENGTHTYPE_NUMBER SVG_LENGTHTYPE_PC SVG_LENGTHTYPE_PERCENTAGE
+    SVG_LENGTHTYPE_PT SVG_LENGTHTYPE_PX SVG_LENGTHTYPE_UNKNOWN convertToSpecifiedUnits newValueSpecifiedUnits unitType value valueAsString valueInSpecifiedUnits
+SVGLengthList
+  appendItem clear getItem initialize insertItemBefore length numberOfItems removeItem replaceItem
+SVGLineElement
+  x1 x2 y1 y2
+SVGLinearGradientElement
+  x1 x2 y1 y2
+SVGMPathElement
+  href
+SVGMarkerElement
+  SVG_MARKERUNITS_STROKEWIDTH SVG_MARKERUNITS_UNKNOWN SVG_MARKERUNITS_USERSPACEONUSE SVG_MARKER_ORIENT_ANGLE SVG_MARKER_ORIENT_AUTO SVG_MARKER_ORIENT_UNKNOWN markerHeight
+    markerUnits markerWidth orientAngle orientType preserveAspectRatio refX refY setOrientToAngle setOrientToAuto viewBox
+  firefox, webkit: SVG_MARKER_ORIENT_AUTO_START_REVERSE
+  webkit: orient
+SVGMaskElement
+  firefox: SVG_MASKTYPE_ALPHA SVG_MASKTYPE_LUMINANCE
+  height maskContentUnits maskUnits width x y
+  chromium, webkit: requiredExtensions systemLanguage
+SVGMatrix
+  a b c d e f flipX flipY inverse multiply rotate rotateFromVector scale scaleNonUniform skewX skewY translate
+SVGNumber
+  value
+SVGNumberList
+  appendItem clear getItem initialize insertItemBefore length numberOfItems removeItem replaceItem
+SVGPathElement
+  firefox: getPathData getPathSegmentAtLength setPathData
+  webkit: getPathSegAtLength
+SVGPatternElement
+  height href patternContentUnits patternTransform patternUnits preserveAspectRatio viewBox width x y
+  chromium, webkit: requiredExtensions systemLanguage
+SVGPoint
+  matrixTransform x y
+SVGPointList
+  appendItem clear getItem initialize insertItemBefore length numberOfItems removeItem replaceItem
+SVGPolygonElement
+  animatedPoints points
+SVGPolylineElement
+  animatedPoints points
+SVGPreserveAspectRatio
+  SVG_MEETORSLICE_MEET SVG_MEETORSLICE_SLICE SVG_MEETORSLICE_UNKNOWN SVG_PRESERVEASPECTRATIO_NONE SVG_PRESERVEASPECTRATIO_UNKNOWN SVG_PRESERVEASPECTRATIO_XMAXYMAX
+    SVG_PRESERVEASPECTRATIO_XMAXYMID SVG_PRESERVEASPECTRATIO_XMAXYMIN SVG_PRESERVEASPECTRATIO_XMIDYMAX SVG_PRESERVEASPECTRATIO_XMIDYMID SVG_PRESERVEASPECTRATIO_XMIDYMIN
+    SVG_PRESERVEASPECTRATIO_XMINYMAX SVG_PRESERVEASPECTRATIO_XMINYMID SVG_PRESERVEASPECTRATIO_XMINYMIN align meetOrSlice
+SVGRadialGradientElement
+  cx cy fr fx fy r
+SVGRect
+  height width x y
+SVGRectElement
+  height rx ry width x y
+SVGSVGElement
+  SVG_ZOOMANDPAN_DISABLE SVG_ZOOMANDPAN_MAGNIFY SVG_ZOOMANDPAN_UNKNOWN animationsPaused createSVGAngle createSVGLength createSVGMatrix createSVGNumber createSVGPoint
+    createSVGRect createSVGTransform createSVGTransformFromMatrix currentScale currentTranslate deselectAll forceRedraw getCurrentTime getElementById height
+    pauseAnimations preserveAspectRatio setCurrentTime suspendRedraw unpauseAnimations unsuspendRedraw unsuspendRedrawAll viewBox width x y zoomAndPan
+  chromium, webkit: checkEnclosure checkIntersection getEnclosureList getIntersectionList
+  webkit: currentView useCurrentView
+SVGScriptElement
+  async href type
+  firefox, webkit: crossOrigin referrerPolicy
+  firefox: defer fetchPriority
+SVGStopElement
+  offset
+SVGStringList
+  appendItem clear getItem initialize insertItemBefore length numberOfItems removeItem replaceItem
+SVGStyleElement
+  disabled media sheet title type
+SVGSymbolElement
+  preserveAspectRatio viewBox
+  firefox: requiredExtensions systemLanguage
+SVGTextContentElement
+  LENGTHADJUST_SPACING LENGTHADJUST_SPACINGANDGLYPHS LENGTHADJUST_UNKNOWN getCharNumAtPosition getComputedTextLength getEndPositionOfChar getExtentOfChar getNumberOfChars
+    getRotationOfChar getStartPositionOfChar getSubStringLength lengthAdjust selectSubString textLength
+SVGTextPathElement
+  TEXTPATH_METHODTYPE_ALIGN TEXTPATH_METHODTYPE_STRETCH TEXTPATH_METHODTYPE_UNKNOWN TEXTPATH_SIDETYPE_LEFT TEXTPATH_SIDETYPE_RIGHT TEXTPATH_SIDETYPE_UNKNOWN
+    TEXTPATH_SPACINGTYPE_AUTO TEXTPATH_SPACINGTYPE_EXACT TEXTPATH_SPACINGTYPE_UNKNOWN href method side spacing startOffset
+SVGTextPositioningElement
+  dx dy rotate x y
+SVGTransform
+  SVG_TRANSFORM_MATRIX SVG_TRANSFORM_ROTATE SVG_TRANSFORM_SCALE SVG_TRANSFORM_SKEWX SVG_TRANSFORM_SKEWY SVG_TRANSFORM_TRANSLATE SVG_TRANSFORM_UNKNOWN angle matrix
+    setMatrix setRotate setScale setSkewX setSkewY setTranslate type
+SVGTransformList
+  appendItem clear consolidate createSVGTransformFromMatrix getItem initialize insertItemBefore length numberOfItems removeItem replaceItem
+SVGUnitTypes
+  SVG_UNIT_TYPE_OBJECTBOUNDINGBOX SVG_UNIT_TYPE_UNKNOWN SVG_UNIT_TYPE_USERSPACEONUSE
+SVGUseElement
+  height href width x y
+SVGViewElement
+  SVG_ZOOMANDPAN_DISABLE SVG_ZOOMANDPAN_MAGNIFY SVG_ZOOMANDPAN_UNKNOWN preserveAspectRatio viewBox zoomAndPan
+SVGViewSpec
+  webkit: SVG_ZOOMANDPAN_DISABLE SVG_ZOOMANDPAN_MAGNIFY SVG_ZOOMANDPAN_UNKNOWN preserveAspectRatio preserveAspectRatioString transform transformString viewBox
+    viewBoxString zoomAndPan
+Sanitizer
+  chromium, firefox: allowAttribute allowElement get removeAttribute removeElement removeUnsafe replaceElementWithChildren setComments setDataAttributes setJavascriptURLs
+  chromium: allowProcessingInstruction removeProcessingInstruction
+Scheduler
+  chromium, firefox: postTask yield
+Scheduling
+  chromium: isInputPending
+Screen
+  availHeight availLeft availTop availWidth colorDepth height orientation pixelDepth width
+  chromium: isExtended onchange
+  firefox: left mozLockOrientation mozOrientation mozUnlockOrientation onmozorientationchange top
+ScreenDetailed
+  chromium: devicePixelRatio isInternal isPrimary label left top
+ScreenDetails
+  chromium: currentScreen oncurrentscreenchange onscreenschange screens
+ScreenOrientation
+  angle onchange type
+  chromium, firefox: lock unlock
+ScriptProcessorNode
+  bufferSize onaudioprocess
+ScrollAreaEvent
+  firefox: height initScrollAreaEvent width x y
+ScrollTimeline
+  axis source
+SecurityPolicyViolationEvent
+  blockedURI columnNumber disposition documentURI effectiveDirective lineNumber originalPolicy referrer sample sourceFile statusCode violatedDirective
+  webkit: colno lineno
+Selection
+  addRange anchorNode anchorOffset collapse collapseToEnd collapseToStart containsNode deleteFromDocument direction empty extend focusNode focusOffset getComposedRanges
+    getRangeAt isCollapsed modify rangeCount removeAllRanges removeRange selectAllChildren setBaseAndExtent setPosition toString type
+  chromium, webkit: baseNode baseOffset extentNode extentOffset
+  firefox: caretBidiLevel
+Sensor
+  chromium: activated hasReading onactivate onerror onreading start stop timestamp
+SensorErrorEvent
+  chromium: error
+Serial
+  chromium, firefox: getPorts onconnect ondisconnect requestPort
+SerialPort
+  chromium, firefox: close connected forget getInfo getSignals onconnect ondisconnect open readable setSignals writable
+ServiceWorker
+  onerror onstatechange postMessage scriptURL state
+ServiceWorkerContainer
+  controller getRegistration getRegistrations oncontrollerchange onmessage onmessageerror ready register startMessages
+ServiceWorkerRegistration
+  active getNotifications installing navigationPreload onupdatefound scope showNotification unregister update updateViaCache waiting
+  chromium: backgroundFetch paymentManager periodicSync sync
+  chromium, firefox: cookies pushManager
+Set
+  add clear delete difference entries forEach has intersection isDisjointFrom isSubsetOf isSupersetOf keys size symmetricDifference union values
+ShadowRoot
+  activeElement adoptedStyleSheets clonable customElementRegistry delegatesFocus elementFromPoint elementsFromPoint fullscreenElement getAnimations getHTML host innerHTML
+    mode onslotchange pointerLockElement serializable setHTMLUnsafe slotAssignment styleSheets
+  chromium: appendHTML appendHTMLUnsafe getSelection prependHTML prependHTMLUnsafe referenceTarget streamAppendHTML streamAppendHTMLUnsafe streamHTML streamHTMLUnsafe
+    streamPrependHTML streamPrependHTMLUnsafe
+  firefox: getElementById mozFullScreenElement
+  chromium, firefox: pictureInPictureElement setHTML
+SharedWorker
+  onerror port
+SnapEvent
+  chromium: snapTargetBlock snapTargetInline
+SourceBuffer
+  abort appendBuffer appendWindowEnd appendWindowStart buffered mode onabort onerror onupdate onupdateend onupdatestart remove timestampOffset updating
+  webkit: audioTracks textTracks videoTracks
+  chromium, firefox: changeType
+SourceBufferList
+  webkit: item
+  length onaddsourcebuffer onremovesourcebuffer
+SpeechGrammar
+  chromium, firefox: src weight
+SpeechGrammarList
+  chromium, firefox: addFromString addFromUri item length
+SpeechRecognition
+  chromium, firefox: abort available continuous grammars install interimResults lang maxAlternatives onaudioend onaudiostart onend onerror onnomatch onresult onsoundend
+    onsoundstart onspeechend onspeechstart onstart phrases processLocally start stop unspokenPunctuation
+  chromium: quality
+SpeechRecognitionAlternative
+  firefox: confidence transcript
+SpeechRecognitionErrorEvent
+  chromium, firefox: error message
+SpeechRecognitionEvent
+  firefox: emma interpretation
+  chromium, firefox: resultIndex results
+SpeechRecognitionPhrase
+  chromium, firefox: boost phrase
+SpeechRecognitionResult
+  firefox: isFinal item length
+SpeechRecognitionResultList
+  firefox: item length
+SpeechSynthesis
+  cancel getVoices onvoiceschanged pause paused pending resume speak speaking
+SpeechSynthesisErrorEvent
+  error
+SpeechSynthesisEvent
+  charIndex charLength elapsedTime name utterance
+SpeechSynthesisUtterance
+  lang onboundary onend onerror onmark onpause onresume onstart pitch rate text voice volume
+SpeechSynthesisVoice
+  default lang localService name voiceURI
+StereoPannerNode
+  pan
+Storage
+  clear getItem key length removeItem setItem
+StorageBucket
+  chromium: caches estimate expires getDirectory indexedDB name persist persisted setExpires
+StorageBucketManager
+  chromium: delete keys open
+StorageEvent
+  initStorageEvent key newValue oldValue storageArea url
+StorageManager
+  estimate getDirectory persist persisted
+String
+  anchor at big blink bold charAt charCodeAt codePointAt concat endsWith fixed fontcolor fontsize fromCharCode fromCodePoint includes indexOf isWellFormed italics
+    lastIndexOf length link localeCompare match matchAll normalize padEnd padStart raw repeat replace replaceAll search slice small split startsWith strike sub substr
+    substring sup toLocaleLowerCase toLocaleUpperCase toLowerCase toString toUpperCase toWellFormed trim trimEnd trimLeft trimRight trimStart valueOf
+StylePropertyMap
+  append clear delete set
+StylePropertyMapReadOnly
+  entries forEach get getAll has keys size values
+StyleSheet
+  disabled href media ownerNode parentStyleSheet title type
+StyleSheetList
+  item length
+SubmitEvent
+  submitter
+Subscriber
+  chromium: active addTeardown complete error next signal
+SubtleCrypto
+  chromium: decapsulateBits decapsulateKey encapsulateBits encapsulateKey getPublicKey supports
+  decrypt deriveBits deriveKey digest encrypt exportKey generateKey importKey sign unwrapKey verify wrapKey
+Summarizer
+  chromium: availability create destroy expectedContextLanguages expectedInputLanguages format inputQuota length measureInputUsage outputLanguage sharedContext summarize
+    summarizeStreaming type
+SuppressedError
+  message name
+Symbol
+  asyncDispose asyncIterator description dispose for hasInstance isConcatSpreadable iterator keyFor match matchAll replace search species split toPrimitive toString
+    toStringTag unscopables valueOf
+SyncManager
+  chromium: getTags register
+SyntaxError
+  message name
+TaskAttributionTiming
+  chromium: containerId containerName containerSrc containerType toJSON
+TaskController
+  chromium, firefox: setPriority
+TaskPriorityChangeEvent
+  chromium, firefox: previousPriority
+TaskSignal
+  chromium, firefox: any onprioritychange priority
+Temporal
+  Duration Instant Now PlainDate PlainDateTime PlainMonthDay PlainTime PlainYearMonth ZonedDateTime
+Text
+  assignedSlot splitText wholeText
+TextDecoder
+  decode encoding fatal ignoreBOM
+TextDecoderStream
+  encoding fatal ignoreBOM readable writable
+TextEncoder
+  encode encodeInto encoding
+TextEncoderStream
+  encoding readable writable
+TextEvent
+  data initTextEvent
+TextFormat
+  chromium: rangeEnd rangeStart underlineStyle underlineThickness
+TextFormatUpdateEvent
+  chromium: getTextFormats
+TextMetrics
+  actualBoundingBoxAscent actualBoundingBoxDescent actualBoundingBoxLeft actualBoundingBoxRight alphabeticBaseline fontBoundingBoxAscent fontBoundingBoxDescent
+    hangingBaseline ideographicBaseline width
+  firefox, webkit: emHeightAscent emHeightDescent
+TextTrack
+  activeCues addCue cues id kind label language mode oncuechange removeCue
+  firefox, webkit: inBandMetadataTrackDispatchType
+  webkit: sourceBuffer
+TextTrackCue
+  endTime id onenter onexit pauseOnExit startTime track
+  webkit: getCueAsHTML
+TextTrackCueList
+  getCueById length
+  webkit: item
+TextTrackList
+  getTrackById length onaddtrack onchange onremovetrack
+  webkit: item
+TextUpdateEvent
+  chromium: selectionEnd selectionStart text updateRangeEnd updateRangeStart
+TimeEvent
+  firefox: detail initTimeEvent view
+TimeRanges
+  end length start
+TimelineTrigger
+  chromium, webkit: ranges
+TimelineTriggerRange
+  chromium, webkit: activationRangeEnd activationRangeStart activeRangeEnd activeRangeStart timeline
+TimelineTriggerRangeList
+  chromium: entries forEach item keys length values
+ToggleEvent
+  newState oldState source
+Touch
+  chromium, webkit: clientX clientY identifier pageX pageY screenX screenY target
+  chromium: force radiusX radiusY rotationAngle
+  webkit: webkitForce webkitRadiusX webkitRadiusY webkitRotationAngle
+TouchEvent
+  chromium, webkit: altKey changedTouches ctrlKey metaKey shiftKey targetTouches touches
+TouchList
+  chromium, webkit: item length
+TrackEvent
+  track
+TransformStream
+  readable writable
+TransformStreamDefaultController
+  desiredSize enqueue error terminate
+TransitionEvent
+  animation elapsedTime propertyName pseudoElement
+  chromium: pseudoTarget
+Translator
+  chromium: availability create destroy inputQuota measureInputUsage sourceLanguage targetLanguage translate translateStreaming
+TreeWalker
+  currentNode filter firstChild lastChild nextNode nextSibling parentNode previousNode previousSibling root whatToShow
+TrustedHTML
+  toJSON toString
+TrustedScript
+  toJSON toString
+TrustedScriptURL
+  toJSON toString
+TrustedTypePolicy
+  createHTML createScript createScriptURL name
+  chromium: createParserOptions
+TrustedTypePolicyFactory
+  createPolicy defaultPolicy emptyHTML emptyScript getAttributeType getPropertyType isHTML isScript isScriptURL
+  chromium: getTypeMapping
+TypeError
+  message name
+UIEvent
+  firefox: SCROLL_PAGE_DOWN SCROLL_PAGE_UP rangeOffset rangeParent
+  detail initUIEvent view which
+  firefox, webkit: layerX layerY
+  webkit: pageX pageY
+  chromium: pseudoTarget sourceCapabilities
+URIError
+  message name
+URL
+  canParse createObjectURL hash host hostname href origin parse password pathname port protocol revokeObjectURL search searchParams toJSON toString username
+URLPattern
+  exec hasRegExpGroups hash hostname password pathname port protocol search test username
+URLSearchParams
+  append delete entries forEach get getAll has keys set size sort toString values
+USB
+  chromium: getDevices onconnect ondisconnect requestDevice
+USBAlternateInterface
+  chromium: alternateSetting endpoints interfaceClass interfaceName interfaceProtocol interfaceSubclass
+USBConfiguration
+  chromium: configurationName configurationValue interfaces
+USBConnectionEvent
+  chromium: device
+USBDevice
+  chromium: claimInterface clearHalt close configuration configurations controlTransferIn controlTransferOut deviceClass deviceProtocol deviceSubclass deviceVersionMajor
+    deviceVersionMinor deviceVersionSubminor forget isochronousTransferIn isochronousTransferOut manufacturerName open opened productId productName releaseInterface reset
+    selectAlternateInterface selectConfiguration serialNumber transferIn transferOut usbVersionMajor usbVersionMinor usbVersionSubminor vendorId
+USBEndpoint
+  chromium: direction endpointNumber packetSize type
+USBInTransferResult
+  chromium: data status
+USBInterface
+  chromium: alternate alternates claimed interfaceNumber
+USBIsochronousInTransferPacket
+  chromium: data status
+USBIsochronousInTransferResult
+  chromium: data packets
+USBIsochronousOutTransferPacket
+  chromium: bytesWritten status
+USBIsochronousOutTransferResult
+  chromium: packets
+USBOutTransferResult
+  chromium: bytesWritten status
+Uint16Array
+  BYTES_PER_ELEMENT
+Uint32Array
+  BYTES_PER_ELEMENT
+Uint8Array
+  BYTES_PER_ELEMENT fromBase64 fromHex setFromBase64 setFromHex toBase64 toHex
+Uint8ClampedArray
+  BYTES_PER_ELEMENT
+UserActivation
+  hasBeenActive isActive
+UserMessageHandler
+  webkit: postMessage
+VTTCue
+  align getCueAsHTML line position size snapToLines text vertical
+  firefox, webkit: lineAlign positionAlign region
+VTTRegion
+  firefox, webkit: id lines regionAnchorX regionAnchorY scroll viewportAnchorX viewportAnchorY width
+ValidityState
+  badInput customError patternMismatch rangeOverflow rangeUnderflow stepMismatch tooLong tooShort typeMismatch valid valueMissing
+VideoColorSpace
+  fullRange matrix primaries toJSON transfer
+VideoDecoder
+  close configure decode decodeQueueSize flush isConfigSupported ondequeue reset state
+VideoEncoder
+  close configure encode encodeQueueSize flush isConfigSupported ondequeue reset state
+VideoFrame
+  allocationSize clone close codedHeight codedRect codedWidth colorSpace copyTo displayHeight displayWidth duration format timestamp visibleRect
+  chromium: flip metadata rotation
+VideoPlaybackQuality
+  chromium, webkit: corruptedVideoFrames
+  creationTime droppedVideoFrames totalVideoFrames
+  webkit: totalFrameDelay
+VideoTrack
+  webkit: configuration id kind label language selected sourceBuffer
+VideoTrackConfiguration
+  webkit: bitrate codec colorSpace framerate height width
+VideoTrackList
+  webkit: getTrackById item length onaddtrack onchange onremovetrack selectedIndex
+ViewTimeline
+  endOffset startOffset subject
+ViewTransition
+  finished ready skipTransition types updateCallbackDone
+  chromium: transitionRoot waitUntil
+ViewTransitionTypeSet
+  add clear delete entries forEach has keys size values
+Viewport
+  chromium: segments
+VirtualKeyboard
+  chromium: boundingRect hide ongeometrychange overlaysContent show
+VisualViewport
+  height offsetLeft offsetTop onresize onscroll pageLeft pageTop scale width
+  chromium, firefox: onscrollend
+WGSLLanguageFeatures
+  chromium: entries forEach has keys size values
+WakeLock
+  request
+WakeLockSentinel
+  onrelease release released type
+WaveShaperNode
+  curve oversample
+WeakMap
+  delete get getOrInsert getOrInsertComputed has set
+WeakRef
+  deref
+WeakSet
+  add delete has
+WebAssembly
+  CompileError Exception Global Instance JSTag LinkError Memory Module RuntimeError SuspendError Suspending Table Tag compile compileStreaming instantiate
+    instantiateStreaming promising validate
+WebAuthnOperationException
+  webkit: operationError
+WebGL2RenderingContext
+  ACTIVE_ATTRIBUTES ACTIVE_TEXTURE ACTIVE_UNIFORMS ACTIVE_UNIFORM_BLOCKS ALIASED_LINE_WIDTH_RANGE ALIASED_POINT_SIZE_RANGE ALPHA ALPHA_BITS ALREADY_SIGNALED ALWAYS
+    ANY_SAMPLES_PASSED ANY_SAMPLES_PASSED_CONSERVATIVE ARRAY_BUFFER ARRAY_BUFFER_BINDING ATTACHED_SHADERS BACK BLEND BLEND_COLOR BLEND_DST_ALPHA BLEND_DST_RGB
+    BLEND_EQUATION BLEND_EQUATION_ALPHA BLEND_EQUATION_RGB BLEND_SRC_ALPHA BLEND_SRC_RGB BLUE_BITS BOOL BOOL_VEC2 BOOL_VEC3 BOOL_VEC4 BROWSER_DEFAULT_WEBGL BUFFER_SIZE
+    BUFFER_USAGE BYTE CCW CLAMP_TO_EDGE COLOR COLOR_ATTACHMENT0 COLOR_ATTACHMENT1 COLOR_ATTACHMENT10 COLOR_ATTACHMENT11 COLOR_ATTACHMENT12 COLOR_ATTACHMENT13
+    COLOR_ATTACHMENT14 COLOR_ATTACHMENT15 COLOR_ATTACHMENT2 COLOR_ATTACHMENT3 COLOR_ATTACHMENT4 COLOR_ATTACHMENT5 COLOR_ATTACHMENT6 COLOR_ATTACHMENT7 COLOR_ATTACHMENT8
+    COLOR_ATTACHMENT9 COLOR_BUFFER_BIT COLOR_CLEAR_VALUE COLOR_WRITEMASK COMPARE_REF_TO_TEXTURE COMPILE_STATUS COMPRESSED_TEXTURE_FORMATS CONDITION_SATISFIED
+    CONSTANT_ALPHA CONSTANT_COLOR CONTEXT_LOST_WEBGL COPY_READ_BUFFER COPY_READ_BUFFER_BINDING COPY_WRITE_BUFFER COPY_WRITE_BUFFER_BINDING CULL_FACE CULL_FACE_MODE
+    CURRENT_PROGRAM CURRENT_QUERY CURRENT_VERTEX_ATTRIB CW DECR DECR_WRAP DELETE_STATUS DEPTH DEPTH24_STENCIL8 DEPTH32F_STENCIL8 DEPTH_ATTACHMENT DEPTH_BITS
+    DEPTH_BUFFER_BIT DEPTH_CLEAR_VALUE DEPTH_COMPONENT DEPTH_COMPONENT16 DEPTH_COMPONENT24 DEPTH_COMPONENT32F DEPTH_FUNC DEPTH_RANGE DEPTH_STENCIL DEPTH_STENCIL_ATTACHMENT
+    DEPTH_TEST DEPTH_WRITEMASK DITHER DONT_CARE DRAW_BUFFER0 DRAW_BUFFER1 DRAW_BUFFER10 DRAW_BUFFER11 DRAW_BUFFER12 DRAW_BUFFER13 DRAW_BUFFER14 DRAW_BUFFER15 DRAW_BUFFER2
+    DRAW_BUFFER3 DRAW_BUFFER4 DRAW_BUFFER5 DRAW_BUFFER6 DRAW_BUFFER7 DRAW_BUFFER8 DRAW_BUFFER9 DRAW_FRAMEBUFFER DRAW_FRAMEBUFFER_BINDING DST_ALPHA DST_COLOR DYNAMIC_COPY
+    DYNAMIC_DRAW DYNAMIC_READ ELEMENT_ARRAY_BUFFER ELEMENT_ARRAY_BUFFER_BINDING EQUAL FASTEST FLOAT FLOAT_32_UNSIGNED_INT_24_8_REV FLOAT_MAT2 FLOAT_MAT2x3 FLOAT_MAT2x4
+    FLOAT_MAT3 FLOAT_MAT3x2 FLOAT_MAT3x4 FLOAT_MAT4 FLOAT_MAT4x2 FLOAT_MAT4x3 FLOAT_VEC2 FLOAT_VEC3 FLOAT_VEC4 FRAGMENT_SHADER FRAGMENT_SHADER_DERIVATIVE_HINT FRAMEBUFFER
+    FRAMEBUFFER_ATTACHMENT_ALPHA_SIZE FRAMEBUFFER_ATTACHMENT_BLUE_SIZE FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE
+    FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE FRAMEBUFFER_ATTACHMENT_GREEN_SIZE FRAMEBUFFER_ATTACHMENT_OBJECT_NAME FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE
+    FRAMEBUFFER_ATTACHMENT_RED_SIZE FRAMEBUFFER_ATTACHMENT_STENCIL_SIZE FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE FRAMEBUFFER_ATTACHMENT_TEXTURE_LAYER
+    FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL FRAMEBUFFER_BINDING FRAMEBUFFER_COMPLETE FRAMEBUFFER_DEFAULT FRAMEBUFFER_INCOMPLETE_ATTACHMENT FRAMEBUFFER_INCOMPLETE_DIMENSIONS
+    FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT FRAMEBUFFER_INCOMPLETE_MULTISAMPLE FRAMEBUFFER_UNSUPPORTED FRONT FRONT_AND_BACK FRONT_FACE FUNC_ADD FUNC_REVERSE_SUBTRACT
+    FUNC_SUBTRACT GENERATE_MIPMAP_HINT GEQUAL GREATER GREEN_BITS HALF_FLOAT HIGH_FLOAT HIGH_INT IMPLEMENTATION_COLOR_READ_FORMAT IMPLEMENTATION_COLOR_READ_TYPE INCR
+    INCR_WRAP INT INTERLEAVED_ATTRIBS INT_2_10_10_10_REV INT_SAMPLER_2D INT_SAMPLER_2D_ARRAY INT_SAMPLER_3D INT_SAMPLER_CUBE INT_VEC2 INT_VEC3 INT_VEC4 INVALID_ENUM
+    INVALID_FRAMEBUFFER_OPERATION INVALID_INDEX INVALID_OPERATION INVALID_VALUE INVERT KEEP LEQUAL LESS LINEAR LINEAR_MIPMAP_LINEAR LINEAR_MIPMAP_NEAREST LINES LINE_LOOP
+    LINE_STRIP LINE_WIDTH LINK_STATUS LOW_FLOAT LOW_INT LUMINANCE LUMINANCE_ALPHA MAX MAX_3D_TEXTURE_SIZE MAX_ARRAY_TEXTURE_LAYERS MAX_CLIENT_WAIT_TIMEOUT_WEBGL
+    MAX_COLOR_ATTACHMENTS MAX_COMBINED_FRAGMENT_UNIFORM_COMPONENTS MAX_COMBINED_TEXTURE_IMAGE_UNITS MAX_COMBINED_UNIFORM_BLOCKS MAX_COMBINED_VERTEX_UNIFORM_COMPONENTS
+    MAX_CUBE_MAP_TEXTURE_SIZE MAX_DRAW_BUFFERS MAX_ELEMENTS_INDICES MAX_ELEMENTS_VERTICES MAX_ELEMENT_INDEX MAX_FRAGMENT_INPUT_COMPONENTS MAX_FRAGMENT_UNIFORM_BLOCKS
+    MAX_FRAGMENT_UNIFORM_COMPONENTS MAX_FRAGMENT_UNIFORM_VECTORS MAX_PROGRAM_TEXEL_OFFSET MAX_RENDERBUFFER_SIZE MAX_SAMPLES MAX_SERVER_WAIT_TIMEOUT MAX_TEXTURE_IMAGE_UNITS
+    MAX_TEXTURE_LOD_BIAS MAX_TEXTURE_SIZE MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS MAX_TRANSFORM_FEEDBACK_SEPARATE_ATTRIBS MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS
+    MAX_UNIFORM_BLOCK_SIZE MAX_UNIFORM_BUFFER_BINDINGS MAX_VARYING_COMPONENTS MAX_VARYING_VECTORS MAX_VERTEX_ATTRIBS MAX_VERTEX_OUTPUT_COMPONENTS
+    MAX_VERTEX_TEXTURE_IMAGE_UNITS MAX_VERTEX_UNIFORM_BLOCKS MAX_VERTEX_UNIFORM_COMPONENTS MAX_VERTEX_UNIFORM_VECTORS MAX_VIEWPORT_DIMS MEDIUM_FLOAT MEDIUM_INT MIN
+    MIN_PROGRAM_TEXEL_OFFSET MIRRORED_REPEAT NEAREST NEAREST_MIPMAP_LINEAR NEAREST_MIPMAP_NEAREST NEVER NICEST NONE NOTEQUAL NO_ERROR OBJECT_TYPE ONE
+    ONE_MINUS_CONSTANT_ALPHA ONE_MINUS_CONSTANT_COLOR ONE_MINUS_DST_ALPHA ONE_MINUS_DST_COLOR ONE_MINUS_SRC_ALPHA ONE_MINUS_SRC_COLOR OUT_OF_MEMORY PACK_ALIGNMENT
+    PACK_ROW_LENGTH PACK_SKIP_PIXELS PACK_SKIP_ROWS PIXEL_PACK_BUFFER PIXEL_PACK_BUFFER_BINDING PIXEL_UNPACK_BUFFER PIXEL_UNPACK_BUFFER_BINDING POINTS
+    POLYGON_OFFSET_FACTOR POLYGON_OFFSET_FILL POLYGON_OFFSET_UNITS QUERY_RESULT QUERY_RESULT_AVAILABLE R11F_G11F_B10F R16F R16I R16UI R32F R32I R32UI R8 R8I R8UI R8_SNORM
+    RASTERIZER_DISCARD READ_BUFFER READ_FRAMEBUFFER READ_FRAMEBUFFER_BINDING RED RED_BITS RED_INTEGER RENDERBUFFER RENDERBUFFER_ALPHA_SIZE RENDERBUFFER_BINDING
+    RENDERBUFFER_BLUE_SIZE RENDERBUFFER_DEPTH_SIZE RENDERBUFFER_GREEN_SIZE RENDERBUFFER_HEIGHT RENDERBUFFER_INTERNAL_FORMAT RENDERBUFFER_RED_SIZE RENDERBUFFER_SAMPLES
+    RENDERBUFFER_STENCIL_SIZE RENDERBUFFER_WIDTH RENDERER REPEAT REPLACE RG RG16F RG16I RG16UI RG32F RG32I RG32UI RG8 RG8I RG8UI RG8_SNORM RGB RGB10_A2 RGB10_A2UI RGB16F
+    RGB16I RGB16UI RGB32F RGB32I RGB32UI RGB565 RGB5_A1 RGB8 RGB8I RGB8UI RGB8_SNORM RGB9_E5 RGBA RGBA16F RGBA16I RGBA16UI RGBA32F RGBA32I RGBA32UI RGBA4 RGBA8 RGBA8I
+    RGBA8UI RGBA8_SNORM RGBA_INTEGER RGB_INTEGER RG_INTEGER SAMPLER_2D SAMPLER_2D_ARRAY SAMPLER_2D_ARRAY_SHADOW SAMPLER_2D_SHADOW SAMPLER_3D SAMPLER_BINDING SAMPLER_CUBE
+    SAMPLER_CUBE_SHADOW SAMPLES SAMPLE_ALPHA_TO_COVERAGE SAMPLE_BUFFERS SAMPLE_COVERAGE SAMPLE_COVERAGE_INVERT SAMPLE_COVERAGE_VALUE SCISSOR_BOX SCISSOR_TEST
+    SEPARATE_ATTRIBS SHADER_TYPE SHADING_LANGUAGE_VERSION SHORT SIGNALED SIGNED_NORMALIZED SRC_ALPHA SRC_ALPHA_SATURATE SRC_COLOR SRGB SRGB8 SRGB8_ALPHA8 STATIC_COPY
+    STATIC_DRAW STATIC_READ STENCIL STENCIL_ATTACHMENT STENCIL_BACK_FAIL STENCIL_BACK_FUNC STENCIL_BACK_PASS_DEPTH_FAIL STENCIL_BACK_PASS_DEPTH_PASS STENCIL_BACK_REF
+    STENCIL_BACK_VALUE_MASK STENCIL_BACK_WRITEMASK STENCIL_BITS STENCIL_BUFFER_BIT STENCIL_CLEAR_VALUE STENCIL_FAIL STENCIL_FUNC STENCIL_INDEX8 STENCIL_PASS_DEPTH_FAIL
+    STENCIL_PASS_DEPTH_PASS STENCIL_REF STENCIL_TEST STENCIL_VALUE_MASK STENCIL_WRITEMASK STREAM_COPY STREAM_DRAW STREAM_READ SUBPIXEL_BITS SYNC_CONDITION SYNC_FENCE
+    SYNC_FLAGS SYNC_FLUSH_COMMANDS_BIT SYNC_GPU_COMMANDS_COMPLETE SYNC_STATUS TEXTURE TEXTURE0 TEXTURE1 TEXTURE10 TEXTURE11 TEXTURE12 TEXTURE13 TEXTURE14 TEXTURE15
+    TEXTURE16 TEXTURE17 TEXTURE18 TEXTURE19 TEXTURE2 TEXTURE20 TEXTURE21 TEXTURE22 TEXTURE23 TEXTURE24 TEXTURE25 TEXTURE26 TEXTURE27 TEXTURE28 TEXTURE29 TEXTURE3 TEXTURE30
+    TEXTURE31 TEXTURE4 TEXTURE5 TEXTURE6 TEXTURE7 TEXTURE8 TEXTURE9 TEXTURE_2D TEXTURE_2D_ARRAY TEXTURE_3D TEXTURE_BASE_LEVEL TEXTURE_BINDING_2D TEXTURE_BINDING_2D_ARRAY
+    TEXTURE_BINDING_3D TEXTURE_BINDING_CUBE_MAP TEXTURE_COMPARE_FUNC TEXTURE_COMPARE_MODE TEXTURE_CUBE_MAP TEXTURE_CUBE_MAP_NEGATIVE_X TEXTURE_CUBE_MAP_NEGATIVE_Y
+    TEXTURE_CUBE_MAP_NEGATIVE_Z TEXTURE_CUBE_MAP_POSITIVE_X TEXTURE_CUBE_MAP_POSITIVE_Y TEXTURE_CUBE_MAP_POSITIVE_Z TEXTURE_IMMUTABLE_FORMAT TEXTURE_IMMUTABLE_LEVELS
+    TEXTURE_MAG_FILTER TEXTURE_MAX_LEVEL TEXTURE_MAX_LOD TEXTURE_MIN_FILTER TEXTURE_MIN_LOD TEXTURE_WRAP_R TEXTURE_WRAP_S TEXTURE_WRAP_T TIMEOUT_EXPIRED TIMEOUT_IGNORED
+    TRANSFORM_FEEDBACK TRANSFORM_FEEDBACK_ACTIVE TRANSFORM_FEEDBACK_BINDING TRANSFORM_FEEDBACK_BUFFER TRANSFORM_FEEDBACK_BUFFER_BINDING TRANSFORM_FEEDBACK_BUFFER_MODE
+    TRANSFORM_FEEDBACK_BUFFER_SIZE TRANSFORM_FEEDBACK_BUFFER_START TRANSFORM_FEEDBACK_PAUSED TRANSFORM_FEEDBACK_PRIMITIVES_WRITTEN TRANSFORM_FEEDBACK_VARYINGS TRIANGLES
+    TRIANGLE_FAN TRIANGLE_STRIP UNIFORM_ARRAY_STRIDE UNIFORM_BLOCK_ACTIVE_UNIFORMS UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES UNIFORM_BLOCK_BINDING UNIFORM_BLOCK_DATA_SIZE
+    UNIFORM_BLOCK_INDEX UNIFORM_BLOCK_REFERENCED_BY_FRAGMENT_SHADER UNIFORM_BLOCK_REFERENCED_BY_VERTEX_SHADER UNIFORM_BUFFER UNIFORM_BUFFER_BINDING
+    UNIFORM_BUFFER_OFFSET_ALIGNMENT UNIFORM_BUFFER_SIZE UNIFORM_BUFFER_START UNIFORM_IS_ROW_MAJOR UNIFORM_MATRIX_STRIDE UNIFORM_OFFSET UNIFORM_SIZE UNIFORM_TYPE
+    UNPACK_ALIGNMENT UNPACK_COLORSPACE_CONVERSION_WEBGL UNPACK_FLIP_Y_WEBGL UNPACK_IMAGE_HEIGHT UNPACK_PREMULTIPLY_ALPHA_WEBGL UNPACK_ROW_LENGTH UNPACK_SKIP_IMAGES
+    UNPACK_SKIP_PIXELS UNPACK_SKIP_ROWS UNSIGNALED UNSIGNED_BYTE UNSIGNED_INT UNSIGNED_INT_10F_11F_11F_REV UNSIGNED_INT_24_8 UNSIGNED_INT_2_10_10_10_REV
+    UNSIGNED_INT_5_9_9_9_REV UNSIGNED_INT_SAMPLER_2D UNSIGNED_INT_SAMPLER_2D_ARRAY UNSIGNED_INT_SAMPLER_3D UNSIGNED_INT_SAMPLER_CUBE UNSIGNED_INT_VEC2 UNSIGNED_INT_VEC3
+    UNSIGNED_INT_VEC4 UNSIGNED_NORMALIZED UNSIGNED_SHORT UNSIGNED_SHORT_4_4_4_4 UNSIGNED_SHORT_5_5_5_1 UNSIGNED_SHORT_5_6_5 VALIDATE_STATUS VENDOR VERSION
+    VERTEX_ARRAY_BINDING VERTEX_ATTRIB_ARRAY_BUFFER_BINDING VERTEX_ATTRIB_ARRAY_DIVISOR VERTEX_ATTRIB_ARRAY_ENABLED VERTEX_ATTRIB_ARRAY_INTEGER
+    VERTEX_ATTRIB_ARRAY_NORMALIZED VERTEX_ATTRIB_ARRAY_POINTER VERTEX_ATTRIB_ARRAY_SIZE VERTEX_ATTRIB_ARRAY_STRIDE VERTEX_ATTRIB_ARRAY_TYPE VERTEX_SHADER VIEWPORT
+    WAIT_FAILED ZERO activeTexture attachShader beginQuery beginTransformFeedback bindAttribLocation bindBuffer bindBufferBase bindBufferRange bindFramebuffer
+    bindRenderbuffer bindSampler bindTexture bindTransformFeedback bindVertexArray blendColor blendEquation blendEquationSeparate blendFunc blendFuncSeparate
+    blitFramebuffer bufferData bufferSubData canvas checkFramebufferStatus clear clearBufferfi clearBufferfv clearBufferiv clearBufferuiv clearColor clearDepth
+    clearStencil clientWaitSync colorMask compileShader compressedTexImage2D compressedTexImage3D compressedTexSubImage2D compressedTexSubImage3D copyBufferSubData
+    copyTexImage2D copyTexSubImage2D copyTexSubImage3D createBuffer createFramebuffer createProgram createQuery createRenderbuffer createSampler createShader createTexture
+    createTransformFeedback createVertexArray cullFace deleteBuffer deleteFramebuffer deleteProgram deleteQuery deleteRenderbuffer deleteSampler deleteShader deleteSync
+    deleteTexture deleteTransformFeedback deleteVertexArray depthFunc depthMask depthRange detachShader disable disableVertexAttribArray drawArrays drawArraysInstanced
+    drawBuffers drawElements drawElementsInstanced drawRangeElements drawingBufferColorSpace drawingBufferHeight drawingBufferWidth enable enableVertexAttribArray endQuery
+    endTransformFeedback fenceSync finish flush framebufferRenderbuffer framebufferTexture2D framebufferTextureLayer frontFace generateMipmap getActiveAttrib
+    getActiveUniform getActiveUniformBlockName getActiveUniformBlockParameter getActiveUniforms getAttachedShaders getAttribLocation getBufferParameter getBufferSubData
+    getContextAttributes getError getExtension getFragDataLocation getFramebufferAttachmentParameter getIndexedParameter getInternalformatParameter getParameter
+    getProgramInfoLog getProgramParameter getQuery getQueryParameter getRenderbufferParameter getSamplerParameter getShaderInfoLog getShaderParameter
+    getShaderPrecisionFormat getShaderSource getSupportedExtensions getSyncParameter getTexParameter getTransformFeedbackVarying getUniform getUniformBlockIndex
+    getUniformIndices getUniformLocation getVertexAttrib getVertexAttribOffset hint invalidateFramebuffer invalidateSubFramebuffer isBuffer isContextLost isEnabled
+    isFramebuffer isProgram isQuery isRenderbuffer isSampler isShader isSync isTexture isTransformFeedback isVertexArray lineWidth linkProgram pauseTransformFeedback
+    pixelStorei polygonOffset readBuffer readPixels renderbufferStorage renderbufferStorageMultisample resumeTransformFeedback sampleCoverage samplerParameterf
+    samplerParameteri scissor shaderSource stencilFunc stencilFuncSeparate stencilMask stencilMaskSeparate stencilOp stencilOpSeparate texImage2D texImage3D texParameterf
+    texParameteri texStorage2D texStorage3D texSubImage2D texSubImage3D transformFeedbackVaryings uniform1f uniform1fv uniform1i uniform1iv uniform1ui uniform1uiv
+    uniform2f uniform2fv uniform2i uniform2iv uniform2ui uniform2uiv uniform3f uniform3fv uniform3i uniform3iv uniform3ui uniform3uiv uniform4f uniform4fv uniform4i
+    uniform4iv uniform4ui uniform4uiv uniformBlockBinding uniformMatrix2fv uniformMatrix2x3fv uniformMatrix2x4fv uniformMatrix3fv uniformMatrix3x2fv uniformMatrix3x4fv
+    uniformMatrix4fv uniformMatrix4x2fv uniformMatrix4x3fv useProgram validateProgram vertexAttrib1f vertexAttrib1fv vertexAttrib2f vertexAttrib2fv vertexAttrib3f
+    vertexAttrib3fv vertexAttrib4f vertexAttrib4fv vertexAttribDivisor vertexAttribI4i vertexAttribI4iv vertexAttribI4ui vertexAttribI4uiv vertexAttribIPointer
+    vertexAttribPointer viewport waitSync
+  chromium: drawingBufferFormat drawingBufferStorage makeXRCompatible texElementSubImage2D
+  chromium, firefox: unpackColorSpace
+WebGLActiveInfo
+  name size type
+WebGLContextEvent
+  statusMessage
+WebGLRenderingContext
+  ACTIVE_ATTRIBUTES ACTIVE_TEXTURE ACTIVE_UNIFORMS ALIASED_LINE_WIDTH_RANGE ALIASED_POINT_SIZE_RANGE ALPHA ALPHA_BITS ALWAYS ARRAY_BUFFER ARRAY_BUFFER_BINDING
+    ATTACHED_SHADERS BACK BLEND BLEND_COLOR BLEND_DST_ALPHA BLEND_DST_RGB BLEND_EQUATION BLEND_EQUATION_ALPHA BLEND_EQUATION_RGB BLEND_SRC_ALPHA BLEND_SRC_RGB BLUE_BITS
+    BOOL BOOL_VEC2 BOOL_VEC3 BOOL_VEC4 BROWSER_DEFAULT_WEBGL BUFFER_SIZE BUFFER_USAGE BYTE CCW CLAMP_TO_EDGE COLOR_ATTACHMENT0 COLOR_BUFFER_BIT COLOR_CLEAR_VALUE
+    COLOR_WRITEMASK COMPILE_STATUS COMPRESSED_TEXTURE_FORMATS CONSTANT_ALPHA CONSTANT_COLOR CONTEXT_LOST_WEBGL CULL_FACE CULL_FACE_MODE CURRENT_PROGRAM
+    CURRENT_VERTEX_ATTRIB CW DECR DECR_WRAP DELETE_STATUS DEPTH_ATTACHMENT DEPTH_BITS DEPTH_BUFFER_BIT DEPTH_CLEAR_VALUE DEPTH_COMPONENT DEPTH_COMPONENT16 DEPTH_FUNC
+    DEPTH_RANGE DEPTH_STENCIL DEPTH_STENCIL_ATTACHMENT DEPTH_TEST DEPTH_WRITEMASK DITHER DONT_CARE DST_ALPHA DST_COLOR DYNAMIC_DRAW ELEMENT_ARRAY_BUFFER
+    ELEMENT_ARRAY_BUFFER_BINDING EQUAL FASTEST FLOAT FLOAT_MAT2 FLOAT_MAT3 FLOAT_MAT4 FLOAT_VEC2 FLOAT_VEC3 FLOAT_VEC4 FRAGMENT_SHADER FRAMEBUFFER
+    FRAMEBUFFER_ATTACHMENT_OBJECT_NAME FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE FRAMEBUFFER_ATTACHMENT_TEXTURE_CUBE_MAP_FACE FRAMEBUFFER_ATTACHMENT_TEXTURE_LEVEL
+    FRAMEBUFFER_BINDING FRAMEBUFFER_COMPLETE FRAMEBUFFER_INCOMPLETE_ATTACHMENT FRAMEBUFFER_INCOMPLETE_DIMENSIONS FRAMEBUFFER_INCOMPLETE_MISSING_ATTACHMENT
+    FRAMEBUFFER_UNSUPPORTED FRONT FRONT_AND_BACK FRONT_FACE FUNC_ADD FUNC_REVERSE_SUBTRACT FUNC_SUBTRACT GENERATE_MIPMAP_HINT GEQUAL GREATER GREEN_BITS HIGH_FLOAT HIGH_INT
+    IMPLEMENTATION_COLOR_READ_FORMAT IMPLEMENTATION_COLOR_READ_TYPE INCR INCR_WRAP INT INT_VEC2 INT_VEC3 INT_VEC4 INVALID_ENUM INVALID_FRAMEBUFFER_OPERATION
+    INVALID_OPERATION INVALID_VALUE INVERT KEEP LEQUAL LESS LINEAR LINEAR_MIPMAP_LINEAR LINEAR_MIPMAP_NEAREST LINES LINE_LOOP LINE_STRIP LINE_WIDTH LINK_STATUS LOW_FLOAT
+    LOW_INT LUMINANCE LUMINANCE_ALPHA MAX_COMBINED_TEXTURE_IMAGE_UNITS MAX_CUBE_MAP_TEXTURE_SIZE MAX_FRAGMENT_UNIFORM_VECTORS MAX_RENDERBUFFER_SIZE MAX_TEXTURE_IMAGE_UNITS
+    MAX_TEXTURE_SIZE MAX_VARYING_VECTORS MAX_VERTEX_ATTRIBS MAX_VERTEX_TEXTURE_IMAGE_UNITS MAX_VERTEX_UNIFORM_VECTORS MAX_VIEWPORT_DIMS MEDIUM_FLOAT MEDIUM_INT
+    MIRRORED_REPEAT NEAREST NEAREST_MIPMAP_LINEAR NEAREST_MIPMAP_NEAREST NEVER NICEST NONE NOTEQUAL NO_ERROR ONE ONE_MINUS_CONSTANT_ALPHA ONE_MINUS_CONSTANT_COLOR
+    ONE_MINUS_DST_ALPHA ONE_MINUS_DST_COLOR ONE_MINUS_SRC_ALPHA ONE_MINUS_SRC_COLOR OUT_OF_MEMORY PACK_ALIGNMENT POINTS POLYGON_OFFSET_FACTOR POLYGON_OFFSET_FILL
+    POLYGON_OFFSET_UNITS RED_BITS RENDERBUFFER RENDERBUFFER_ALPHA_SIZE RENDERBUFFER_BINDING RENDERBUFFER_BLUE_SIZE RENDERBUFFER_DEPTH_SIZE RENDERBUFFER_GREEN_SIZE
+    RENDERBUFFER_HEIGHT RENDERBUFFER_INTERNAL_FORMAT RENDERBUFFER_RED_SIZE RENDERBUFFER_STENCIL_SIZE RENDERBUFFER_WIDTH RENDERER REPEAT REPLACE RGB RGB565 RGB5_A1 RGBA
+    RGBA4 SAMPLER_2D SAMPLER_CUBE SAMPLES SAMPLE_ALPHA_TO_COVERAGE SAMPLE_BUFFERS SAMPLE_COVERAGE SAMPLE_COVERAGE_INVERT SAMPLE_COVERAGE_VALUE SCISSOR_BOX SCISSOR_TEST
+    SHADER_TYPE SHADING_LANGUAGE_VERSION SHORT SRC_ALPHA SRC_ALPHA_SATURATE SRC_COLOR STATIC_DRAW STENCIL_ATTACHMENT STENCIL_BACK_FAIL STENCIL_BACK_FUNC
+    STENCIL_BACK_PASS_DEPTH_FAIL STENCIL_BACK_PASS_DEPTH_PASS STENCIL_BACK_REF STENCIL_BACK_VALUE_MASK STENCIL_BACK_WRITEMASK STENCIL_BITS STENCIL_BUFFER_BIT
+    STENCIL_CLEAR_VALUE STENCIL_FAIL STENCIL_FUNC STENCIL_INDEX8 STENCIL_PASS_DEPTH_FAIL STENCIL_PASS_DEPTH_PASS STENCIL_REF STENCIL_TEST STENCIL_VALUE_MASK
+    STENCIL_WRITEMASK STREAM_DRAW SUBPIXEL_BITS TEXTURE TEXTURE0 TEXTURE1 TEXTURE10 TEXTURE11 TEXTURE12 TEXTURE13 TEXTURE14 TEXTURE15 TEXTURE16 TEXTURE17 TEXTURE18
+    TEXTURE19 TEXTURE2 TEXTURE20 TEXTURE21 TEXTURE22 TEXTURE23 TEXTURE24 TEXTURE25 TEXTURE26 TEXTURE27 TEXTURE28 TEXTURE29 TEXTURE3 TEXTURE30 TEXTURE31 TEXTURE4 TEXTURE5
+    TEXTURE6 TEXTURE7 TEXTURE8 TEXTURE9 TEXTURE_2D TEXTURE_BINDING_2D TEXTURE_BINDING_CUBE_MAP TEXTURE_CUBE_MAP TEXTURE_CUBE_MAP_NEGATIVE_X TEXTURE_CUBE_MAP_NEGATIVE_Y
+    TEXTURE_CUBE_MAP_NEGATIVE_Z TEXTURE_CUBE_MAP_POSITIVE_X TEXTURE_CUBE_MAP_POSITIVE_Y TEXTURE_CUBE_MAP_POSITIVE_Z TEXTURE_MAG_FILTER TEXTURE_MIN_FILTER TEXTURE_WRAP_S
+    TEXTURE_WRAP_T TRIANGLES TRIANGLE_FAN TRIANGLE_STRIP UNPACK_ALIGNMENT UNPACK_COLORSPACE_CONVERSION_WEBGL UNPACK_FLIP_Y_WEBGL UNPACK_PREMULTIPLY_ALPHA_WEBGL
+    UNSIGNED_BYTE UNSIGNED_INT UNSIGNED_SHORT UNSIGNED_SHORT_4_4_4_4 UNSIGNED_SHORT_5_5_5_1 UNSIGNED_SHORT_5_6_5 VALIDATE_STATUS VENDOR VERSION
+    VERTEX_ATTRIB_ARRAY_BUFFER_BINDING VERTEX_ATTRIB_ARRAY_ENABLED VERTEX_ATTRIB_ARRAY_NORMALIZED VERTEX_ATTRIB_ARRAY_POINTER VERTEX_ATTRIB_ARRAY_SIZE
+    VERTEX_ATTRIB_ARRAY_STRIDE VERTEX_ATTRIB_ARRAY_TYPE VERTEX_SHADER VIEWPORT ZERO activeTexture attachShader bindAttribLocation bindBuffer bindFramebuffer
+    bindRenderbuffer bindTexture blendColor blendEquation blendEquationSeparate blendFunc blendFuncSeparate bufferData bufferSubData canvas checkFramebufferStatus clear
+    clearColor clearDepth clearStencil colorMask compileShader compressedTexImage2D compressedTexSubImage2D copyTexImage2D copyTexSubImage2D createBuffer createFramebuffer
+    createProgram createRenderbuffer createShader createTexture cullFace deleteBuffer deleteFramebuffer deleteProgram deleteRenderbuffer deleteShader deleteTexture
+    depthFunc depthMask depthRange detachShader disable disableVertexAttribArray drawArrays drawElements drawingBufferColorSpace drawingBufferHeight drawingBufferWidth
+    enable enableVertexAttribArray finish flush framebufferRenderbuffer framebufferTexture2D frontFace generateMipmap getActiveAttrib getActiveUniform getAttachedShaders
+    getAttribLocation getBufferParameter getContextAttributes getError getExtension getFramebufferAttachmentParameter getParameter getProgramInfoLog getProgramParameter
+    getRenderbufferParameter getShaderInfoLog getShaderParameter getShaderPrecisionFormat getShaderSource getSupportedExtensions getTexParameter getUniform
+    getUniformLocation getVertexAttrib getVertexAttribOffset hint isBuffer isContextLost isEnabled isFramebuffer isProgram isRenderbuffer isShader isTexture lineWidth
+    linkProgram pixelStorei polygonOffset readPixels renderbufferStorage sampleCoverage scissor shaderSource stencilFunc stencilFuncSeparate stencilMask
+    stencilMaskSeparate stencilOp stencilOpSeparate texImage2D texParameterf texParameteri texSubImage2D uniform1f uniform1fv uniform1i uniform1iv uniform2f uniform2fv
+    uniform2i uniform2iv uniform3f uniform3fv uniform3i uniform3iv uniform4f uniform4fv uniform4i uniform4iv uniformMatrix2fv uniformMatrix3fv uniformMatrix4fv useProgram
+    validateProgram vertexAttrib1f vertexAttrib1fv vertexAttrib2f vertexAttrib2fv vertexAttrib3f vertexAttrib3fv vertexAttrib4f vertexAttrib4fv vertexAttribPointer
+    viewport
+  chromium: RGB8 RGBA8 drawingBufferFormat drawingBufferStorage makeXRCompatible texElementSubImage2D
+  chromium, firefox: unpackColorSpace
+WebGLShaderPrecisionFormat
+  precision rangeMax rangeMin
+WebKitCSSMatrix
+  a b c d e f fromFloat32Array fromFloat64Array fromMatrix invertSelf m11 m12 m13 m14 m21 m22 m23 m24 m31 m32 m33 m34 m41 m42 m43 m44 multiplySelf preMultiplySelf
+    rotateAxisAngleSelf rotateFromVectorSelf rotateSelf scale3dSelf scaleSelf setMatrixValue skewXSelf skewYSelf translateSelf
+WebKitMutationObserver
+  chromium, webkit: disconnect observe takeRecords
+WebKitNamespace
+  webkit: buffers messageHandlers
+WebKitPoint
+  webkit: x y
+WebSocket
+  CLOSED CLOSING CONNECTING OPEN binaryType bufferedAmount close extensions onclose onerror onmessage onopen protocol readyState send url
+WebSocketError
+  chromium: closeCode reason
+WebSocketStream
+  chromium: close closed opened url
+WebTransport
+  chromium, firefox: anticipatedConcurrentIncomingBidirectionalStreams anticipatedConcurrentIncomingUnidirectionalStreams close closed congestionControl
+    createBidirectionalStream createSendGroup createUnidirectionalStream datagrams draining exportKeyingMaterial incomingBidirectionalStreams incomingUnidirectionalStreams
+    protocol ready reliability responseHeaders supportsReliableOnly
+  firefox: getStats
+WebTransportBidirectionalStream
+  chromium, firefox: readable writable
+WebTransportDatagramDuplexStream
+  chromium, firefox: createWritable incomingMaxAge incomingMaxBufferedDatagrams maxDatagramSize outgoingMaxAge outgoingMaxBufferedDatagrams readable writable
+  chromium: incomingHighWaterMark outgoingHighWaterMark
+WebTransportDatagramsWritable
+  chromium, firefox: sendGroup sendOrder
+WebTransportError
+  chromium, firefox: source streamErrorCode
+WebTransportReceiveStream
+  chromium, firefox: getStats
+WebTransportSendGroup
+  chromium, firefox: getStats
+WebTransportSendStream
+  chromium, firefox: getStats sendGroup sendOrder
+WheelEvent
+  DOM_DELTA_LINE DOM_DELTA_PAGE DOM_DELTA_PIXEL deltaMode deltaX deltaY deltaZ wheelDelta wheelDeltaX wheelDeltaY
+  chromium: momentum
+  webkit: webkitDirectionInvertedFromDevice
+Window
+  chromium: PERSISTENT TEMPORARY
+WindowControlsOverlay
+  chromium: getTitlebarAreaRect ongeometrychange visible
+WindowControlsOverlayGeometryChangeEvent
+  chromium: titlebarAreaRect visible
+Worker
+  onerror onmessage postMessage terminate
+  firefox, webkit: onmessageerror
+Worklet
+  addModule
+WritableStream
+  abort close getWriter locked
+WritableStreamDefaultController
+  error signal
+WritableStreamDefaultWriter
+  abort close closed desiredSize ready releaseLock write
+XMLHttpRequest
+  DONE HEADERS_RECEIVED LOADING OPENED UNSENT abort getAllResponseHeaders getResponseHeader onreadystatechange open overrideMimeType readyState response responseText
+    responseType responseURL responseXML send setRequestHeader status statusText timeout upload withCredentials
+  firefox: mozAnon mozSystem
+  chromium: setPrivateToken
+XMLHttpRequestEventTarget
+  onabort onerror onload onloadend onloadstart onprogress ontimeout
+XMLHttpRequestProgressEvent
+  webkit: position totalSize
+XMLSerializer
+  serializeToString
+XPathEvaluator
+  createExpression createNSResolver evaluate
+XPathExpression
+  evaluate
+XPathResult
+  ANY_TYPE ANY_UNORDERED_NODE_TYPE BOOLEAN_TYPE FIRST_ORDERED_NODE_TYPE NUMBER_TYPE ORDERED_NODE_ITERATOR_TYPE ORDERED_NODE_SNAPSHOT_TYPE STRING_TYPE
+    UNORDERED_NODE_ITERATOR_TYPE UNORDERED_NODE_SNAPSHOT_TYPE booleanValue invalidIteratorState iterateNext numberValue resultType singleNodeValue snapshotItem
+    snapshotLength stringValue
+XRAnchor
+  chromium: anchorSpace delete
+XRAnchorSet
+  chromium: entries forEach has keys size values
+XRBoundedReferenceSpace
+  chromium: boundsGeometry
+XRCPUDepthInformation
+  chromium: data getDepthInMeters
+XRCamera
+  chromium: height width
+XRCompositionLayer
+  chromium: blendTextureSourceAlpha destroy forceMonoPresentation layout mipLevels needsRedraw opacity
+XRCubeLayer
+  chromium: onredraw orientation space
+XRCylinderLayer
+  chromium: aspectRatio centralAngle onredraw radius space transform
+XRDOMOverlayState
+  chromium: type
+XRDepthInformation
+  chromium: height normDepthBufferFromNormView projectionMatrix rawValueToMeters transform width
+XREquirectLayer
+  chromium: centralHorizontalAngle lowerVerticalAngle onredraw radius space transform upperVerticalAngle
+XRFrame
+  chromium: createAnchor detectedPlanes fillJointRadii fillPoses getDepthInformation getHitTestResults getHitTestResultsForTransientInput getJointPose getLightEstimate
+    getPose getViewerPose session trackedAnchors
+XRHand
+  chromium: entries forEach get keys size values
+XRHitTestResult
+  chromium: createAnchor getPose
+XRHitTestSource
+  chromium: cancel
+XRInputSource
+  chromium: gamepad gripSpace hand handedness profiles targetRayMode targetRaySpace
+XRInputSourceArray
+  chromium: entries forEach keys length values
+XRInputSourceEvent
+  chromium: frame inputSource
+XRInputSourcesChangeEvent
+  chromium: added removed session
+XRJointPose
+  chromium: radius
+XRJointSpace
+  chromium: jointName
+XRLayerEvent
+  chromium: layer
+XRLightEstimate
+  chromium: primaryLightDirection primaryLightIntensity sphericalHarmonicsCoefficients
+XRLightProbe
+  chromium: onreflectionchange probeSpace
+XRPlane
+  chromium: lastChangedTime orientation planeSpace polygon semanticLabel
+XRPlaneSet
+  chromium: entries forEach has keys size values
+XRPose
+  chromium: emulatedPosition transform
+XRProjectionLayer
+  chromium: deltaPose fixedFoveation ignoreDepthValues textureArrayLength textureHeight textureWidth
+XRQuadLayer
+  chromium: height onredraw space transform width
+XRRay
+  chromium: direction matrix origin
+XRReferenceSpace
+  chromium: getOffsetReferenceSpace onreset
+XRReferenceSpaceEvent
+  chromium: referenceSpace transform
+XRRenderState
+  chromium: baseLayer depthFar depthNear inlineVerticalFieldOfView layers
+XRRigidTransform
+  chromium: inverse matrix orientation position
+XRSession
+  chromium: cancelAnimationFrame depthActive depthDataFormat depthType depthUsage domOverlayState enabledFeatures end environmentBlendMode initiateRoomCapture inputSources
+    interactionMode maxRenderLayers onend oninputsourceschange onselect onselectend onselectstart onsqueeze onsqueezeend onsqueezestart onvisibilitychange
+    onvisibilitymaskchange pauseDepthSensing preferredReflectionFormat renderState requestAnimationFrame requestHitTestSource requestHitTestSourceForTransientInput
+    requestLightProbe requestReferenceSpace resumeDepthSensing updateRenderState visibilityState
+XRSessionEvent
+  chromium: session
+XRSubImage
+  chromium: viewport
+XRSystem
+  chromium: isSessionSupported ondevicechange requestSession
+XRTransientInputHitTestResult
+  chromium: inputSource results
+XRTransientInputHitTestSource
+  chromium: cancel
+XRView
+  chromium: camera eye index isFirstPersonObserver projectionMatrix recommendedViewportScale requestViewportScale transform
+XRViewerPose
+  chromium: views
+XRViewport
+  chromium: height width x y
+XRVisibilityMaskChangeEvent
+  chromium: eye index indices session vertices
+XRWebGLBinding
+  chromium: createCubeLayer createCylinderLayer createEquirectLayer createProjectionLayer createQuadLayer getCameraImage getDepthInformation getReflectionCubeMap
+    getSubImage getViewSubImage nativeProjectionScaleFactor usesDepthValues
+XRWebGLDepthInformation
+  chromium: texture
+XRWebGLLayer
+  chromium: antialias framebuffer framebufferHeight framebufferWidth getNativeFramebufferScaleFactor getViewport ignoreDepthValues
+XRWebGLSubImage
+  chromium: colorTexture colorTextureHeight colorTextureWidth depthStencilTexture depthStencilTextureHeight depthStencilTextureWidth imageIndex motionVectorTexture
+    motionVectorTextureHeight motionVectorTextureWidth
+XSLTProcessor
+  firefox, webkit: clearParameters getParameter importStylesheet removeParameter reset setParameter transformToDocument transformToFragment
+chrome
+  chromium: app csi loadTimes
+console
+  assert clear count countReset debug dir dirxml error group groupCollapsed groupEnd info log profile profileEnd table time timeEnd timeLog timeStamp trace warn
+  chromium: context createTask memory
+  firefox: exception
+  webkit: record recordEnd screenshot takeHeapSnapshot
+netscape
+  firefox: security
+webkitMediaStream
+  chromium: active addTrack clone getAudioTracks getTrackById getTracks getVideoTracks id onactive onaddtrack oninactive onremovetrack removeTrack
+webkitRTCPeerConnection
+  chromium: addIceCandidate addStream addTrack addTransceiver canTrickleIceCandidates cancelDiagnosticLogging close connectionState createAnswer createDTMFSender
+    createDataChannel createOffer currentLocalDescription currentRemoteDescription generateCertificate getConfiguration getLocalStreams getReceivers getRemoteStreams
+    getSenders getStats getTransceivers iceConnectionState iceGatheringState localDescription onaddstream onconnectionstatechange ondatachannel onicecandidate
+    onicecandidateerror oniceconnectionstatechange onicegatheringstatechange onnegotiationneeded onremovestream onsignalingstatechange ontrack pendingLocalDescription
+    pendingRemoteDescription remoteDescription removeStream removeTrack restartIce sctp setConfiguration setLocalDescription setRemoteDescription signalingState
+    startDiagnosticLogging stopDiagnosticLogging
+webkitSpeechGrammar
+  chromium, firefox: src weight
+webkitSpeechGrammarList
+  chromium, firefox: addFromString addFromUri item length
+webkitSpeechRecognition
+  chromium, firefox: abort continuous grammars interimResults lang maxAlternatives onaudioend onaudiostart onend onerror onnomatch onresult onsoundend onsoundstart
+    onspeechend onspeechstart onstart phrases processLocally start stop unspokenPunctuation
+  chromium: available install quality
+webkitSpeechRecognitionError
+  chromium: error message
+webkitSpeechRecognitionEvent
+  chromium: resultIndex results
+webkitURL
+  canParse createObjectURL hash host hostname href origin parse password pathname port protocol revokeObjectURL search searchParams toJSON toString username

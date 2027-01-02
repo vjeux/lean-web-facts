@@ -61,6 +61,7 @@ structure At (W : World p answers) (B : Filling sorts) (Φ : Heap) (first : Stor
   /-- The cells of the loaded program are alone, and no cell that is alone is one of the data. -/
   solid : ∀ r : Nat, r < W.ground.store.size → F.shared r = false
   apart : ∀ r : Nat, F.shared r = false → Φ (F.addr r) = none
+  bare : ∀ r : Nat, B.unknown r = none ∧ B.marks r = none
 
 /-- No address leads out of a place. -/
 structure Whole (agent : Ref) (s : Sit) : Prop where
@@ -165,7 +166,102 @@ theorem At.value (h : At W B Φ first n s env F d) {op : Op} {args : List (Val s
   obtain ⟨size, each⟩ := h.allData hs hes
   exact ⟨(congrArg (fun vs => op.value (M := withAnswers p answers) vs) (free_args size each hus)).trans hu, free⟩
 
+/-- What stands for data and has no address in it is the data. -/
+theorem stands_free {O : Protos} {u : Val sorts} {e : Data} (bare : ∀ r : Nat, B.unknown r = none ∧ B.marks r = none) (h : Stands B O Φ u e) (free : isFree u = true) : e = .val u := by
+  cases h with
+  | object | list => cases free
+  | val v =>
+    cases v with
+    | sym r => rw [B.val_sym (bare r).1] at free; cases free
+    | real x =>
+      have none_ : B.behind x = none := by
+        unfold Filling.behind
+        cases marked x with
+        | none => rfl
+        | some r => exact (bare r).2
+      rw [Filling.val, none_] at free; cases free
+    | _ => first | rfl | cases free
+
+theorem get_from {env : List Data} {r k : Nat} (le : k ≤ r) (lt : r < k + env.length) : ∃ e, env[r - k]? = some e := ⟨env[r - k]'(by omega), List.getElem?_eq_getElem _⟩
+
+theorem valueOf_of {op : Op} {args us : List (Val sorts)} {es : List Data} {w : Val sorts} (he : Pieces.allData env args = some es) (hu : asFree es = some us)
+    (hw : op.value (M := withAnswers p answers) us = some w) (free : isFree w = true) : valueOf p answers env op args = some w := by
+  unfold valueOf
+  rw [he]
+  dsimp only
+  rw [hu]
+  dsimp only
+  rw [hw]
+  exact ite_eq_left free
+
+/-- So is the value of an unknown, when it has no address in it. -/
+theorem At.free_data (h : At W B Φ first n s env F d) {v : Val sorts} (hv : says s.K W.ground.store.size v = true) (free : isFree (F.val v) = true) : dataOf env v = some (.val (F.val v)) := by
+  cases v with
+  | sym r =>
+    simp only [says, dataOf] at hv ⊢
+    split at hv
+    · next le =>
+      rw [ite_eq_left le]
+      have lt := (h.known r hv).2
+      rw [h.next] at lt
+      obtain ⟨e, hi⟩ := get_from le lt
+      have := (h.stands (r - unknownsFrom) _ hi).1
+      rw [show unknownsFrom + (r - unknownsFrom) = r from Nat.add_sub_cancel' le] at this
+      rw [hi, stands_free h.bare (this hv) free]
+    · have same : F.val (.sym r) = B.val (.sym r) := (h.ground.sym r (.inr (Nat.blt_eq.mp hv))).symm
+      rw [same, B.val_sym (h.bare r).1] at free; cases free
+  | real x =>
+    simp only [says, dataOf] at hv ⊢
+    cases hm : marked x with
+    | none => rw [hm] at hv; cases hv
+    | some r =>
+      simp only [hm, Bool.and_eq_true, Nat.ble_eq] at hv ⊢
+      rw [ite_eq_left hv.1]
+      have lt := (h.marks r hv.2).2
+      rw [h.next] at lt
+      obtain ⟨e, hi⟩ := get_from hv.1 lt
+      have := (h.stands (r - unknownsFrom) _ hi).2
+      rw [show unknownsFrom + (r - unknownsFrom) = r from Nat.add_sub_cancel' hv.1] at this
+      rw [marked_some hm] at free ⊢
+      rw [hi, stands_free h.bare (this hv.2) free]; rfl
+  | _ => first | rfl | cases free
+
+theorem At.free_all (h : At W B Φ first n s env F d) : ∀ {vs : List (Val sorts)}, vs.all (says s.K W.ground.store.size) = true → (vs.map F.val).all isFree = true →
+    ∃ es, Pieces.allData env vs = some es ∧ asFree es = some (vs.map F.val)
+  | [], _, _ => ⟨[], rfl, rfl⟩
+  | v :: vs, hs, hf => by
+    obtain ⟨hv, hs⟩ := Bool.and_eq_true_iff.1 hs
+    obtain ⟨f, fs⟩ := Bool.and_eq_true_iff.1 hf
+    obtain ⟨es, he, hes⟩ := h.free_all hs fs
+    refine ⟨.val (F.val v) :: es, by simp only [Pieces.allData, h.free_data hv f, he], ?_⟩
+    simp only [asFree, f, hes]; rfl
+
 /-! ## Terms and questions -/
+
+/-- Whether an operation computes something of values without an address. Whether two values are the same can be asked of all. -/
+def computes : Op → Bool
+  | .same _ | .rounds .. => false
+  | _ => true
+
+theorem strings_free {M : Model} {f : Value M → Bool} (hf : ∀ s, f (.str s) = true) : ∀ {vs : List (Value M)} {ss : List M.Str}, strings vs = some ss → vs.all f = true
+  | [], _, _ => rfl
+  | v :: vs, ss, h => by
+    cases v with
+    | str s =>
+      simp only [strings, Option.map_eq_some_iff] at h
+      obtain ⟨ts, hts, -⟩ := h
+      exact Bool.and_eq_true_iff.2 ⟨hf s, strings_free hf hts⟩
+    | _ => cases h
+
+/-- Such an operation is one of values without an address, and gives one. -/
+theorem value_free {M : Model} {op : Op} {vs : List (Value M)} {w : Value M} (h : op.value vs = some w) (hc : computes op = true) : vs.all isFree = true ∧ isFree w = true := by
+  rw [Op.value.eq_def] at h
+  split at h <;> first
+    | (cases h; done)
+    | (cases h; exact ⟨rfl, rfl⟩)
+    | (cases hc; done)
+    | (obtain ⟨m, -, rfl⟩ := Option.map_eq_some_iff.1 h; exact ⟨rfl, rfl⟩)
+    | (obtain ⟨ss, hs, rfl⟩ := Option.map_eq_some_iff.1 h; exact ⟨strings_free (fun _ => rfl) hs, rfl⟩)
 
 theorem also_less (K : Knowledge sorts) (t : Term sorts) : K.Less (Knowledge.also (M := withAnswers p answers) K t) := by
   refine ⟨fun r h => ?_, fun n r h => ?_⟩
@@ -205,6 +301,22 @@ theorem under_agree {G : Filling sorts} {agent : Ref} (hu : Under (M := withAnsw
     rw [addr]; exact no r (by rw [fixed]; exact hr)
   host := trivial
 
+/-- A term that fits has a value. -/
+theorem At.has_value (h : At W B Φ first n s env F d) {t : Term sorts} (ht : Term.fits (M := withAnswers p answers) s.K t = true) (hs : t.args.all (says s.K W.ground.store.size) = true) :
+    ∃ w, valueOf p answers env t.op t.args = some w := by
+  have fits := ((Term.fits_iff (M := withAnswers p answers)).1 ht).2
+  obtain ⟨w, hw, -⟩ := shapeOfTerm_sound h.knows fits
+  have computed : computes t.op = true := by
+    unfold Knowledge.shapeOfTerm at fits
+    split at fits
+    case h_2 => cases fits
+    cases hop : t.op with
+    | same | rounds => rw [hop] at fits; cases fits
+    | _ => rfl
+  have free := value_free hw computed
+  obtain ⟨es, he, hes⟩ := h.free_all hs free.1
+  exact ⟨w, valueOf_of he hes hw free.2⟩
+
 /-- With a term for the value of an operation. -/
 theorem At.also (h : At W B Φ first n s env F d) (hw : Whole W.agent s) (size : W.ground.store.size ≤ s.store.size) {t : Term sorts} (ht : Term.fits (M := withAnswers p answers) s.K t = true)
     (hr : t.ref = s.next) (hs : t.args.all (says s.K W.ground.store.size) = true) {w : Val sorts} (hv : valueOf p answers env t.op t.args = some w) :
@@ -222,7 +334,7 @@ theorem At.also (h : At W B Φ first n s env F d) (hw : Whole W.agent s) (size :
   have shape (r : Nat) : (Knowledge.also (M := withAnswers p answers) s.K t).shape r = if r = t.ref ∧ t.shape.isMarked = false then some t.shape else s.K.shape r := rfl
   have marks (r : Nat) : (Knowledge.also (M := withAnswers p answers) s.K t).marks r = if r = t.ref then t.shape.ofMark (s.K.marks r) else s.K.marks r := rfl
   refine { knows := next.1, closed := next.2, both := rfl, unsaid := h.unsaid, secret := h.secret, low := ⟨h.low.low, h.low.high⟩, stays := h.stays,
-           under := under_agree (s := s) h.under hw hA rfl (fun _ => rfl) (fun _ => rfl), ground := ?_, stands := fun i e he => ?_, next := ?_, known := fun r hr' => ?_, marks := fun r hr' => ?_, solid := h.solid, apart := h.apart }
+           under := under_agree (s := s) h.under hw hA rfl (fun _ => rfl) (fun _ => rfl), ground := ?_, stands := fun i e he => ?_, next := ?_, known := fun r hr' => ?_, marks := fun r hr' => ?_, solid := h.solid, apart := h.apart, bare := h.bare }
   · refine ⟨h.ground.addr, fun r hr' => ?_, fun r hr' => (by cases hr'), fun r t hr' => h.ground.unsaid r t hr', fun r hr' => h.ground.secret r hr'⟩
     have lt : r < W.ground.store.size := hr'.resolve_left (by exact Bool.noConfusion)
     exact (h.ground.sym r (.inr lt)).trans (hA.sym r (.inr (Nat.lt_of_lt_of_le lt size)))
@@ -286,7 +398,7 @@ theorem At.assume (h : At W B Φ first n s env F d) {op : Op} {args : List (Val 
     (hs : args.all (says s.K W.ground.store.size) = true) (hv : valueOf p answers env op args = some (.bool b)) :
     At W B Φ first n { s with K := Knowledge.assume (M := withAnswers p answers) s.K op args b } env F d := by
   obtain ⟨h₁, h₂⟩ := h.knows.assume h.both h.closed (by rw [hk]; rfl) (h.value hs hv).1
-  exact ⟨h₁, h₂, h.both, h.unsaid, h.secret, h.low, h.stays, h.under, h.ground, h.stands, h.next, h.known, h.marks, h.solid, h.apart⟩
+  exact ⟨h₁, h₂, h.both, h.unsaid, h.secret, h.low, h.stays, h.under, h.ground, h.stands, h.next, h.known, h.marks, h.solid, h.apart, h.bare⟩
 
 /-! ## Where a piece begins -/
 
@@ -386,6 +498,7 @@ theorem At.moved (h : At W B Φ first n s env F d) (size : W.ground.store.size �
   next := h.next
   known := h.known
   marks := h.marks
+  bare := h.bare
   solid r hr := by rw [moved.shared]; exact h.solid r hr
   apart r hr := by
     rcases Nat.lt_or_ge r n with lt | ge
@@ -626,7 +739,8 @@ theorem At.entered (h : At W B Φ first n s env F d) (hw : Whole W.agent s) (age
         exact ⟨Nat.le_add_right _ _, Nat.add_lt_add_left this _⟩
       marks := fun r hr => by cases hr
       solid := fun r _ => sh r
-      apart := fun r _ => h.apart _ (lone r) }
+      apart := fun r _ => h.apart _ (lone r)
+      bare := h.bare }
   · have own : s.frames.take e.frames.length = onto (M := withAnswers p answers) (returnsTo (M := withAnswers p answers) (s.frames.take e.frames.length) 0) [] (e.frames.map S.frame) := frames
     refine (congrArg (List.map F.frame) own).trans ?_
     refine (onto_map (M := withAnswers p answers) F _ [] (e.frames.map S.frame)).trans ?_
@@ -802,7 +916,8 @@ theorem At.back (h : At W B Φ first n s env F d) (hw : Whole W.agent s) (size :
       · have := h.known r hr; exact ⟨this.1, Nat.lt_succ_of_lt this.2⟩
     marks := fun r hr => by have := h.marks r hr; exact ⟨this.1, Nat.lt_succ_of_lt this.2⟩
     solid := h₁.solid
-    apart := h₁.apart }
+    apart := h₁.apart
+    bare := h₁.bare }
 
 /-! ## The forms of what a piece gets -/
 
@@ -1073,6 +1188,7 @@ theorem At.split {q : Piece} {ds parts : List Data} (h : At W B Φ d.store (stor
       obtain ⟨i, rfl, hi⟩ := atFrom_some hx
       exact ⟨Nat.le_add_right _ _, Nat.add_lt_add_left (List.getElem?_eq_some_iff.1 hi).1 _⟩
     marks := fun r hr => by cases hr
+    bare := h.bare
     solid := fun r hr => by rw [sh, atFrom_below (Nat.lt_of_lt_of_le hr le)]; rfl
     apart := fun r hr => by
       rcases Nat.lt_or_ge r n with lt | ge
@@ -1214,9 +1330,8 @@ theorem plan_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s �
     simp only [check, Bool.and_eq_true] at hc
     obtain ⟨⟨⟨ht, hk⟩, hs⟩, hc⟩ := hc
     simp only [Plan.run] at hr
-    split at hr
-    case h_2 => cases hr
-    next w hv =>
+    obtain ⟨w, hv⟩ := h.has_value ht hs
+    rw [hv] at hr
     have next := h.also hw (Nat.le_trans size (h.low.size h.under.store)) ht (Nat.beq_eq.mp hk) hs hv
     exact plan_right hss plain isLang agent size context heap ih high H to a pc L dst below more hq deep rest (F := Filling.also (M := withAnswers p answers) F t) hc next (hw.less (also_less _ t) rfl rfl rfl) hr
   | .ask op args yes no, b, s, env, F, d, hc, h, hw, hr => by

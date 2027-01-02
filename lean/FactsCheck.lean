@@ -1,5 +1,6 @@
 import Facts.Check.Answers
 import Facts.Check.Axioms
+import Facts.Check.Browsers
 import Facts.Check.Engines
 import Facts.Check.Names
 import Facts.Check.SameAnswers
@@ -31,8 +32,11 @@ shows the texts that do, or says that it doesn't know (spec 027 FR6). With `--te
 is `tests/profiles` of lean-web, and the prelude `crates/differential/src/prelude.js`. The page has to say what the engine says, or stop, but for the ones in the table of a file
 (`tests/engines.md`).
 
-`lake exe facts-check names <data.json>` prints `lean/Facts/Pages/Names.lean`, which says what browsers have that the pages don't: `data.json` is that of the npm package
-`@mdn/browser-compat-data`.
+`lake exe facts-check browsers [--long] <folder>` asks the page from HTML thousands of questions, and compares with what real browsers say (`tests/browsers`): it has to say what all of them
+say, or to stop. `browsers --join <posts> <folder>` makes the files of that folder from what the browsers have posted.
+
+`lake exe facts-check names <data.json> <names.txt>` prints `lean/Facts/Pages/Names.lean`, which says what browsers have that the pages don't: `data.json` is that of the npm package
+`@mdn/browser-compat-data`, and `names.txt` that of `tests/browsers`.
 
 `lake exe facts-check axioms [library…]` loads every module of each library (`Facts` and `Example` when none is named) and fails when a theorem or a definition rests on an axiom
 other than `propext`, `Quot.sound` and `Classical.choice`, when a definition that a theorem's statement speaks of is `implemented_by`, `extern` or `partial`, and when a module
@@ -110,7 +114,8 @@ def usage : String :=
   "usage: facts-check same [--page print|button|dom|answers] <before.js> <after.js>…\n       facts-check same --page html <before.html> <after.html>…\n" ++
   "       facts-check named [--page print|button|dom|html|answers] <script.js> <other.js>…\n       facts-check answers [--test] <page.js>…\n" ++
   "       facts-check written <page.js>…\n" ++
-  "       facts-check stops [--page html] <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>\n" ++
+  "       facts-check stops [--page html] <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check browsers [--long] <folder>\n" ++
+  "       facts-check names <data.json> <names.txt>\n" ++
   "       facts-check axioms [library…]\n       facts-check specs [folder] [library…]"
 
 def run (args : List String) : IO UInt32 := do
@@ -126,7 +131,10 @@ def run (args : List String) : IO UInt32 := do
   | "stops" :: files => Engines.checkBrowser budget files
   | ["engines", table, folder, prelude] => Engines.check table folder prelude budget false
   | ["engines", "--long", table, folder, prelude] => Engines.check table folder prelude budget true
-  | ["names", data] => Names.write data
+  | ["browsers", folder] => Browsers.check folder false
+  | ["browsers", "--long", folder] => Browsers.check folder true
+  | ["browsers", "--join", posts, folder] => Browsers.join posts folder
+  | ["names", data, lists] => Names.write data lists
   | "axioms" :: libraries => Check.Axioms.check libraries
   | "specs" :: folder :: libraries => Check.Specs.check folder libraries
   | ["specs"] => Check.Specs.check "specs" []

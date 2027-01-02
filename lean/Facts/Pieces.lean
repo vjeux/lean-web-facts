@@ -39,7 +39,7 @@ inductive Plan where
 deriving Inhabited
 
 /-- Whether a value has no address in it, so that it is the same wherever the cells are. -/
-def isFree : Val sorts → Bool
+def isFree {S : Sorts} : Val S → Bool
   | .undefined | .null | .bool _ | .str _ | .num _ | .big _ | .math _ => true
   | _ => false
 
@@ -100,12 +100,11 @@ def firstOf : List (List Form × Plan) → List Data → Option (List Data × Pl
 section
 variable (p : Profile) (answers : Answers)
 
-/-- What a plan gives, when the unknowns are these data. `call` says it of the pieces that it calls: with which room, and for which data. -/
+/-- What a plan gives, when the unknowns are these data. `call` says it of the pieces that it calls: with which room, and for which data. Where the check says yes, every term has a value. What
+stands here in the place of one that has none doesn't matter. -/
 noncomputable def Plan.run (call : Nat → Nat → List Data → Option Data) (room : Nat) : Plan → List Data → Option Data
   | .give v, env => dataOf env v
-  | .term t rest, env => match valueOf p answers env t.op t.args with
-    | some w => rest.run call room (env ++ [.val w])
-    | none => none
+  | .term t rest, env => rest.run call room (env ++ [match valueOf p answers env t.op t.args with | some w => .val w | none => .object []])
   | .ask op args yes no, env => match valueOf p answers env op args with
     | some (.bool true) => yes.run call room env
     | some (.bool false) => no.run call room env

@@ -9,7 +9,8 @@ on (§8.1.7.3): `DOMContentLoaded`, `load`, timers, and a visitor who clicks any
 What is ours is this list:
 
 - the order of what happens: one choice says what comes next, a click or one of the things that lean-web offers (`Html.WhatHappens`);
-- where a browser has something that is not here, the run stops (spec 010 FR9), as on the page with the DOM (`Facts.Dom`);
+- where a browser has something that is not here, the run stops (spec 010 FR9), as on the page with the DOM (`Facts.Dom`), and so it does where browsers do something else than the texts, or
+  than each other (`Facts.Differences`);
 - what HTML says of a click on a control that is disabled, and which elements do something by themselves when they are clicked: a run stops for those;
 - the elements that bring something from elsewhere, and a style sheet: a run stops when one comes into the document (`Html.StopsFor`);
 - the slot of a `PageTransitionEvent` for its one attribute;
@@ -36,7 +37,7 @@ such an element is made. -/
 def texts : List Notation.Program := Dom.textsWithout [] [n%"ReportToADeveloperConsole"] [n%"IsAnSVGElement"]
 
 /-- The names that browsers have on the objects of each interface. An element of this page has the interface that HTML gives it, so nothing is added for elements (`Dom.tables`). -/
-def tables : List (Name × List (Lit × Lit)) := Names.ofInterfaces.map fun (i, s) => (Dom.tableFor i, BuiltIns.tableOf (BuiltIns.namesIn s))
+def tables : List (Name × List (Lit × Lit)) := Differences.names.map fun (i, names) => (Dom.tableFor i, BuiltIns.tableOf names)
 
 def html : Expr := str u%"http://www.w3.org/1999/xhtml"
 
@@ -174,7 +175,7 @@ def ofACanvas : List Name := [n%"HTMLCanvasElement.getContext", n%"HTMLCanvasEle
 def openAlg : Alg := operation n%"Html.Open" [] <| (Dom.ofAnAgent.mapIdx fun i a => .perform (0x0100 + i) (.call a [agentRecord])) ++ [
   .let_ 2 n%"context" (.mustBeNormal (.call n%"Idl.NewRealm" [])),
   .let_ 3 n%"realm" (.field (v n%"context") n%"Realm"),
-  .act 4 .pushContext [v n%"context"],
+  .act 4 .pushContext [v n%"context"]] ++ Differences.becomesOne 0x0401 (.field (.field (v n%"realm") n%"GlobalObject") n%"associated Document") ++ [
   .perform 5 (.call n%"Dom.Guard" [v n%"realm"]),
   .set 6 toBeTold null,
   Dom.forgetsTheName 0x0601 (.field (v n%"realm") n%"GlobalObject"),
@@ -213,9 +214,9 @@ def otherEvents : Cond :=
 
 /-- The program of the texts, as far as this page knows what it says. A script with `src` needs a file that this page doesn't have. -/
 def asFarAsKnown (P : Notation.Program) : Notation.Program :=
-  let P := Page.asFarAsKnown (P.leave (Dom.unknowable ++ ofAnError ++ ofACanvas))
+  let P := Differences.asFarAsKnown (Page.asFarAsKnown (P.leave (Dom.unknowable ++ Differences.unsaid ++ ofAnError ++ ofACanvas)))
   let other (a : Alg) (algs : NameMap Alg) := algs.modify (fun b => { b with body := a.body, quantities := a.quantities }) a.id
-  let first (steps : List Notation.Step) (id : Name) (algs : NameMap Alg) := algs.modify (Dom.before steps) id
+  let first (steps : List Notation.Step) (id : Name) (algs : NameMap Alg) := algs.modify (Differences.before steps) id
   { P with algs := other Dom.createASimpleException <| other Dom.messageOfTheEngine <| other aNewTimerID <| first atMostSix n%"WithATimerNestingLevel" <| first [.if_ 0 otherEvents [Page.stop 0x0100] []] n%"AddAnEventListener" <|
       first Dom.asksForTheName n%"get Window.name" <| first notesWhatToTell n%"HostPromiseRejectionTracker" <| first saysWhatToTell n%"FireAnEvent" <| first noOnerror n%"TheEventHandlerProcessingAlgorithm" <|
       first [.if_ 0 (has (v n%"el") u%"src") [Page.stop 0x0100] []] n%"PrepareTheScriptElement" <|
@@ -234,9 +235,10 @@ def nothing (id : Name) (params : List Name) : Alg := operation id params [.retu
 /-- The page's own program. -/
 def page : Notation.Program where
   algs :=
-    let own := BuiltIns.algs ++ Page.algsOfDeclarations ++ Dom.marks ++ [Page.tellAValue, Page.find, Page.tell, report,
+    let own := BuiltIns.algs ++ Page.algsOfDeclarations ++ Differences.algs ++ Dom.marks ++ [Page.tellAValue, Page.find, Page.tell, report,
       Dom.hasPropertyOfTheWindow, Dom.getOfTheWindow, Dom.mayBeAnElement, openAlg, visitAlg, goOnOnce, settle, click, isDisabled, stopsFor,
-      Dom.guardAll, Dom.getOwnProperty, Dom.ownPropertyKeys, Dom.getOwnPropertyOfTheWindow, Dom.setOfTheWindow, Dom.setPrototypeOfTheWindow, Page.dontKnow,
+      Dom.guardAll, Dom.getOwnProperty, Dom.ownPropertyKeys, Dom.getOwnPropertyOfTheWindow, Dom.setOfTheWindow, Dom.setPrototypeOfTheWindow, Dom.definePropertyOfTheWindow,
+      Dom.preventExtensionsOfTheWindow, Page.dontKnow,
       behaviorOfHTML n%"activation behavior of html", nothing n%"legacy-pre-activation behavior of html" [n%"object"], nothing n%"legacy-canceled-activation behavior of html" [n%"object"],
       Dom.makesAnEvent n%"new UIEvent", Dom.makesAnEvent n%"new MouseEvent", Dom.makesAnEvent n%"new PointerEvent",
       nothing n%"QueueTheNavigationTimingEntry" [n%"document"], nothing n%"PrintingSteps" [n%"document"],
