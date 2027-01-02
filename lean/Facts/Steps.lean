@@ -17,7 +17,7 @@ open EcmaEngine.ShortcutCorrect.Numbers (HasNumbers)
 def alsoRead : List AlgId :=
   [n%"ToBoolean", n%"Number::unaryMinus", n%"Number::subtract", n%"Number::multiply", n%"Number::divide", n%"Number::remainder", n%"ToInt32", n%"ToUint32", n%"NumberBitwiseOp",
     n%"Number::bitwiseNOT", n%"Number::bitwiseAND", n%"Number::bitwiseXOR", n%"Number::bitwiseOR", n%"Number::leftShift", n%"Number::signedRightShift",
-    n%"Number::unsignedRightShift", n%"%Math.ceil%", n%"%Math.floor%", n%"%Math.round%", n%"%Math.trunc%", n%"%Math.abs%", n%"%Math.sqrt%"]
+    n%"Number::unsignedRightShift", n%"ToIntegerOrInfinity", n%"%Math.ceil%", n%"%Math.floor%", n%"%Math.round%", n%"%Math.trunc%", n%"%Math.abs%", n%"%Math.sqrt%"]
 
 /-- A program has the steps of ES2026 for all of them. -/
 structure HasSteps (P : Machine.Program) : Prop where

@@ -1,5 +1,6 @@
 import Facts.Lacking
 import Facts.Pages.AnswerCheck
+import Facts.Pages.AnswerRounds
 import Facts.Reasons
 import Facts.Pages.Certify
 
@@ -155,36 +156,104 @@ inductive Place (C : Type) where
   | halts (h : Halt C)
   /-- what is lacking, and where the run is, with how many steps are left of the budget -/
   | needs (n : Need) (c : Option (C × Nat))
+  /-- the next round of a loop, when something was asked in the one before: the number of the loop, and as above -/
+  | round (loop : Nat) (c : C) (left : Nat)
 deriving Inhabited
+
+/-! ### The loops that a run is in -/
+
+/-- What the steps of the program have to do with loops: the first step of each round, with the one that goes back to it, and that one. -/
+structure Turnings where
+  /-- whether one of them is at this place in some algorithm -/
+  places : Array Bool := #[]
+  /-- of a first step the last one, and nothing of a last one -/
+  steps : Std.HashMap (Nat × UInt64) (List (AlgId × Option Nat)) := {}
+
+def turningsIn (P : Machine.Program) : Turnings := Id.run do
+  let mut t : Turnings := {}
+  for (_, ds) in P.defs.toList do
+    for (id, _) in ds do
+      for (head, last) in Certify.loopsIn P id do
+        for (pc, x) in [(head, some last), (last, none)] do
+          while t.places.size ≤ pc do t := { t with places := t.places.push false }
+          let key := (pc, id.toUInt64)
+          t := { places := t.places.set! pc true, steps := t.steps.insert key ((id, x) :: t.steps.getD key []) }
+  return t
+
+/-- What a step has to do with loops: nothing, or it goes back to the first step of one, or it is that step. -/
+inductive Turn where
+  | none
+  | back
+  | first (last : Nat)
+
+@[inline] def Turnings.turn (t : Turnings) {S : Sorts} (fs : List (Frame S)) : Turn := match fs with
+  | .alg id pc _ _ :: _ => if t.places.getD pc false then
+      match (t.steps.getD (pc, id.toUInt64) []).find? fun e => Nat.beq e.1 id with
+      | some (_, some last) => .first last
+      | some (_, none) => .back
+      | none => .none
+    else .none
+  | _ => .none
+
+/-- A loop that the run is in. -/
+structure Open (A : Type) where
+  number : Nat
+  turning : Turning
+  /-- the run at the beginning of the first round, and how many steps were left of the budget -/
+  start : A
+  left : Nat
+  /-- whether there was a question since the last round began -/
+  asked : Bool := false
+  /-- whether the search goes through its rounds one by one, whatever happens -/
+  isPlain : Bool := false
+
+/-- Whether a loop is around the first step of another one. -/
+def Turning.isAround (t u : Turning) : Bool := t.depth < u.depth || (t.depth == u.depth && Nat.beq t.alg u.alg && t.pc < u.pc && u.pc ≤ t.last)
 
 /-- What an operation lacks: it is a term or a question, unless it is about a part of an answer of which nothing is known. -/
 def needOf (reads : List Read) (op : Op) (args : List (Val sorts)) : Need := (needOfAnswer reads args).getD (.term op args)
 
 /-- Where a run comes to, for any model and any host. They are arguments of this function, so what they can do is made once for a run, and not for every step. It's the
-run of the check (`Knowledge.stretch`), and says what is lacking where that one only stops. -/
-def placeOf {M : Model} {H : HostOps M} {α : Type} (K : Knowledge M.toSorts) (ss : List (Summary M)) (P : Machine.Program) (wants : Config M H → Bool) (sees waits ends : Config M H → α)
-    (lacks : Op → List (Value M) → Config M H → Nat → α) (stops : Stop → Config M H → Config M H → Nat → α) (long : α) : (budget : Nat) → Config M H → α
-  | 0, _ => long
-  | budget + 1, c => match wants c with
-    | true => sees c
-    | false => match K.call ss P c with
-      | some c => placeOf K ss P wants sees waits ends lacks stops long budget c
-      | none => match K.lacksToCall ss P c with
-        | some (op, args) => lacks op args c (budget + 1)
-        | none => match K.step P H c with
-          | .next c => placeOf K ss P wants sees waits ends lacks stops long budget c
-          | .needs c _ => waits c
-          | .done _ c => ends c
-          | .stop why d => stops why c d (budget + 1)
+run of the check (`Knowledge.stretch`), and says what is lacking where that one only stops. `opens` are the loops that it is in, the innermost one first, and `next` is
+the number of the next one. They come back with the answer. `isBack` says that the last step went back to the first one of a loop, and `isFirst` that no step was taken
+yet. -/
+def placeOf {M : Model} {H : HostOps M} {α A : Type} (K : Knowledge M.toSorts) (ss : List (Summary M)) (P : Machine.Program) (t : Turnings) (save : Config M H → A) (wants : Config M H → Bool)
+    (sees waits ends : Config M H → α) (lacks : Op → List (Value M) → Config M H → Nat → α) (stops : Stop → Config M H → Config M H → Nat → α) (round : Nat → Config M H → Nat → α) (long : α) :
+    (budget : Nat) → (opens : List (Open A)) → (next : Nat) → (isBack isFirst : Bool) → Config M H → α × List (Open A) × Nat
+  | 0, opens, next, _, _, _ => (long, opens, next)
+  | budget + 1, opens, next, isBack, isFirst, c =>
+    let (opens, next, stopsAt, isBack) := match t.turn c.frames with
+      | .none => (opens, next, none, false)
+      | .back => (opens, next, none, true)
+      | .first last => if isFirst then (opens, next, none, false) else
+          let turning : Turning := ⟨(match c.frames with | .alg id .. :: _ => id | _ => 0), (match c.frames with | .alg _ pc .. :: _ => pc | _ => 0), last, c.frames.length⟩
+          if isBack then match opens.dropWhile fun o => !decide (o.turning = turning) with
+            | [] => (opens, next, none, false)
+            | o :: os => (o :: os, next, if o.asked && !o.isPlain then some o.number else none, false)
+          else ({ number := next, turning, start := save c, left := budget + 1 } :: opens.filter (·.turning.isAround turning), next + 1, none, false)
+    match stopsAt with
+    | some n => (round n c (budget + 1), opens, next)
+    | none => match wants c with
+      | true => (sees c, opens, next)
+      | false => match K.call ss P c with
+        | some c => placeOf K ss P t save wants sees waits ends lacks stops round long budget opens next isBack false c
+        | none => match K.lacksToCall ss P c with
+          | some (op, args) => (lacks op args c (budget + 1), opens, next)
+          | none => match K.step P H c with
+            | .next c => placeOf K ss P t save wants sees waits ends lacks stops round long budget opens next isBack false c
+            | .needs c _ => (waits c, opens, next)
+            | .done _ c => (ends c, opens, next)
+            | .stop why d => (stops why c d (budget + 1), opens, next)
 
-def goFrom (P : Machine.Program) (K : Knowledge sorts) (reads : List Read) (budget : Nat) (c : Running p K) : Place (Running p K) :=
-  placeOf (M := Page.M p) K Summary.all P (wantsPlan P) (.halts ∘ .sees) (.halts ∘ .waits) (.halts ∘ .ends) (fun op args c left => .needs (needOf reads op args) (some (c, left)))
+def goFrom (P : Machine.Program) (t : Turnings) (K : Knowledge sorts) (reads : List Read) (budget : Nat) (opens : List (Open Small)) (next : Nat) (c : Running p K) :
+    Place (Running p K) × List (Open Small) × Nat :=
+  placeOf (M := Page.M p) K Summary.all P t ofConf (wantsPlan P) (.halts ∘ .sees) (.halts ∘ .waits) (.halts ∘ .ends) (fun op args c left => .needs (needOf reads op args) (some (c, left)))
     (fun why c d left => match needOfAnswer reads (valuesAt P K d) with
       | some n => .needs n none
       | none => match Knowledge.lacksToStep (M := Page.M p) K P d with
         | some (op, args) => .needs (needOf reads op args) (some (c, left))
         | none => .needs (.nothing s!"{Certify.describe why} {Certify.whereIs d.frames}") none)
-    (.needs (.nothing "it takes too many steps") none) budget c
+    .round (.needs (.nothing "it takes too many steps") none) budget opens next false true c
 
 /-! ## Examples -/
 
@@ -320,6 +389,7 @@ structure Setting (p : EcmaEngine.Profile) where
   most : Nat
   /-- where the second script begins, if there is one -/
   second : Option Small := none
+  turnings : Turnings := turningsIn P
 
 /-- What comes of a case. -/
 structure Found where
@@ -336,15 +406,69 @@ deriving Inhabited
 
 def Found.and (a b : Found) : Found := { plan := none, examples := a.examples ++ b.examples, unclear := a.unclear ++ b.unclear, left := a.left + b.left, cases := a.cases + b.cases }
 
-/-- A case, or a question about an earlier answer. -/
-abbrev Outcome := Except (Nat × Path × Json.Question) Found
+/-- Why the search has to go back. -/
+inductive Back where
+  /-- Something has to be known of an earlier answer: which one that was, and the question. -/
+  | answer (read : Nat) (path : Path) (q : Json.Question)
+  /-- It isn't known how many rounds a loop has, so something has to be said of all of them. -/
+  | loop (number : Nat)
+
+/-- What comes of a case, or why the search has to go back. -/
+abbrev Outcome := Except Back Found
 
 instance : Inhabited Outcome := ⟨.ok {}⟩
+
+/-- What the search remembers of loops and comparisons on its way. -/
+structure Trail where
+  opens : List (Open Small) := []
+  next : Nat := 0
+  /-- the values that were compared, the last ones first -/
+  pairs : Compared := []
+  /-- loops of which nothing can be said: where they are in the program, and the node of the script's text -/
+  plain : List (AlgId × Nat × Nat) := []
+
+/-- The values that have to do with these ones, by facts and comparisons, and the comparisons among them. With a few values it's all of them. -/
+def relevant (p : EcmaEngine.Profile) (K : Knowledge sorts) (k : Nat) (facts : List (Linear sorts)) (pairs : Compared) (args : List (Val sorts)) : List (Val sorts) × Compared := Id.run do
+  let all := sizedValues K k
+  if all.length ≤ 24 then return (all, pairs)
+  let with_ (v : Val sorts) : List (Val sorts) := v :: (madeFrom p K v).getD []
+  let mut vs := once (args.flatMap with_)
+  for _ in [0:3] do
+    let has (us : List (Val sorts)) : Bool := us.any fun u => vs.any fun v => decide (u = v)
+    let more := (facts.flatMap fun f => let us := f.terms.flatMap fun t => with_ t.2; if has us then us else []) ++ pairs.flatMap fun (v, w) => let us := with_ v ++ with_ w; if has us then us else []
+    vs := once (vs ++ more)
+  let near := vs.filter fun v => (Certify.unknownNumber? v).isSome && Knowledge.isSized (M := Page.M p) K v
+  return (near, pairs.filter fun (v, w) => (near.any fun u => decide (u = v)) || near.any fun u => decide (u = w))
 
 mutual
 /-- What comes of a page from here on. Where something was lacking, the run goes on from there when it's known, and not from the beginning: with a large library that's
 most of the time. -/
-partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (a : Small) (questions : Nat) (probes : List (List Nat)) : Outcome :=
+partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (a : Small) (questions : Nat) (probes : List (List Nat)) (trail : Trail) : Outcome :=
+  let (place, opens, next) := goFrom S.P S.turnings K reads S.budget trail.opens trail.next (a.conf (p := p) K k)
+  let trail' := { trail with opens, next }
+  let found := findAt S course reads K k a questions probes trail' place
+  match found with
+  | .error (.loop n) => match opens.dropWhile fun o => o.number != n with
+    | o :: outer => if o.number < trail.next then found else
+      let steps := S.budget - o.left
+      let behindIt (r : Found) : Found := if steps = 0 then r else { r with plan := r.plan.map (.go steps) }
+      let plain (_ : Unit) : Outcome :=
+        let trail := { trail' with opens := { o with isPlain := true, asked := false } :: outer, plain := (o.turning.alg, o.turning.pc, Certify.nodeOf o.start.frames) :: trail.plain }
+        (find S course reads K k o.start questions probes trail).map behindIt
+      match loopAt (p := p) S.P o.turning trail.pairs K k o.start with
+      | .error _ => plain ()
+      | .ok l => match l.behind p S.P o.start K k course.facts with
+        | none => plain ()
+        | some bs => do
+          let each : List Found ← bs.mapM fun b => find S (course.behind b) reads b.known b.next b.state questions probes { trail' with opens := outer }
+          let all := each.foldl Found.and {}
+          return behindIt { all with plan := (each.mapM fun (r : Found) => r.plan).map (Plan.loop l) }
+    | [] => found
+  | _ => found
+
+/-- The same from where the run has come to. -/
+partial def findAt (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (a : Small) (questions : Nat) (probes : List (List Nat)) (trail : Trail)
+    (place : Place (Running p K)) : Outcome :=
   let texts := course.texts
   let unclear (why : String) : Outcome := .ok { unclear := [(replies texts reads probes, why)], cases := 1 }
   let breaks : Outcome := .ok { examples := [replies texts reads probes], cases := 1 }
@@ -355,12 +479,18 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
       if questions = 0 then unclear "there are too many questions" else
       if op.asks shapes then do
         let probes := probes ++ textsAsked K args
-        let vs := sizedValues K k
+        let pairs := match args with
+          | [v, w] => (v, w) :: trail.pairs
+          | _ => trail.pairs
+        let (vs, near) := relevant p K k course.facts pairs args
+        let trail := { trail with pairs, opens := trail.opens.map ({ · with asked := true }) }
         let oneCase (b : Bool) : Outcome :=
           let K := Knowledge.assume (M := Page.M p) K op args b
-          match Knowledge.whyNever (M := Page.M p) K vs with
+          match Knowledge.whyNever (M := Page.M p) K course.facts vs near with
           | some why => .ok { plan := some (.never vs why) }
-          | none => find S course reads K k a (questions - 1) probes
+          | none => match course.loops.findIdx? fun (round, values) => staysIn p K values round with
+            | some i => .ok { plan := some (.stays i) }
+            | none => find S course reads K k a (questions - 1) probes trail
         let yes ← oneCase true
         let no ← oneCase false
         return { yes.and no with plan := match yes.plan, no.plan with | some y, some n => some (.ask op args y n) | _, _ => none }
@@ -372,10 +502,23 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
           let probes := match op with
             | .first A => probes ++ (unitsOfSet A).map ([·])
             | _ => probes
-          let rest ← find S course reads (Knowledge.also (M := Page.M p) K t) (k + 1) a (questions - 1) probes
+          let rest ← find S course reads (Knowledge.also (M := Page.M p) K t) (k + 1) a (questions - 1) probes trail
           return { rest with plan := rest.plan.map (.term t) }
-  match goFrom S.P K reads S.budget (a.conf (p := p) K k) with
-  | .needs (.of i path q) _ => .error (i, path, q)
+  match place with
+  | .round n c left =>
+    let b := ofConf c
+    let goOn (change : Open Small → Open Small) : Outcome := do
+      let rest ← find S course reads K k b questions probes { trail with opens := trail.opens.map fun o => if o.number == n then change o else o }
+      return { rest with plan := rest.plan.map (.go (S.budget - left)) }
+    match trail.opens.find? (·.number == n) with
+    | none => goOn id
+    | some o =>
+      if trail.plain.contains (o.turning.alg, o.turning.pc, Certify.nodeOf b.frames) then goOn ({ · with isPlain := true }) else
+      -- whether it is a question if the loop goes on
+      let way := ((explore (p := p) S.P o.turning course.facts [] k trail.pairs K k b roundQuestions true).run 400).1
+      if way.stuckAt.isSome then goOn ({ · with isPlain := true }) else
+      if way.leaves && !way.nexts.isEmpty then .error (.loop n) else goOn ({ · with asked := false })
+  | .needs (.of i path q) _ => .error (.answer i path q)
   | .needs (.nothing why) _ => unclear why
   | .needs (.term op args) here => match here with
     | some (c, left) => do
@@ -390,7 +533,7 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
     | none, none => if b.isQuiet then .ok { plan := some .ends, cases := 1 } else breaks
     | none, some a₂ =>
       if !lasting p K b.log then unclear "the first script prints something that nothing is known of" else do
-      let rest ← find S { course with got := 0, last := some b.log } (reads.map ({ · with over := true })) (ofUnknowns K) k a₂ questions probes
+      let rest ← find S { course with got := 0, last := some b.log } (reads.map ({ · with over := true })) (ofUnknowns K) k a₂ questions probes { trail with opens := [] }
       return { rest with plan := rest.plan.map .next }
   | .halts (.waits c) =>
     let b := ofConf c
@@ -401,7 +544,7 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
       let K' := withText p K b.store.size k
       match answered (p := p) S.P K' k b with
       | some a' => do
-        let rest ← find S { course with texts := texts ++ [k], got := course.got + 1, seen := course.seen ++ [b.log] } reads K' (k + 1) a' questions probes
+        let rest ← find S { course with texts := texts ++ [k], got := course.got + 1, seen := course.seen ++ [b.log] } reads K' (k + 1) a' questions probes trail
         return { rest with plan := rest.plan.map .answer }
       | none => unclear "it waits for something else"
     | some _ => match texts[course.got]? with
@@ -410,14 +553,14 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
         if course.seen[course.got]? != some b.log then breaks else
         match answered (p := p) S.P K r b with
         | some a' => do
-          let rest ← find S { course with got := course.got + 1 } reads K k a' questions probes
+          let rest ← find S { course with got := course.got + 1 } reads K k a' questions probes trail
           return { rest with plan := rest.plan.map .answer }
         | none => unclear "it waits for something else"
   | .halts (.sees c) =>
     let b := ofConf c
     if !callsParse S.P c then match lookOf p K b with
       | .ok l => do
-        let rest ← find S course reads (l.knows K k b) k (l.after b) questions probes
+        let rest ← find S course reads (l.knows K k b) k (l.after b) questions probes trail
         return { rest with plan := rest.plan.map .look }
       | .error (some (op, args)) => lacking op args b
       | .error none => unclear "a regular expression that is no single set of characters looks through a text that nobody knows"
@@ -429,14 +572,14 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
       let K₁ := K.more n k (errorCells call.error n) []
       let error := if !mayFail before then .ok { plan := some .ends } else
         find S { course with readings := { text := call.text, form := none } :: course.readings } (reads ++ [{ text := call.text, form := none }]) K₁ k
-          (call.after b (.throw (.obj n)) (errorCells call.error n)) questions probes
+          (call.after b (.throw (.obj n)) (errorCells call.error n)) questions probes trail
       match error, formOf before with
       | .error q, _ => .error q
-      | .ok error, some f => parse S course reads K k b call questions probes error f
+      | .ok error, some f => parse S course reads K k b call questions probes trail error f
       | .ok error, none => .ok { error with plan := error.plan.map fun e => .parse [] e [] }
 
 /-- The forms of an answer, one after the other, the smallest ones first. -/
-partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (b : Small) (call : Call) (questions : Nat) (probes : List (List Nat)) (error : Found)
+partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Knowledge sorts) (k : Nat) (b : Small) (call : Call) (questions : Nat) (probes : List (List Nat)) (trail : Trail) (error : Found)
     (begins : Answer) : Outcome := do
   let texts := course.texts
   let n := b.store.size
@@ -445,7 +588,7 @@ partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Kno
     let B := call.base known k f
     let s := Json.small B (n + 1) k f
     find S { course with readings := readAs call.text known k f :: course.readings } (reads ++ [{ text := call.text, form := some f, parts := partsOf B (n + 1) k [] f }])
-      (K.more n k (valueCells B n k f) s.shapes) (k + s.shapes.length) (call.after b (.normal (.record n)) (valueCells B n k f)) questions probes
+      (K.more n k (valueCells B n k f) s.shapes) (k + s.shapes.length) (call.after b (.normal (.record n)) (valueCells B n k f)) questions probes trail
   let mut asked : List Json.Asked := []
   let mut forms : List Answer := [begins]
   let mut found : List (Option Found) := [none]
@@ -463,8 +606,9 @@ partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Kno
       let some i := (forms.zip found).findIdx? fun (g, r) => r.isNone && shapeText g == here | continue
       match outcome with
       | .ok r => found := found.set i (some r)
-      | .error (j, path, q) =>
-        if j < reads.length then return ← .error (j, path, q)
+      | .error (.loop n) => return ← .error (.loop n)
+      | .error (.answer j path q) =>
+        if j < reads.length then return ← .error (.answer j path q)
         let parts := f.ask q path
         if parts.length ≤ 1 then
           found := found.set i (some { unclear := [(replies texts (reads ++ [{ text := call.text, form := some f }]) probes, "a question without an answer")], cases := 1 })
@@ -480,7 +624,7 @@ end
 
 /-- What one search finds for a page that asks for its first answer there. -/
 def searchOnce (S : Setting p) (a : Small) : Except String Found :=
-  match find S {} [] nothingYet firstUnknown a 200 [] with
+  match find S {} [] nothingYet firstUnknown a 200 [] {} with
   | .ok r => .ok r
   | .error _ => .error "a question about an answer that was never read"
 

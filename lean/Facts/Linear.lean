@@ -1,3 +1,4 @@
+import Facts.Bounds
 import Facts.Evaluate
 
 /-!
@@ -137,6 +138,33 @@ variable {F : Filling M.toSorts} {K : Knowledge M.toSorts}
 /-- Whether a value is known to have a size of its own: a text, or an integer. -/
 def Knowledge.isSized (K : Knowledge M.toSorts) (v : Value M) : Bool := K.isText v || (K.limits v).isSome
 
+/-- Whether two values are Numbers of integers that are not too large, so that the Number of their sum is the sum itself. -/
+def Knowledge.addsUp (K : Knowledge M.toSorts) (v w : Value M) : Bool :=
+  (K.isNumber v && K.isNumber w) && match K.limits v, K.limits w with
+    | some (l, m), some (l', m') => areExact (addBounds l l') (addBounds m m')
+    | _, _ => false
+
+theorem addsUp_sound (hF : F.Knows K) {v w : Value M} (h : K.addsUp v w = true) :
+    ∃ n m : Int, integerOf (F.val v) = some n ∧ integerOf (F.val w) = some m ∧ ∃ u, Op.sum.value [F.val v, F.val w] = some u ∧ integerOf u = some (n + m) := by
+  unfold Knowledge.addsUp at h
+  rw [Bool.and_eq_true, Bool.and_eq_true] at h
+  obtain ⟨⟨hv, hw⟩, h⟩ := h
+  obtain ⟨x, hx⟩ := isNumber_sound hF hv
+  obtain ⟨y, hy⟩ := isNumber_sound hF hw
+  split at h
+  case h_2 => cases h
+  next l m l' m' hl hl' =>
+  obtain ⟨n, hn, bn⟩ := limits_sound hF hl
+  obtain ⟨k, hk, bk⟩ := limits_sound hF hl'
+  refine ⟨n, k, hn, hk, ?_⟩
+  rw [hx] at hn ⊢
+  rw [hy] at hk ⊢
+  have add := M.laws.numView_add x y
+  rw [wholeOf_iff.1 hn, wholeOf_iff.1 hk] at add
+  have add : NumberValueFor ((n : Rat) + (k : Rat)) (M.numView (M.numAdd x y)) := add
+  rw [← Rat.intCast_add] at add
+  exact ⟨.num (M.numAdd x y), rfl, wholeOf_iff.2 (view_of_integer (areExact_sound h (liesIn_add bn bk)) add)⟩
+
 mutual
 /-- The size of a value as a sum of others, as far as it is known how the value was made: that of a sum, of a product with a number, of the length of a text, and of texts
 that were put together. `n` is how far to look. -/
@@ -148,7 +176,7 @@ def Knowledge.spread (K : Knowledge M.toSorts) : Nat → Value M → Linear M.to
       | .str s => ⟨(M.strUnits s).length, []⟩
       | v => match K.madeOf v with
         | some (op, vs) => match op, vs with
-          | .sum, [a, b] => match K.isInteger a && K.isInteger b with
+          | .sum, [a, b] => match (K.isInteger a && K.isInteger b) || K.addsUp a b with
             | true => (K.spread n a).plus (K.spread n b)
             | false => .of v
           | .minus, [a] => match K.isInteger a with
@@ -209,10 +237,14 @@ theorem spread_sound (hF : F.Knows K) : ∀ (n : Nat) (v : Value M), (K.spread n
       split
       case h_2 => exact itself _
       next hi =>
-      rw [Bool.and_eq_true] at hi
-      obtain ⟨i, hi₁⟩ := isInteger_sound hF hi.1
-      obtain ⟨j, hj⟩ := isInteger_sound hF hi.2
-      rw [Linear.value_plus, spread_sound hF n a, spread_sound hF n b, hF.madeOf hm (w := .math (.int (i + j))) (by rw [List.map_cons, List.map_cons, List.map_nil, hi₁, hj]; rfl), hi₁, hj]; rfl
+      rw [Linear.value_plus, spread_sound hF n a, spread_sound hF n b]
+      rcases Bool.or_eq_true_iff.1 hi with hi | hi
+      · rw [Bool.and_eq_true] at hi
+        obtain ⟨i, hi₁⟩ := isInteger_sound hF hi.1
+        obtain ⟨j, hj⟩ := isInteger_sound hF hi.2
+        rw [hF.madeOf hm (w := .math (.int (i + j))) (by rw [List.map_cons, List.map_cons, List.map_nil, hi₁, hj]; rfl), hi₁, hj]; rfl
+      · obtain ⟨i, j, hi₁, hj, u, hu, size⟩ := addsUp_sound hF hi
+        rw [hF.madeOf hm (w := u) (by rw [List.map_cons, List.map_cons, List.map_nil]; exact hu), sizeOf_integer hi₁, sizeOf_integer hj, sizeOf_integer size]
     · next a =>
       split
       case h_2 => exact itself _
@@ -303,6 +335,12 @@ inductive Why where
   | below (i : Nat)
   /-- It is how far apart two values are, one of which is known not to be less than the other one. -/
   | order (i j : Nat)
+  /-- It was asked whether an integer is less than another one, and the answer says how far apart they are at least. -/
+  | asked (i j : Nat)
+  /-- It was asked whether two Numbers are the same, and they aren't. A fact says that the second one isn't less than the first one, so it is greater. -/
+  | apart (i j fact : Nat)
+  /-- A part of a text has no more code units than there are between its two places. A fact says that the second place isn't before the first one. -/
+  | part (i fact : Nat)
 deriving DecidableEq, Repr
 
 /-- The bounds of a size: those of an integer, or that a text has no less than 0 code units and no more than its shape says. -/
@@ -338,6 +376,79 @@ theorem reach_sound (hF : F.Knows K) (v : Value M) : liesIn (K.reach v).1 (K.rea
       exact liesIn_iff.2 ⟨fun _ h => by cases h; exact Int.natCast_nonneg _, nofun⟩
     · exact free _
 
+/-- Whether two values are integers, and both are Numbers or both are mathematical values. -/
+def Knowledge.areIntegers (K : Knowledge M.toSorts) (v w : Value M) : Bool :=
+  (K.isNumber v && K.isNumber w || K.isInteger v && K.isInteger w) && ((K.limits v).isSome && (K.limits w).isSome)
+
+omit [DecidableEq (Value M)] in
+theorem areIntegers_sound (hF : F.Knows K) {v w : Value M} (h : K.areIntegers v w = true) :
+    ∃ n m : Int, integerOf (F.val v) = some n ∧ integerOf (F.val w) = some m ∧ OfOneKind (F.val v) (F.val w) := by
+  unfold Knowledge.areIntegers at h
+  rw [Bool.and_eq_true, Bool.and_eq_true, Bool.or_eq_true, Bool.and_eq_true, Bool.and_eq_true] at h
+  obtain ⟨kind, hv, hw⟩ := h
+  obtain ⟨_, hv⟩ := Option.isSome_iff_exists.1 hv
+  obtain ⟨_, hw⟩ := Option.isSome_iff_exists.1 hw
+  obtain ⟨n, hn, _⟩ := limits_sound hF hv
+  obtain ⟨m, hm, _⟩ := limits_sound hF hw
+  refine ⟨n, m, hn, hm, ?_⟩
+  rcases kind with ⟨a, b⟩ | ⟨a, b⟩
+  · obtain ⟨x, hx⟩ := isNumber_sound hF a
+    obtain ⟨y, hy⟩ := isNumber_sound hF b
+    rw [hx, hy]; exact .numbers x y
+  · obtain ⟨x, hx⟩ := isInteger_sound hF a
+    obtain ⟨y, hy⟩ := isInteger_sound hF b
+    rw [hx, hy]; exact .integers _ _
+
+/-- Whether it was asked if two Numbers are the same, and they aren't. Whoever asks that puts them in either order. -/
+def Knowledge.wereApart (K : Knowledge M.toSorts) (v w : Value M) : Bool :=
+  (K.isNumber v && K.isNumber w) && [(Sameness.strict, v, w), (.strict, w, v), (.value, v, w), (.value, w, v)].any fun (how, v, w) => match K.make (.same how) [v, w] with
+    | some (.bool false) => true
+    | _ => false
+
+omit [DecidableEq (Value M)] in
+theorem wereApart_sound (hF : F.Knows K) {v w : Value M} (h : K.wereApart v w = true) {n m : Int} (hn : integerOf (F.val v) = some n) (hm : integerOf (F.val w) = some m) : n ≠ m := by
+  unfold Knowledge.wereApart at h
+  rw [Bool.and_eq_true, Bool.and_eq_true] at h
+  obtain ⟨⟨hv, hw⟩, h⟩ := h
+  obtain ⟨x, hx⟩ := isNumber_sound hF hv
+  obtain ⟨y, hy⟩ := isNumber_sound hF hw
+  rw [hx] at hn; rw [hy] at hm
+  obtain ⟨⟨how, a, b⟩, hmem, h⟩ := List.any_eq_true.1 h
+  simp only at h
+  split at h
+  case h_2 => cases h
+  next hmade =>
+  have said := hF.made _ _ _ (.bool (compared how (F.val a) (F.val b))) hmade rfl
+  have said : compared how (F.val a) (F.val b) = false := (Val.bool.inj said).symm
+  have both {how : Sameness} (hh : how ≠ .type) : compared how (.num x : Value M) (.num y) = decide (n = m) ∧ compared how (.num y : Value M) (.num x) = decide (m = n) :=
+    ⟨compared_integers hh (wholeOf_iff.1 hn) (wholeOf_iff.1 hm), compared_integers hh (wholeOf_iff.1 hm) (wholeOf_iff.1 hn)⟩
+  simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hmem
+  rcases hmem with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;> rw [hx, hy] at said
+  · exact of_decide_eq_false ((both (how := .strict) nofun).1.symm.trans said)
+  · exact Ne.symm (of_decide_eq_false ((both (how := .strict) nofun).2.symm.trans said))
+  · exact of_decide_eq_false ((both (how := .value) nofun).1.symm.trans said)
+  · exact Ne.symm (of_decide_eq_false ((both (how := .value) nofun).2.symm.trans said))
+
+/-- How far a sum of sizes is taken apart. -/
+def deep : Nat := 12
+
+/-- Whether one of the facts says that a value isn't greater than another one. -/
+def Knowledge.inOrderBy (K : Knowledge M.toSorts) (facts : List (Linear M.toSorts)) (v w : Value M) (i : Nat) : Bool :=
+  match facts[i]? with
+  | some l => (K.apart deep (((Linear.of w).minus (.of v)).minus l)).isPlain
+  | none => false
+
+theorem inOrderBy_sound (hF : F.Knows K) {facts : List (Linear M.toSorts)} (hold : ∀ l ∈ facts, 0 ≤ l.value F) {v w : Value M} {i : Nat} (h : K.inOrderBy facts v w i = true) :
+    sizeOf (F.val v) ≤ sizeOf (F.val w) := by
+  unfold Knowledge.inOrderBy at h
+  split at h
+  case h_2 => cases h
+  next l hl =>
+  have h₁ := hold l (List.mem_of_getElem? hl)
+  have h₂ := Linear.isPlain_sound (F := F) h
+  rw [apart_sound hF, Linear.value_minus, Linear.value_minus, Linear.value_of, Linear.value_of] at h₂
+  omega
+
 /-- The sum that isn't negative for one of these reasons, if that is so. `facts` are those that hold here, and `vs` the values that the reasons speak of. -/
 def Knowledge.reason? (K : Knowledge M.toSorts) (facts : List (Linear M.toSorts)) (vs : List (Value M)) : Why → Option (Linear M.toSorts)
   | .fact i => facts[i]?
@@ -348,8 +459,25 @@ def Knowledge.reason? (K : Knowledge M.toSorts) (facts : List (Linear M.toSorts)
       | true => some ((Linear.of w).minus (.of v))
       | false => none
     | _, _ => none
+  | .asked i j => match vs[i]?, vs[j]? with
+    | some v, some w => match K.areIntegers v w, K.make .less [v, w] with
+      | true, some (.bool true) => some (((Linear.of w).minus (.of v)).plus ⟨-1, []⟩)
+      | true, some (.bool false) => some ((Linear.of v).minus (.of w))
+      | _, _ => none
+    | _, _ => none
+  | .apart i j f => match vs[i]?, vs[j]? with
+    | some v, some w => match K.areIntegers v w && (K.wereApart v w && K.inOrderBy facts v w f) with
+      | true => some (((Linear.of w).minus (.of v)).plus ⟨-1, []⟩)
+      | false => none
+    | _, _ => none
+  | .part i f => match vs[i]? with
+    | some v => match K.madeOf v with
+      | some (.part, [s, a, b]) => match K.isText s && ((K.isInteger a && K.isInteger b) && K.inOrderBy facts a b f) with
+        | true => some (((Linear.of b).minus (.of a)).minus (.of v))
+        | false => none
+      | _ => none
+    | none => none
 
-omit [DecidableEq (Value M)] in
 theorem reason_sound (hF : F.Knows K) {facts : List (Linear M.toSorts)} (hold : ∀ l ∈ facts, 0 ≤ l.value F) {vs : List (Value M)} {w : Why} {l : Linear M.toSorts}
     (h : K.reason? facts vs w = some l) : 0 ≤ l.value F := by
   cases w with
@@ -382,6 +510,68 @@ theorem reason_sound (hF : F.Knows K) {facts : List (Linear M.toSorts)} (hold : 
     rw [Linear.value_minus, Linear.value_of, Linear.value_of, hn, hm]
     show 0 ≤ m - n
     omega
+  | asked i j =>
+    simp only [Knowledge.reason?] at h
+    split at h
+    case h_2 => cases h
+    next v w _ _ =>
+    have answer {b : Bool} (hi : K.areIntegers v w = true) (hm : K.make .less [v, w] = some (.bool b)) : decide (sizeOf (F.val v) < sizeOf (F.val w)) = b := by
+      obtain ⟨n, m, hn, hm', kind⟩ := areIntegers_sound hF hi
+      rw [sizeOf_integer hn, sizeOf_integer hm']
+      exact (Val.bool.inj (hF.made _ _ _ _ hm (less_value hn hm' kind))).symm
+    split at h
+    · next hi hm =>
+      cases h
+      have := of_decide_eq_true (answer hi hm)
+      rw [Linear.value_plus, Linear.value_minus, Linear.value_of, Linear.value_of]
+      show 0 ≤ _ - _ + (-1 + 0)
+      omega
+    · next hi hm =>
+      cases h
+      have := of_decide_eq_false (answer hi hm)
+      rw [Linear.value_minus, Linear.value_of, Linear.value_of]
+      omega
+    · cases h
+  | apart i j f =>
+    simp only [Knowledge.reason?] at h
+    split at h
+    case h_2 => cases h
+    next v w _ _ =>
+    split at h
+    case h_2 => cases h
+    next hs =>
+    cases h
+    rw [Bool.and_eq_true, Bool.and_eq_true] at hs
+    obtain ⟨n, m, hn, hm, _⟩ := areIntegers_sound hF hs.1
+    have h₁ := wereApart_sound hF hs.2.1 hn hm
+    have h₂ := inOrderBy_sound hF hold hs.2.2
+    rw [Linear.value_plus, Linear.value_minus, Linear.value_of, Linear.value_of]
+    rw [sizeOf_integer hn, sizeOf_integer hm] at h₂ ⊢
+    show 0 ≤ m - n + (-1 + 0)
+    omega
+  | part i f =>
+    simp only [Knowledge.reason?] at h
+    split at h
+    case h_2 => cases h
+    next v _ =>
+    split at h
+    case h_2 => cases h
+    next s a b hmade =>
+    split at h
+    case h_2 => cases h
+    next hs =>
+    cases h
+    rw [Bool.and_eq_true, Bool.and_eq_true, Bool.and_eq_true] at hs
+    obtain ⟨t, ht⟩ := isText_sound hF hs.1
+    obtain ⟨n, hn⟩ := isInteger_sound hF hs.2.1.1
+    obtain ⟨m, hm⟩ := isInteger_sound hF hs.2.1.2
+    have order := inOrderBy_sound hF hold hs.2.2
+    have is := hF.madeOf hmade (w := .str (M.strSub t n.toNat m.toNat)) (by rw [List.map_cons, List.map_cons, List.map_cons, List.map_nil, ht, hn, hm]; rfl)
+    rw [Linear.value_minus, Linear.value_minus, Linear.value_of, Linear.value_of, Linear.value_of, sizeOf_text is, M.laws.strUnits_sub, List.length_drop, List.length_take]
+    rw [hn, hm] at order ⊢
+    have order : n ≤ m := order
+    show 0 ≤ m - n - _
+    omega
 
 /-- The sum of some reasons, each so many times, and none of them less than 0 times. -/
 def Knowledge.reasons? (K : Knowledge M.toSorts) (facts : List (Linear M.toSorts)) (vs : List (Value M)) : List (Nat × Why) → Option (Linear M.toSorts)
@@ -390,7 +580,6 @@ def Knowledge.reasons? (K : Knowledge M.toSorts) (facts : List (Linear M.toSorts
     | some l, some m => some ((l.times c).plus m)
     | _, _ => none
 
-omit [DecidableEq (Value M)] in
 theorem reasons_sound (hF : F.Knows K) {facts : List (Linear M.toSorts)} (hold : ∀ l ∈ facts, 0 ≤ l.value F) {vs : List (Value M)} : ∀ {ws : List (Nat × Why)} {l : Linear M.toSorts},
     K.reasons? facts vs ws = some l → 0 ≤ l.value F
   | [], _, h => by cases h; exact Int.le_refl 0
@@ -405,9 +594,6 @@ theorem reasons_sound (hF : F.Knows K) {facts : List (Linear M.toSorts)} (hold :
       have := Int.mul_nonneg (Int.natCast_nonneg c) h₁
       omega
     · cases h
-
-/-- How far a sum of sizes is taken apart. -/
-def deep : Nat := 12
 
 /-- Whether a sum isn't negative, because it is the sum of these reasons and of a number that isn't. -/
 def Knowledge.proves (K : Knowledge M.toSorts) (facts : List (Linear M.toSorts)) (vs : List (Value M)) (ws : List (Nat × Why)) (l : Linear M.toSorts) : Bool :=
