@@ -17,7 +17,8 @@ Holds what the theorems about React speak of against React 19.3.1 itself (spec 0
 
 `lake exe react-dom-check functions <node_modules> [count] [seed]` calls React's own functions one at a time with random arguments, and compares what each gives back, writes and remembers with the
   function of `ReactDom/Server.lean` that stands for it.
-- `lake exe react-dom-check elements <node_modules> [count] [seed]` calls `jsx` and `createElement`, and compares what comes back with the functions of `ReactDom/Elements.lean`.
+- `lake exe react-dom-check elements <node_modules> [count] [seed]` calls `jsx`, `createElement`, `cloneElement`, `isValidElement` and the functions of `Children`, and compares what comes back, and
+  what the page's function gets, with the functions of `ReactDom/Elements.lean` and `ReactDom/Children.lean`.
 - `lake exe react-dom-check hooks <node_modules> [count] [seed]` renders components that use hooks, and compares what each hook gives with the functions of `ReactDom/Hooks.lean`.
 -/
 

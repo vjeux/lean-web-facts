@@ -8,7 +8,8 @@ An element is an object with five properties. `jsx` and `createElement` say as f
 `react-jsx-runtime.production.js` or in `react.production.js`, as npm has them for version 19.3.1. They give nothing where React throws an error, and where nothing is said here: where code of
 the page would run to make a text of a key, for a name `__proto__` that would be copied, and for a type that has `defaultProps`.
 
-`nodeOf` reads such data as React DOM does on a server, as a `Node`. So what a component returns and what React writes for it meet there (spec 031 FR8).
+`nodeOf` reads such data as React DOM does on a server, as a `Node`. So what a component returns and what React writes for it meet there (spec 031 FR8). `Children.lean` has `cloneElement`,
+`isValidElement` and `Children.map`.
 
 `lake exe react-dom-check elements` holds all three against React itself.
 -/
@@ -109,22 +110,27 @@ def hasNoDefaults : Data → Bool
   | .object ps => !has ps (named u%"defaultProps")
   | _ => true
 
-/-- `createElement(type, config, ...children)`, line 453. Its `props` is always a new object, without `key`, `__self` and `__source`. A value without properties can be in the place of `config`. What follows `config` is in `children`: one argument as it is, also when that is *undefined*,
-and more of them as an Array. -/
+/-- What a loop over the names of a value finds. Nothing is said of a String, whose characters have names, of an Array and of a function. -/
+def propertiesOf : Data → Option (List (Text × Data))
+  | .object ps => some ps
+  | .val .undefined | .val .null | .val (.bool _) | .val (.num _) | .val (.big _) | .val (.sym _) => some []
+  | _ => none
+
+/-- Line 464, and 428 of `cloneElement`: what follows `config` is in `children`, one argument as it is, also when that is *undefined*, and more of them as an Array. -/
+def withChildren (props : List (Text × Data)) : List Data → List (Text × Data)
+  | [] => props
+  | [child] => put props (named u%"children") child
+  | children => put props (named u%"children") (.list children)
+
+/-- `createElement(type, config, ...children)`, line 453. Its `props` is always a new object, without `key`, `__self` and `__source`. A value without properties can be in the place of `config`. -/
 def createElement : List Data → Option Data
   | [] => some (elementOf L (.val .undefined) (.val .null) [])
   | type :: more => do
     guard (hasNoDefaults L type)
-    let config ← match more.head?.getD (.val .undefined) with
-      | .object config => some config
-      | .val .undefined | .val .null | .val (.bool _) | .val (.num _) | .val (.big _) | .val (.sym _) => some []
-      | _ => none
+    let config ← propertiesOf (more.head?.getD (.val .undefined))
     let key ← keyOf config (.val .undefined)
     let props ← copy config [named u%"key", named u%"__self", named u%"__source"]
-    return elementOf L type key (match more.drop 1 with
-      | [] => props
-      | [child] => put props (named u%"children") child
-      | children => put props (named u%"children") (.list children))
+    return elementOf L type key (withChildren props (more.drop 1))
 
 /-! ## What React DOM sees in an element -/
 
