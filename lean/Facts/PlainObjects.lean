@@ -175,27 +175,23 @@ structure Rewrites (σ : Store) (o proto : Ref) (ps : List (Text × Lang)) (τ :
   slots : ∀ c, σ.cell? o = some c → ∃ c', τ.cell? o = some c' ∧ c'.fields = c.fields
   others : ∀ r : Nat, r < σ.size → r ≠ o → τ.cell? r = σ.cell? r
 
-/-- The cells after a property of `o` was set in a store that has more, and the store got more again. -/
-theorem set_between {σ σ₁ τ : Store} {o : Ref} {c : Cell} {k : Key sorts} {a : Property sorts} (g : Grows σ σ₁) (g' : Grows (σ₁.setProp o k a) τ) (hc : σ.cell? o = some c) :
+/-- The cells after a property of `o` was set, and the store got more. -/
+theorem set_between {σ τ : Store} {o : Ref} {c : Cell} {k : Key sorts} {a : Property sorts} (g : Grows (σ.setProp o k a) τ) (hc : σ.cell? o = some c) :
     σ.size ≤ τ.size ∧ τ.cell? o = some { c with props := c.props.set k a } ∧ ∀ r : Nat, r < σ.size → r ≠ o → τ.cell? r = σ.cell? r := by
   have ho : (o : Nat) < σ.size := Nat.lt_of_not_le fun le => by rw [show σ.cell? o = none from Memory.get?_none _ le] at hc; cases hc
-  refine ⟨Nat.le_trans g.size g'.size, ?_, fun r hr ne => ?_⟩
-  · refine (g'.same o (Nat.lt_of_lt_of_le ho g.size)).trans ?_
+  refine ⟨g.size, ?_, fun r hr ne => ?_⟩
+  · refine (g.same o ho).trans ?_
     unfold Store.setProp
-    rw [Store.cell?_change, ite_eq_left rfl, g.same o ho, hc]; rfl
-  · refine (g'.same r (Nat.lt_of_lt_of_le hr g.size)).trans ?_
+    rw [Store.cell?_change, ite_eq_left rfl, hc]; rfl
+  · refine (g.same r hr).trans ?_
     unfold Store.setProp
-    rw [Store.cell?_change, ite_eq_right ne]; exact g.same r hr
+    rw [Store.cell?_change, ite_eq_right ne]
 
 /-- One change of a property, and new cells, in the store of an engine. -/
 theorem rewrites {o proto : Ref} {ps : List (Text × Lang)} {s : Text} {v : Lang} (h : IsPlainAt σ o proto ps) (wrote : Wrote (M := Js) [.prop o (.str s) (plain v)] σ τ) :
     Rewrites σ o proto (writeIn s v ps) τ := by
-  cases wrote with
-  | @more _ σ₁ _ _ _ adds rest =>
-  cases rest with
-  | nothing adds' =>
   obtain ⟨c, l, hc, only⟩ := h.cell
-  obtain ⟨size, at_, others⟩ := set_between adds.grows (show Grows (Store.setProp σ₁ o (.str s) (plain v)) τ from adds'.grows) hc
+  obtain ⟨size, at_, others⟩ := set_between (show Grows (Store.setProp σ o (.str s) (plain v)) τ from wrote.grows (by intro w hw; cases List.mem_singleton.1 hw; rfl)) hc
   refine ⟨size, ⟨_, l, at_, ⟨only.kind, only.fields, only.elems, ?_, only.bindings, only.suspended⟩⟩, fun c' hc' => ?_, others⟩
   · show (c.props.set (Key.str s) (plain v)).toList = _
     rw [Pairs.toList_set, only.props]; exact named_write s v ps
