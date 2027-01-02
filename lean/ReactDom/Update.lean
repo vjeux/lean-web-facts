@@ -62,7 +62,7 @@ def Fiber.children : Fiber → List Fiber
 
 /-! ## Which fibers stay -/
 
-/-- What a fiber is made for, line 3715. A list is a fragment without a key. Nothing, a Boolean and an empty text have no fiber. -/
+/-- What a fiber is made for, line 3716. A list is a fragment without a key. Nothing, a Boolean and an empty text have no fiber. -/
 inductive Form where
   | text
   | element (tag : Units)
@@ -94,7 +94,7 @@ def placeChild (tracks : Bool) (old : Option Fiber) (last index : Nat) : Plan ×
   | none => ({ index, old, isPlaced := tracks }, last)
   | some f => if f.at_.index < last then ({ index, old, isPlaced := true }, last) else ({ index, old, isPlaced := false }, f.at_.index)
 
-/-- `mapRemainingChildren`, line 3599: fibers by their key, or by their index. Of two with the same key the later one counts, at the place of the first one. -/
+/-- `mapRemainingChildren`, line 3598: fibers by their key, or by their index. Of two with the same key the later one counts, at the place of the first one. -/
 def nameOf (f : Fiber) : Nat ⊕ Units := match f.at_.key with
   | some k => .inr k
   | none => .inl f.at_.index
@@ -116,7 +116,7 @@ def takeOut (rest : List Fiber) (name : Nat ⊕ Units) : Option Fiber → List F
   | some _ => rest.filter (nameOf · != name)
   | none => rest
 
-/-- The third loop of `reconcileChildrenArray`, line 3999: each child finds its fiber by its key. What is left over goes. -/
+/-- The third loop of `reconcileChildrenArray`, line 3967: each child finds its fiber by its key. What is left over goes. -/
 def fromMap (tracks : Bool) (rest : List Fiber) (last index : Nat) : List Tree → List (Option Plan) × List Fiber
   | [] => ([], rest)
   | t :: ts => match formOf t with
@@ -133,7 +133,7 @@ def nextOld (index : Nat) (f : Fiber) (old : List Fiber) : Option Fiber × List 
 /-- A fiber for a child of another kind goes. -/
 def outOf (here stays : Option Fiber) : List Fiber := if stays.isNone then here.toList else []
 
-/-- `reconcileChildrenArray`, line 3920. As long as the keys are the same, the next fiber is the one of the next child. A child without a fiber ends that, as does another key. -/
+/-- `reconcileChildrenArray`, line 3905. As long as the keys are the same, the next fiber is the one of the next child. A child without a fiber ends that, as does another key. -/
 def inOrder (tracks : Bool) (last index : Nat) : List Fiber → List Tree → List (Option Plan) × List Fiber
   | old, [] => ([], old)
   | [], ts => fromMap tracks [] last index ts
@@ -150,7 +150,7 @@ def inOrder (tracks : Bool) (last index : Nat) : List Fiber → List Tree → Li
       else fromMap tracks (mapRemainingChildren (f :: old)) last index (t :: ts)
 termination_by _ ts => ts.length
 
-/-- One child, line 4093 and 4233: a text takes the first fiber when that is a text. An element takes the first one with its key, when the type is the same, too. -/
+/-- One child, line 4092 and 4233: a text takes the first fiber when that is a text. An element takes the first one with its key, when the type is the same, too. -/
 def single (tracks : Bool) (old : List Fiber) (t : Tree) : Option Plan × List Fiber :=
   match formOf t with
   | none => (none, old)
@@ -192,7 +192,7 @@ def contentOps (node : Nat) (props : Props) : List Op := match props.only.bind V
   | some s => [.content node s]
   | none => []
 
-/-- `completeWork`, line 8475: a new element gets its children first, and then its properties. -/
+/-- `completeWork`, line 8454: a new element gets its children first, and then its properties. -/
 def newElement (node : Nat) (tag : Units) (props : Props) (children : List Fiber) : List Op :=
   .createElement node tag :: (hostsOf children).map (.append node) ++ (initialChanges tag props.attributes).map (.change node) ++ contentOps node props
 
@@ -288,14 +288,15 @@ def putOp (parent : Nat) (before : Option Nat) (n : Nat) : Op := match before wi
 /-- `commitReconciliationEffects`, line 10909: the nodes of a fiber come before the next one that is at its place already, or to the end. -/
 def placing (parent : Nat) (before : Option Nat) (isPlaced : Bool) (hosts : List Nat) : List Op := if isPlaced then hosts.map (putOp parent before) else []
 
-/-- What changes of an element that stayed, line 10714. -/
-def updates (node : Nat) (tag : Units) (last next : Props) : List Op :=
-  (changes tag last.attributes next.attributes).map (.change node) ++
-    (match next.only with
-    | some v => if last.only.any (isSame v) then [] else (v.text?.map (.content node)).toList
-    | none => [])
+/-- The text that is all that an element has, when it's another one than before. -/
+def contentChange (node : Nat) (last next : Option Value) : List Op := match next with
+  | some v => if last.any (isSame v) then [] else (v.text?.map (.content node)).toList
+  | none => []
 
-/-- Where a text was all that an element had, it goes first, line 10957. -/
+/-- What changes of an element that stayed, line 10714. -/
+def updates (node : Nat) (tag : Units) (last next : Props) : List Op := (changes tag last.attributes next.attributes).map (.change node) ++ contentChange node last.only next.only
+
+/-- Where a text was all that an element had, it goes first: before the first new child is put there, line 10950, or line 10724 when there is none. -/
 def reset (node : Nat) (last next : Props) : List Op := if last.only.isSome && next.only.isNone then [.content node []] else []
 
 mutual

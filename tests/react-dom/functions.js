@@ -45,7 +45,7 @@ const calls = {
     const format = { insertionMode: 2, selectedValue: null, tagScope: 0, viewTransition: null };
     const rest = react.pushStartInstance(target, tag, given, {}, {}, null, null, format, false);
     // (null, or one of the values that went in: the content, if it's that one)
-    return `${rest === null ? "null" : quoted(given.children === rest ? "children" : Object.keys(given).find((name) => given[name] === rest))} ${chunks(target)}`;
+    return `${rest === null ? "null" : quoted(Object.is(given.children, rest) ? "children" : Object.keys(given).find((name) => Object.is(given[name], rest)))} ${chunks(target)}`;
   },
   endChunkForTag: (tag) => quoted(react.endChunkForTag(tag)),
   renderToString: (value) => quoted(opened.exports.renderToString(node(value))),
