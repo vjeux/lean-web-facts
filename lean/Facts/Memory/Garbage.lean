@@ -34,12 +34,7 @@ theorem entriesOf_all (hσ : G.Good σ) {map : Ref} (hr : G.Has σ map) : G.All 
     exact fun r hr => elems_in hσ hl r (mem_refs_vals.2 hr)
   · rw [all_nil]; trivial
 
-/-- What is alive can be got to from what is used. -/
-theorem alive_has (hσ : G.Good σ) {roots : List Ref} (hr : G.All σ roots) {r : Ref} (h : Alive home σ roots r) : G.Has σ r := by
-  induction h with
-  | root h => exact hr _ h
-  | keeps _ hs ih => exact refers_has hσ ih hs.2
-  | value _ hp _ _ hs ih _ => exact field_in hσ (entriesOf_all hσ ih _ hp) _ hs
+
 
 theorem roots_all {callers : List (Frame M.toSorts)} {context : List Ref} {agent : Ref} (hf : G.In σ callers) (hc : G.All σ context) (ha : G.Has σ agent) :
     G.All σ (Garbage.roots callers context agent) := by
@@ -64,12 +59,23 @@ theorem held_in (hσ : G.Good σ) {r : Ref} (hr : G.Has σ r) : G.In σ (held σ
   rw [List.cons_append, in_cons, in_append, in_map]
   exact ⟨field_in hσ hr, elemsOf_in hσ (field_in hσ hr), fun p hp => field_in hσ (entriesOf_all hσ hr p hp)⟩
 
+/-- What is alive can be got to from what is used, and so can what is only reached through something that is held weakly. -/
+theorem staying_has (hσ : G.Good σ) {roots : List Ref} (hr : G.All σ roots) {stays : Value M → Prop} {r : Ref} (h : Staying home σ roots stays r) : G.Has σ r := by
+  induction h with
+  | root h => exact hr _ h
+  | keeps _ hs ih => exact refers_has hσ ih hs.2
+  | value _ hp _ _ hs ih _ => exact field_in hσ (entriesOf_all hσ ih _ hp) _ hs
+  | weak _ hv _ hs ih => exact in_list.1 (held_in hσ ih) _ hv _ hs
+
 theorem garbage_in (hσ : G.Good σ) {roots : List Ref} (hr : G.All σ roots) {vs : List (Value M)} (h : Garbage.garbage home σ roots = some vs) : G.In σ vs := by
   unfold Garbage.garbage at h
-  obtain ⟨F, hF, rfl⟩ := Option.map_eq_some_iff.1 h
-  refine in_list.2 fun v hv => ?_
-  obtain ⟨r, hr', hv⟩ := List.mem_flatMap.1 (others_subset hv)
-  exact in_list.1 (held_in hσ (alive_has hσ hr ((reached_from hF).aliveHolders r (List.mem_reverse.1 hr')))) v hv
+  split at h
+  · next F _ hF =>
+    cases h
+    refine in_list.2 fun v hv => ?_
+    obtain ⟨r, hr', hv⟩ := List.mem_flatMap.1 (others_subset hv)
+    exact in_list.1 (held_in hσ (staying_has hσ hr ((staying_from hF).1.aliveHolders r (List.mem_reverse.1 hr')))) v hv
+  · cases h
 
 /-! ## Taking them -/
 
@@ -130,18 +136,8 @@ theorem collect_goes (hσ : G.Good σ) {roots : List Ref} {chosen : List (Value 
   obtain ⟨t, ht, he⟩ := Option.map_eq_some_iff.1 h
   have hh : G.All σ t.holders := by
     unfold together at ht
-    split at ht
-    · cases ht
-    · next vs hvs =>
-      simp only at ht
-      split at ht
-      · cases ht
-      · next F hF =>
-        cases ht
-        refine fun r h => alive_has hσ (fun s hs => ?_) ((reached_from hF).aliveHolders r (List.mem_reverse.1 h))
-        rcases Val.mem_addRefsOfList.1 hs with ⟨v, hv, hs⟩ | hs
-        · exact in_list.1 (garbage_in hσ hr hvs) v (List.mem_filter.1 hv).1 s hs
-        · exact hr s hs
+    obtain ⟨F, hF, rfl⟩ := Option.map_eq_some_iff.1 ht
+    exact fun r h => staying_has hσ hr ((staying_from hF).1.aliveHolders r (List.mem_reverse.1 h))
   cases he
   exact ⟨take_goes hσ hh, all_filter hh⟩
 

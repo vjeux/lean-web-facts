@@ -38,8 +38,10 @@ inductive Value where
 
 /-- What React can render. -/
 inductive Tree where
-  /-- *null*, *undefined*, *true* or *false* -/
+  /-- *null* or *undefined* -/
   | nothing
+  /-- *true* or *false*, which show nothing either. But `<br>{false}</br>` is an error, and `<br>{null}</br>` is none. -/
+  | bool (b : Bool)
   | text (s : Units)
   | number (x : Binary64)
   /-- `<tag name={value}…>{content}</tag>`. A key makes no difference to what is written. -/
@@ -94,6 +96,20 @@ def Value.anyText? : Value → Option Units
   | .bool b => some (if b then "true" else "false")
   | v => v.text?
 
+/-- Whether it's the empty text. -/
+def Value.isEmpty : Value → Bool
+  | .text [] => true
+  | _ => false
+
+/-- Whether it's nothing, a Number, or a function or a Symbol. -/
+def Value.isNumeric : Value → Bool
+  | .nothing | .number _ | .code => true
+  | _ => false
+
+def Value.isCode : Value → Bool
+  | .code => true
+  | _ => false
+
 /-- Whether `if (value)` says yes. -/
 def Value.isTrue : Value → Bool
   | .bool b => b
@@ -146,45 +162,68 @@ def isOfHandler : Units → Bool
   | o :: n :: _ :: _ => small o == 0x6F && small n == 0x6E
   | _ => false
 
-/-- `pushAttribute`, line 581: what is written for one property of an element. -/
-def attributeText (name : Units) (value : Value) : Units :=
-  let as (name : Units) : Option Units → Units
-    | some s => written name s
-    | none => []
-  let flag (name : Units) : Units := if value.isTrue && !(value matches .code) then written name [] else []
-  match value with
+/-- The names of attributes that are written as they are, with a text, line 589. -/
+def plainNames : List String := ["dir", "role", "viewBox", "width", "height"]
+/-- Names of URLs: the first two aren't written when they are empty, line 599. -/
+def sources : List String := ["src", "href"]
+def urls : List String := ["src", "href", "action", "formAction"]
+/-- Names that are never written, line 614. -/
+def unwritten : List String := ["defaultValue", "defaultChecked", "innerHTML", "suppressContentEditableWarning", "suppressHydrationWarning", "ref"]
+/-- Names that are written in small letters and without a value, line 621. -/
+def smallFlags : List String := ["autoFocus", "multiple", "muted"]
+/-- Names for which `true` and `false` are texts, line 636. -/
+def withBooleans : List String := ["contentEditable", "spellCheck", "draggable", "value", "autoReverse", "externalResourcesRequired", "focusable", "preserveAlpha"]
+/-- Names that are written without a value, or not at all, line 648. -/
+def flags : List String := ["inert", "allowFullScreen", "async", "autoPlay", "controls", "credentialless", "default", "defer", "disabled", "disablePictureInPicture", "disableRemotePlayback",
+  "formNoValidate", "hidden", "loop", "noModule", "noValidate", "open", "playsInline", "readOnly", "required", "reversed", "scoped", "seamless", "itemScope"]
+/-- Names that can be either, line 677. -/
+def flagsOrTexts : List String := ["capture", "download"]
+/-- Names of Numbers from 1 on, line 687. -/
+def positives : List String := ["cols", "rows", "size", "span"]
+/-- Names of Numbers, line 697. -/
+def numbers : List String := ["rowSpan", "start"]
+/-- The beginnings of names for which `true` and `false` are texts, line 740. -/
+def dataOrAria : List String := ["data-", "aria-"]
+
+/-- The names that only get another one, each in a `case` of its own, line 583 and 704. -/
+def renamed : List (String × String) := [("className", "class"), ("tabIndex", "tabindex"), ("xlinkActuate", "xlink:actuate"), ("xlinkArcrole", "xlink:arcrole"), ("xlinkRole", "xlink:role"),
+  ("xlinkShow", "xlink:show"), ("xlinkTitle", "xlink:title"), ("xlinkType", "xlink:type"), ("xmlBase", "xml:base"), ("xmlLang", "xml:lang"), ("xmlSpace", "xml:space")]
+
+/-- An attribute with a text, if there is one. -/
+def writtenIf (name : Units) : Option Units → Units
+  | some s => written name s
+  | none => []
+
+/-- An attribute without a value, when the property says yes. -/
+def flagText (name : Units) (value : Value) : Units := if value.isTrue && !value.isCode then written name [] else []
+
+/-- `pushAttribute`, line 581: what is written for one property of an element that isn't *null* or *undefined*. -/
+def givenText (name : Units) (value : Value) : Units :=
+  match renamed.find? fun a => name == (a.1 : Units) with
+  | some a => writtenIf a.2 value.text?
+  | none =>
+  if isOneOf name plainNames then writtenIf name value.text?
+  else if isOneOf name sources && value.isEmpty then []
+  else if isOneOf name urls then writtenIf name (value.text?.map safeUrl)
+  else if isOneOf name unwritten then []
+  else if isOneOf name smallFlags then flagText (name.map small) value
+  else if name == ("xlinkHref" : Units) then writtenIf "xlink:href" (value.text?.map safeUrl)
+  else if isOneOf name withBooleans then writtenIf name value.anyText?
+  else if isOneOf name flags then flagText name value
+  else if isOneOf name flagsOrTexts then (match value with | .bool _ => flagText name value | _ => writtenIf name value.text?)
+  else if isOneOf name positives then (match value with | .number x => if x == .nan || Binary64.lt x (.ofRat 1) then [] else writtenIf name value.text? | _ => [])
+  else if isOneOf name numbers then (match value with | .number x => if x == .nan then [] else writtenIf name value.text? | _ => [])
+  else if isOfHandler name then []
+  else
+    let name := aliasOf name
+    if !isSafeName name then []
+    else if isOneOf ((name.map small).take 5) dataOrAria then writtenIf name value.anyText?
+    else writtenIf name value.text?
+
+/-- What is written for one property of an element. -/
+def attributeText (name : Units) : Value → Units
   | .nothing => []
-  | _ =>
-    if name == ("className" : Units) then as "class" value.text?
-    else if name == ("tabIndex" : Units) then as "tabindex" value.text?
-    else if isOneOf name ["dir", "role", "viewBox", "width", "height"] then as name value.text?
-    else if isOneOf name ["src", "href"] && value matches .text [] then []
-    else if isOneOf name ["src", "href", "action", "formAction"] then as name (value.text?.map safeUrl)
-    else if isOneOf name ["defaultValue", "defaultChecked", "innerHTML", "suppressContentEditableWarning", "suppressHydrationWarning", "ref"] then []
-    else if isOneOf name ["autoFocus", "multiple", "muted"] then flag (name.map small)
-    else if name == ("xlinkHref" : Units) then as "xlink:href" (value.text?.map safeUrl)
-    else if isOneOf name ["contentEditable", "spellCheck", "draggable", "value", "autoReverse", "externalResourcesRequired", "focusable", "preserveAlpha"] then as name value.anyText?
-    else if isOneOf name ["inert", "allowFullScreen", "async", "autoPlay", "controls", "credentialless", "default", "defer", "disabled", "disablePictureInPicture",
-      "disableRemotePlayback", "formNoValidate", "hidden", "loop", "noModule", "noValidate", "open", "playsInline", "readOnly", "required", "reversed", "scoped", "seamless",
-      "itemScope"] then flag name
-    else if isOneOf name ["capture", "download"] then (match value with | .bool _ => flag name | _ => as name value.text?)
-    else if isOneOf name ["cols", "rows", "size", "span"] then (match value with | .number x => if Binary64.lt x (.ofRat 1) || x == .nan then [] else as name value.text? | _ => [])
-    else if isOneOf name ["rowSpan", "start"] then (match value with | .number x => if x == .nan then [] else as name value.text? | _ => [])
-    else if name == ("xlinkActuate" : Units) then as "xlink:actuate" value.text?
-    else if name == ("xlinkArcrole" : Units) then as "xlink:arcrole" value.text?
-    else if name == ("xlinkRole" : Units) then as "xlink:role" value.text?
-    else if name == ("xlinkShow" : Units) then as "xlink:show" value.text?
-    else if name == ("xlinkTitle" : Units) then as "xlink:title" value.text?
-    else if name == ("xlinkType" : Units) then as "xlink:type" value.text?
-    else if name == ("xmlBase" : Units) then as "xml:base" value.text?
-    else if name == ("xmlLang" : Units) then as "xml:lang" value.text?
-    else if name == ("xmlSpace" : Units) then as "xml:space" value.text?
-    else if isOfHandler name then []
-    else
-      let name := aliasOf name
-      if !isSafeName name then []
-      else if isOneOf ((name.map small).take 5) ["data-", "aria-"] then as name value.anyText?
-      else as name value.text?
+  | value => givenText name value
 
 /-- Line 982: an empty `href` stays on a link, and nowhere else. -/
 def attributeOf (tag name : Units) (value : Value) : Units :=
@@ -205,7 +244,7 @@ def beginsWithLine : Tree → Bool
 mutual
 /-- What a tree adds to the text, and whether that ends with a text. `afterText` says whether what was before it did. -/
 def piece (afterText : Bool) : Tree → Units × Bool
-  | .nothing => ([], afterText)
+  | .nothing | .bool _ => ([], afterText)
   | .text s => textPiece afterText s
   | .number x => textPiece afterText (numberText x)
   | .fragment _ content => piece afterText content
@@ -247,13 +286,13 @@ def isPlainTag (tag : Units) : Bool := isValidTag tag && !isOneOf tag notYet && 
 
 /-- What isn't described yet of attributes: an object as the value of `style`, a text where React wants a number, and what stands for the content. -/
 def isPlainAttribute (name : Units) (value : Value) : Bool :=
-  !isOneOf name ["children", "dangerouslySetInnerHTML", "style"] &&
-    (!isOneOf name ["cols", "rows", "size", "span", "rowSpan", "start"] || value matches .nothing | .number _ | .code)
+  name != ("children" : Units) && name != ("dangerouslySetInnerHTML" : Units) && name != ("style" : Units) &&
+    (!isOneOf name (positives ++ numbers) || value.isNumeric)
 
 mutual
-/-- Whether `html` speaks of a tree: of one without the tags and attributes that are missing here. -/
+/-- Whether `html` speaks of a tree: of one without the tags and attributes that are missing here. An element without an end has no content, or *null* or *undefined* (line 815). -/
 def Tree.isDescribed : Tree → Bool
-  | .nothing | .text _ | .number _ => true
+  | .nothing | .bool _ | .text _ | .number _ => true
   | .fragment _ content => content.isDescribed
   | .list items => areDescribed items
   | .element tag _ attributes content => isPlainTag tag && attributes.all (fun a => isPlainAttribute a.1 a.2) && decide (attributes.map (·.1)).Nodup &&

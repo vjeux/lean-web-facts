@@ -395,8 +395,8 @@ where
 inductive Change where
   /-- A call of an internal method is one of an operation, which gets the object first, and some more at the end. -/
   | method (m to : Name) (more : List Expr := [])
-  /-- A call of an operation is one of another operation. -/
-  | call (name to : Name)
+  /-- A call of an operation is one of another operation, which gets some more at the end. -/
+  | call (name to : Name) (more : List Expr := [])
   /-- Where an error is thrown, the run stops. -/
   | stopsFor (error : Name)
   /-- A call comes after the step that gives a variable its value. -/
@@ -412,8 +412,8 @@ def Change.expr (c : Change) : Expr → Expr
       | false => .internalMethod o m args
     | _ => .internalMethod o m args
   | .call a args => match c with
-    | .call a' to => match Nat.beq a a' with
-      | true => .call to args
+    | .call a' to more => match Nat.beq a a' with
+      | true => .call to (args ++ more)
       | false => .call a args
     | _ => .call a args
   | e => e

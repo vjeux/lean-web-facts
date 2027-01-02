@@ -12,6 +12,8 @@ A check of a page runs all the code that the page has. Most of that is a library
 
 React DOM 19.3.1 is the first one. Nothing here knows React: the same has to work for any script that many pages have.
 
+Since Jan 1 2027, 15:45, this is what the whole work is about. vjeux: "Can we refocus this whole workstream on proving everything in lean-facts that we need for javascript and react." So what is proved next about JavaScript is what React's functions use (the part "How much of React there is").
+
 ## Terms
 
 - **Library**: a script, or a part of one, whose text is known, such as `react-dom-client.production.js` of version 19.3.1.
@@ -50,6 +52,25 @@ On the same day, with a page that gets a name from a server (`answer()`), in all
 
 On the same day, with React 19.3.1 and React DOM 19.3.1 as npm has them, in Node 26.15.1: 347 `div` elements in each other, each with a text before the next one, in a new process. `renderToString` returns 346 of them, and throws no error. With 346 it returns all. React catches the error that the stack is full, and goes on with an empty stack, but sometimes at the wrong place. So the first sentence of FR8 is false for a tree that is too deep, and FR11 is a part of it.
 
+## How much of React there is
+
+Measured on Jan 1 2027 with React 19.3.1 in Node 26.15.1, by V8's own count of what runs. For a server, `node tests/react-dom/runs.js <node_modules>` renders 20,000 random trees of the kind that `ReactDom.html` describes, and with `components` behind it some with hooks, too. In a browser it was jsdom with 400 trees of that kind, each rendered, changed four times and taken away.
+
+| What is rendered | Functions with a name that run | Lines that run |
+|---|---|---|
+| on a server, trees without components | 53 of 192 | 1,163 |
+| on a server, with function components, hooks, `memo`, `forwardRef` and a context | 15 more | 204 more |
+| `react` and `react/jsx-runtime`, without components and with them | 4 and 15 | 38 and 81 |
+| in a browser, the first render of a tree without components | 139 | 2,067 |
+| in a browser, when that tree changes | 7 more | 415 more |
+| in a browser, with states, effects, refs, a context and clicks | 61 more | 938 more |
+
+**On a server five functions call each other:** `renderElement`, `renderNodeDestructive`, `retryNode`, `renderChildrenArray` and `renderNode`. The others are called by these and come back, or run once for a whole page. Seven have a loop with `for`, and three one with `for…in` over the properties of an element.
+
+**What they use of JavaScript:** `push` in 11 functions; `hasOwnProperty` by `call` in 5; `test` and `exec` of regular expressions; `charCodeAt`, `slice` and `toLowerCase` of a String; `splice`, `slice`, `indexOf` and `forEach` of an Array; `Map` and `Set` with `get`, `set`, `add`, `delete`, `clear` and `forEach`; `isNaN`; with components `bind` and `toString(32)`. In a browser `has` of a `Map`, `Object.keys`, `pop`, `delete` and `instanceof` come in addition.
+
+**What they ask of a page in a browser:** `createElement`, `createTextNode`, `appendChild`, `insertBefore`, `removeChild`, `setAttribute`, `removeAttribute`, `textContent`, `addEventListener`, `getRootNode`, `ownerDocument`, `nodeType` and `nodeName`.
+
 ## Verification plan
 
 | Req | Verification | Level |
@@ -59,14 +80,23 @@ On the same day, with React 19.3.1 and React DOM 19.3.1 as npm has them, in Node
 | FR4 | `theorem Facts.Exact.later_call` says it for a call that changes nothing; `def Facts.Exact.Skips` is the place where it is used; TODO a fact about `jsx` of React 19.3.1, and a page whose check uses it | proof, conformance |
 | FR5 | TODO | conformance |
 | FR6 | TODO a check that refuses a fact about another version | conformance |
-| FR7 | `def ReactDom.html` is the description of what a server writes, with `def Facts.escapeUnits` for a text (`theorem Facts.escapeText_units`: the same on the text of Lean), `lake exe react-dom-check html` holds it against React with random trees; TODO the same for events and states | conformance |
-| FR8 | TODO | proof |
+| FR7 | `def ReactDom.html` is the description of what a server writes, with `def Facts.escapeUnits` for a text (`theorem Facts.escapeText_units`: the same on the text of Lean), `lake exe react-dom-check html` holds it against React with random trees; `def ReactDom.Page.nodes` says which nodes a page has after the first render, `lake exe react-dom-check page` holds it against React in jsdom, and `lean/Example/ReactNodes.lean` has examples; `def ReactDom.Page.Root.render` says what React asks of the DOM in each render, `def ReactDom.Page.Op.on` what the DOM does then, `lake exe react-dom-check updates` holds both against React in jsdom, and `lean/Example/ReactUpdates.lean` has examples; `def ReactDom.Elements.jsx` and `def ReactDom.Elements.createElement` say which element React makes of some arguments, and `def ReactDom.Elements.nodeOf` what React DOM sees in it, and `def ReactDom.expand` which tree without components that is, when it's known what each component returns, and `lake exe react-dom-check elements` holds these against React with a call for each line of the two functions and with random ones; `def ReactDom.Hooks.useState` and its like say what each hook gives on a server and what it keeps, `def ReactDom.Hooks.renderWithHooks` how a component runs, again when it has set one of its states, and `lake exe react-dom-check hooks` holds them against React's own `renderWithHooks`; TODO the same for components, events and states | conformance |
+| FR8 | `theorem ReactDom.Server.renderToString_html`, the half without JavaScript: the functions of `ReactDom/Server.lean`, one for each of React DOM's that writes something for a tree without components, give `html` of every tree that is described; `lake exe react-dom-check functions <node_modules>` holds each of them against React's own; TODO that React's code does what these functions say, and what `jsx` and `createElement` say; TODO the theorem for a page's render function | proof, conformance |
 | FR9 | TODO | proof |
-| FR10 | `theorem Facts.Pieces.pieces_right`: when the check says yes to some plans, a real run gives for all data what the small program of these plans gives (DEC-3, DEC-4, without cells that change); TODO a function that calls itself, and one that pushes to an Array, each with its theorem for every tree, in `lean/Example` | proof |
-| FR11 | TODO | proof |
+| FR10 | `theorem Example.Recursion.render_prints`: for every tree, a call of a function that calls itself twice returns the tree's text. The kernel alone checks it, from the script's text on. `theorem Facts.Pieces.pieces_right`: when the check says yes to some plans, a real run gives for all data what the small program of these plans gives (DEC-3, DEC-4), with new objects, with cells that the piece changes, and for a piece that is a round of a loop; `theorem Example.NewObjects.page_prints`: functions that return objects that they have made, and hand one to another function, for every tree; `theorem Facts.Pieces.run_small` for the program as a person reads it; `theorem Facts.Pieces.Loaded.call_loaded` for every real call of a function of a loaded script, and `theorem Facts.Pieces.Loaded.call_put`: there is such a call for all data; TODO a function that pushes to an Array, and one with a loop, each with its theorem for every tree | proof |
+| FR11 | `def Example.Recursion.Tree.depth` and the length of `def Example.Recursion.Tree.html` are the conditions of `theorem Example.Recursion.render_right`, and its text says that a real engine has less room; TODO the same for React | proof |
 | FR12 | TODO | proof |
 
 ## Decision log
+
+### DEC-8 — What React does in a browser, in four parts
+
+1. **The first render:** which nodes the page has afterwards, as a plain function of the tree (`def ReactDom.Page.nodes`). Two texts beside each other are two nodes, and what was in the container before is gone.
+2. **A later render:** which of these nodes stay, and in which order React makes, moves and removes the others. What a visitor sees depends on it, since a field keeps its text and the focus only as long as its node stays. That every later render leaves the nodes of the last tree on the page, whatever was there before, is a theorem about this description alone.
+3. **Components:** their states, effects and refs, in React's order.
+4. **The proof** that React's code does what the description says, over the facts about the DOM's operations. It comes last, and needs pieces that change cells (DEC-4, DEC-5), since React changes its Fibers in place.
+
+The trees are those of the server's description. It leaves out what the DOM does in a way of its own for some elements: fields, scripts, styles, images and what belongs into the head. Proposed by the owner of this part, Jan 1 2027.
 
 ### DEC-1 — Loading first, then functions, then the description
 
@@ -77,6 +107,8 @@ Loading is the same for every app and needs no new kind of theorem, so it comes 
 The first theorem is about React alone, and each page's theorem about the page alone. They meet in one statement about a function `f` of the page:
 
 > From every real state in which `f` is, a call of `f` with values that stand for these properties comes back with a value that stands for this tree, and every cell that was there is as it was.
+
+In the description a component is an element of its own (`Node.component`), and `def ReactDom.expand` puts what it returns in its place. What a function returns can depend on its properties, and on where it is: on the value of each context there, and on the place from which `useId` makes its names (`structure ReactDom.Place`). It may not depend on anything else, and may not change anything that another component reads. A page with a component that does gets no theorem from this.
 
 That is the hypothesis about a component, and it has a name, so that it can be proved in any way: by a check of the component's code, by a proof in Lean, or as a result of a compiler. It is the same statement as for every other function that only returns something (DEC-4). First come components that read only their properties. Hooks come after them, each as a fact of its own: on a server `useState` returns the state at the beginning, `useContext` the value of the closest provider, `useMemo` what its function gives, `useEffect` nothing, and `useId` the next name.
 
@@ -105,7 +137,7 @@ The same form serves a function that calls itself, a function of a page that Rea
 
 ### DEC-5 — Data stand in cells that nobody changes
 
-The data of a theorem are a plain inductive type: a value without parts, an object with names, a list. A real value **stands for** such a thing when its object has exactly these properties, each with a value that stands for the part. What is the same object may be there twice.
+The data of a theorem are a plain inductive type: a value without parts, an object with names, a list. A real value **stands for** such a thing when its object has exactly these properties, each with a value that stands for the part. For a list it's an Array with exactly these elements, without a hole and without another property (`inductive Facts.Pieces.Stands`; `lean/Example/Data.lean` compares it with the Array that the standard's own operations make). What is the same object may be there twice.
 
 The cells of the data are no part of the small state, and none of them may be one that the piece changes. So they are as they were all the time, and nobody has to look at them again. An unknown of the small state is one of these values, and no step has looked at it. Where a piece needs to know more, it's taken apart where the piece begins: one run for each form that it can have, with an object in the small state whose parts are unknowns again. A piece can begin in the middle of a function, too. So nothing has to be replaced in the middle of a run.
 
@@ -122,7 +154,7 @@ A loop is a piece that begins with a round and ends with a call of itself. It's 
 ### DEC-7 — In which order
 
 1. A function that calls itself and returns a String, over objects with a fixed set of names: 15 lines of JavaScript, no list, no Array that changes. It needs the form of DEC-4 without cells that change.
-2. The same with pieces that are pushed to an Array.
+2. Functions that return new objects, and then pieces that are pushed to an Array.
 3. Children in an Array, with a loop.
 4. React's functions, from the leaves up.
 

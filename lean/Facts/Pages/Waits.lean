@@ -24,6 +24,10 @@ def Click.Same (src out : Source) : Prop :=
 /-- spec 030 FR13: what the check says yes to can stand for the given script, however often the visitor clicks. -/
 theorem Click.check_sound {src out : Source} (h : Pages.agrees (Click.pages.loadAll src) out = true) : Click.Same src out := Pages.agrees_sound h
 
+/-- A task at a port with another value for what it does, and its port at the address of an object. -/
+def letterWith {M : Ecma.Model} (l : Web.Letter M) (item port : Ecma.Value M) : Web.Letter M :=
+  { l with item, box := { l.box with port := match port with | .obj r => r | _ => l.box.port } }
+
 /-- The addresses of objects. -/
 def objectsOf {S : Ecma.Sorts} (vs : List (Ecma.Val S)) : List Ecma.Ref := vs.filterMap fun | .obj r => some r | _ => none
 
@@ -44,17 +48,20 @@ def Dom.Same (src out : Source) : Prop :=
 /-- spec 030 FR13: what the check says yes to can stand for the given script, whatever the visitor clicks and however often. -/
 theorem Dom.check_sound {src out : Source} (h : Pages.agrees (Dom.pages.loadAll src) out = true) : Dom.Same src out := Pages.agrees_sound h
 
-/-- A page from its HTML text in the engine of each browser. While it waits, what its host keeps has the tasks and the timers in it that wait, each with what it does, and the address of the
-document. A page can be clicked before it is loaded, and while a timer waits or is due, so it has more states than its script has. -/
+/-- A page from its HTML text in the engine of each browser. While it waits, what its host keeps has the tasks, the messages at the ports and the timers in it that wait, each with what it does,
+and the address of the document. A page can be clicked before it is loaded, and while a timer waits or is due, so it has more states than its script has. -/
 def Html.pages : Pages where
   mostStates := 256
   watch p hp := Html.watch p hp (Html.made p) rfl
   copies _ _ :=
-    { values := fun s => s.tasks.map (·.item) ++ s.parallel.map (·.item) ++ s.documents.map .obj
+    { values := fun s => s.tasks.map (·.item) ++ s.mail.map (·.item) ++ s.mail.map (fun l => .obj l.box.port) ++ s.parallel.map (·.item) ++ s.documents.map .obj
       withValues := fun vs s =>
-        let parallel := vs.drop s.tasks.length
+        let mail := vs.drop s.tasks.length
+        let ports := mail.drop s.mail.length
+        let parallel := ports.drop s.mail.length
         { s with
           tasks := (s.tasks.zip vs).map fun (t, item) => { t with item }
+          mail := (s.mail.zip (mail.zip ports)).map fun (l, item, port) => letterWith l item port
           parallel := (s.parallel.zip parallel).map fun (p, item) => { p with item }
           documents := objectsOf (parallel.drop s.parallel.length)
           ledger := { s.ledger with effects := [], errors := [] } }
@@ -66,6 +73,7 @@ def Html.pages : Pages where
           | .user => 3
           | .task after => mixHash 4 (hash after)
         let work := s.tasks.foldl (fun h t => mixHash h (mixHash (hash t.source) (hash t.made))) 5
+        let work := s.mail.foldl (fun h l => mixHash h (mixHash (hash l.made) (mixHash (hash l.box.enabled) (hash l.box.shipped)))) work
         let work := s.parallel.foldl (fun h p => mixHash h (mixHash (mixHash (hash p.source) (hash p.id)) (mixHash (hash p.since) (waits p.waiting)))) work
         mixHash work (mixHash (mixHash (hash s.clock) (hash s.made)) (mixHash (hash s.ledger.causes) (hash s.ledger.current)))
       taken := fun s => { s with ledger := { s.ledger with effects := [], errors := [] } } }

@@ -321,7 +321,7 @@ theorem EachLogsOne.named {alg : AlgId} : ∀ {fs : List (Name × Op M (State M)
 theorem logs_named {alg : AlgId} {fs : List (Name × Op M (State M))} {f : Op M (State M)} (h : named alg fs = some f) (each : EachLogsOne fs) : LogsOne f := each.named h
 
 theorem logs_noArgs : EachLogsOne (M := M) noArgs := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, .drawn, .drawn, .drawn, ?_, .waited _, trivial⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, .drawn, .drawn, .drawn, ?_, .waited _, trivial⟩
   · intro k σ s s' h
     unfold nextWork at h
     split at h
@@ -335,13 +335,17 @@ theorem logs_noArgs : EachLogsOne (M := M) noArgs := by
   · intro k σ s s' h; unfold hasAMicrotask at h; web_logs_nothing h
   · intro k σ s s' h; unfold dequeueAMicrotask at h; web_logs_nothing h
   · intro k σ s s' h; unfold leaveTheCause at h; web_logs_nothing h
-  · intro k σ s s' h; cases h; exact .none rfl rfl
+  · intro k σ s s' h
+    obtain ⟨ch, v, σ', h⟩ := h
+    obtain ⟨_, h⟩ := choose_valid.mp h
+    cases h; exact .none rfl rfl
+  · intro k σ s s' h; unfold theJustQueuedTask at h; web_logs_nothing h
   · intro k σ s s' h; cases h; exact .none rfl rfl
   · intro k σ s s' h; cases h; exact .none rfl rfl
   · intro k σ s s' h; cases h; exact .none rfl rfl
 
 theorem logs_oneArg (a : Value M) : EachLogsOne (oneArg a) := by
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, .startSteps _ _ _, ?_, ?_, ?_, ?_, .unsupported _, ?_, ?_, ?_, trivial⟩
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, .startSteps _ _ _, ?_, ?_, ?_, ?_, ?_, ?_, ?_, .unsupported _, ?_, ?_, ?_, ?_, trivial⟩
   · intro k σ s s' h; unfold hostReferences at h; web_logs_nothing h
   · intro k σ s s' h
     unfold garbageToTake at h
@@ -361,16 +365,21 @@ theorem logs_oneArg (a : Value M) : EachLogsOne (oneArg a) := by
     split at h
     · unfold enterTheCauses at h; web_logs_nothing h
     · exact False.elim h
+  · intro k σ s s' h; unfold runInParallel at h; web_logs_nothing h
   · intro k σ s s' h; unfold listOfBytes at h; web_logs_nothing h
   · intro k σ s s' h; unfold byteSequenceOf at h; web_logs_nothing h
   · intro k σ s s' h
     split at h
     · cases h; exact .none rfl rfl
     · exact False.elim h
+  · intro k σ s s' h; split at h <;> first | exact False.elim h | (cases h; exact .none rfl rfl)
+  · intro k σ s s' h; split at h <;> first | exact False.elim h | (cases h; exact .none rfl rfl)
+  · intro k σ s s' h; split at h <;> first | exact False.elim h | (cases h; exact .none rfl rfl)
   · intro k σ s s' h
     split at h
     · unfold takeTheFirstRunnableTask at h; web_logs_nothing h
     · exact False.elim h
+  · intro k σ s s' h; unfold isAProfileValid at h; web_logs_nothing h
   · intro k σ s s' h; split at h <;> first | exact False.elim h | (cases h; exact .none rfl rfl)
   · intro k σ s s' h; split at h <;> first | exact False.elim h | (cases h; exact .none rfl rfl)
   · intro k σ s s' h; split at h <;> first | exact False.elim h | (cases h; exact .none rfl rfl)
@@ -380,6 +389,8 @@ theorem logs_own {alg : AlgId} {args : List (Value M)} {f : Op M (State M)} (h :
   split at h
   · exact logs_noArgs.named h
   · exact (logs_oneArg _).named h
+  · refine logs_named h ⟨?_, trivial⟩
+    intro k σ s s' h; cases h; exact .none rfl rfl
   · refine logs_named h ⟨?_, .startSteps _ _ _, trivial⟩
     intro k σ s s' h; unfold appendToTaskQueue at h; web_logs_nothing h
   · refine logs_named h ⟨?_, trivial⟩
@@ -389,6 +400,10 @@ theorem logs_own {alg : AlgId} {args : List (Value M)} {f : Op M (State M)} (h :
     · exact False.elim h
     · cases h; exact .effect _ _ rfl rfl
   · exact logs_named h ⟨.waited _, trivial⟩
+  · refine logs_named h ⟨?_, trivial⟩
+    intro k σ s s' h; cases h; exact .none rfl rfl
+  · refine logs_named h ⟨?_, trivial⟩
+    intro k σ s s' h; unfold addToThePortMessageQueue at h; web_logs_nothing h
   · exact logs_named h ⟨.waited _, trivial⟩
   · refine logs_named h ⟨?_, trivial⟩
     intro k σ s s' h

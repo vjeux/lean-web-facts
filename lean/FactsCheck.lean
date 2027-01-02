@@ -1,5 +1,6 @@
 import Facts.Check.Answers
 import Facts.Check.Axioms
+import Facts.Check.Browsers
 import Facts.Check.Engines
 import Facts.Check.Names
 import Facts.Check.SameAnswers
@@ -17,7 +18,8 @@ With `--page html` the files are whole pages, each an HTML text with its scripts
 
 With `--page answers` the scripts get texts from `answer()`, as from a server, and have to show the same whatever these are. A no comes with answers that show a difference (spec 027 FR8).
 
-`lake exe facts-check named [--page print|button|dom|html|answers] <script.js> <other.js>…` is for the tests. The answer has to be yes for a file whose name begins with `same`, and no for the others.
+`lake exe facts-check named [--page print|button|dom|html|answers] <script.js> <other.js>…` is for the tests. The answer has to be yes for a file whose name begins with `same`, no for one with `other`, and for one with
+`covered` yes on the pages `dom` and `html`, and no on the others.
 
 `lake exe facts-check answers <page.js>…` asks of a page that gets texts from `answer()`, as from a server, whether some text leads to an error that nobody catches. It says that none does, or
 shows the texts that do, or says that it doesn't know (spec 027 FR6). With `--test` the name of a file begins with what it has to say: `never`, `breaks` or `unknown`.
@@ -31,8 +33,11 @@ shows the texts that do, or says that it doesn't know (spec 027 FR6). With `--te
 is `tests/profiles` of lean-web, and the prelude `crates/differential/src/prelude.js`. The page has to say what the engine says, or stop, but for the ones in the table of a file
 (`tests/engines.md`).
 
-`lake exe facts-check names <data.json>` prints `lean/Facts/Pages/Names.lean`, which says what browsers have that the pages don't: `data.json` is that of the npm package
-`@mdn/browser-compat-data`.
+`lake exe facts-check browsers [--long] <folder>` asks the page from HTML thousands of questions, and compares with what real browsers say (`tests/browsers`): it has to say what all of them
+say, or to stop. `browsers --join <posts> <folder>` makes the files of that folder from what the browsers have posted.
+
+`lake exe facts-check names <data.json> <names.txt>` prints `lean/Facts/Pages/Names.lean`, which says what browsers have that the pages don't: `data.json` is that of the npm package
+`@mdn/browser-compat-data`, and `names.txt` that of `tests/browsers`.
 
 `lake exe facts-check axioms [library…]` loads every module of each library (`Facts` and `Example` when none is named) and fails when a theorem or a definition rests on an axiom
 other than `propext`, `Quot.sound` and `Classical.choice`, when a definition that a theorem's statement speaks of is `implemented_by`, `extern` or `partial`, and when a module
@@ -80,14 +85,24 @@ where
       let answers ← (loaded.map fun l => Task.spawn fun _ => answerOf l out).mapM fun t => IO.wait t
       return (answers.all (·.1), ", ".intercalate (answers.map (·.2)))
 
-/-- Compares scripts with the first one. In a test the name of a file says what the answer has to be. -/
+/-- What the name of a test says that the answer has to be on a page. `covered` is for a script that writes something else which the next text covers before the task ends. Where each text is logged,
+that is another log. Where one sees the document while the page waits, nobody sees it. -/
+def hasToBeTheSame (page path : String) : Option Bool :=
+  let name := (path.splitOn "/").getLastD path
+  match name.startsWith "same", name.startsWith "other", name.startsWith "covered" with
+  | true, _, _ => some true
+  | _, true, _ => some false
+  | _, _, true => some (page == "dom" || page == "html")
+  | _, _, _ => none
+
+/-- Compares scripts with the first one. In a test the name of a file says what the answer has to be (`hasToBeTheSame`). -/
 def compare (page first : String) (others : List String) (isTest : Bool) : IO UInt32 := do
   let some answer := pageNamed page | IO.eprintln s!"no page {page}: there are print, button, dom, html and answers"; return 2
   let answer := answer (Source.ofString (← IO.FS.readFile first))
   let mut bad := 0
   for path in others do
     let (isSame, says) ← answer (Source.ofString (← IO.FS.readFile path))
-    let isRight := if isTest then isSame == ((path.splitOn "/").getLastD path).startsWith "same" else isSame
+    let isRight := if isTest then hasToBeTheSame page path == some isSame else isSame
     unless isRight do bad := bad + 1
     IO.println s!"{if isTest && !isRight then "WRONG: " else ""}{path}: {if isTest then (says.splitOn "\n").headD "" else says}"
     (← IO.getStdout).flush
@@ -110,7 +125,8 @@ def usage : String :=
   "usage: facts-check same [--page print|button|dom|answers] <before.js> <after.js>…\n       facts-check same --page html <before.html> <after.html>…\n" ++
   "       facts-check named [--page print|button|dom|html|answers] <script.js> <other.js>…\n       facts-check answers [--test] <page.js>…\n" ++
   "       facts-check written <page.js>…\n" ++
-  "       facts-check stops [--page html] <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check names <data.json>\n" ++
+  "       facts-check stops [--page html] <file.js>…\n       facts-check engines [--long] <known.md> <folder> <prelude.js>\n       facts-check browsers [--long] <folder>\n" ++
+  "       facts-check names <data.json> <names.txt>\n" ++
   "       facts-check axioms [library…]\n       facts-check specs [folder] [library…]"
 
 def run (args : List String) : IO UInt32 := do
@@ -126,7 +142,10 @@ def run (args : List String) : IO UInt32 := do
   | "stops" :: files => Engines.checkBrowser budget files
   | ["engines", table, folder, prelude] => Engines.check table folder prelude budget false
   | ["engines", "--long", table, folder, prelude] => Engines.check table folder prelude budget true
-  | ["names", data] => Names.write data
+  | ["browsers", folder] => Browsers.check folder false
+  | ["browsers", "--long", folder] => Browsers.check folder true
+  | ["browsers", "--join", posts, folder] => Browsers.join posts folder
+  | ["names", data, lists] => Names.write data lists
   | "axioms" :: libraries => Check.Axioms.check libraries
   | "specs" :: folder :: libraries => Check.Specs.check folder libraries
   | ["specs"] => Check.Specs.check "specs" []

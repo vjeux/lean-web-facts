@@ -1,5 +1,6 @@
 import Facts.Pages.Document
 import Facts.Pages.Page
+import Facts.Pages.Differences
 import Run.Interfaces
 
 /-!
@@ -35,11 +36,11 @@ def tableFor (interface : Name) : Name := n%"Dom.NamesOf." * 2 ^ (8 * interface.
 /-- The elements of this page are `Element`s and nothing more, so that one has the names of all kinds of elements, but for those that a `Node` has for all of them. -/
 def tables : List (Name × List (Lit × Lit)) :=
   let above := (Names.ofInterfaces.filter fun (i, _) => [n%"Node", n%"EventTarget"].contains i).flatMap fun (_, s) => BuiltIns.namesIn s
-  Names.ofInterfaces.map fun (i, s) =>
+  Differences.names.map fun (i, names) =>
     let more := match Nat.beq i n%"Element" with
       | true => Page.namesOfElements.filter fun n => !above.contains n
       | false => []
-    (tableFor i, BuiltIns.tableOf (BuiltIns.namesIn s ++ more))
+    (tableFor i, BuiltIns.tableOf (names ++ more))
 
 def marks : List Alg := Names.ofInterfaces.map fun (i, _) => operation (tableFor i) [] [Page.stop 1]
 
@@ -103,18 +104,27 @@ def getOfTheWindow : Alg := BuiltIns.completing n%"Dom.GetOfTheWindow" [n%"O", n
   .if_ 2 isKnownAboveTheWindow [.return_ 0x0201 (.returnIfAbrupt (.internalMethod (.field (v n%"O") n%"Prototype") n%"Get" [v n%"P", v n%"Receiver"]))] [],
   Page.stop 3]
 
+/-- [[DefineOwnProperty]] of the window. An index is a frame of the page, and none can be made (HTML §7.2.3.6): a browser says that it has done so, or that it hasn't. -/
+def definePropertyOfTheWindow : Alg := BuiltIns.completing n%"Dom.DefineOwnPropertyOfTheWindow" [n%"O", n%"P", n%"Desc"] [
+  .if_ 1 (.is (.call n%"IsAnArrayIndex" [v n%"P"]) yes) [Page.stop 0x0101] [],
+  .return_ 2 (.returnIfAbrupt (.call n%"OrdinaryDefineOwnProperty" [v n%"O", v n%"P", v n%"Desc"]))]
+
+/-- [[PreventExtensions]] of the window, which does nothing (HTML §7.2.3.4). -/
+def preventExtensionsOfTheWindow : Alg := BuiltIns.completing n%"Dom.PreventExtensionsOfTheWindow" [n%"O"] [.return_ 1 no]
+
 /-- [[SetPrototypeOf]] of the window. In a browser its prototype can't be changed. -/
 def setPrototypeOfTheWindow : Alg := BuiltIns.completing n%"Dom.SetPrototypeOfTheWindow" [n%"O", n%"V"] [Page.stop 1, .return_ 2 no]
 
-/-- The guard of an object that the IDL has made for an interface or a namespace, and its mark. What lean-web's texts declare there, and not every browser has, goes: then it is a name that
-browsers have and this page hasn't. -/
+/-- The guard of an object that the IDL has made for an interface or a namespace, and its mark. What lean-web's texts declare there, and not every browser has in the same way, goes: then it is a
+name that browsers have and this page hasn't. -/
 def guardObject (p : StepPath) (o identifier : Expr) : List Notation.Step :=
   BuiltIns.setMethods p o [(n%"GetOwnProperty", getOwnProperty), (n%"OwnPropertyKeys", ownPropertyKeys)] ++
   Names.ofInterfaces.mapIdx (fun i (interface, _) =>
-    let gone := (Names.lacking.filter (·.1 == interface)).flatMap fun (_, s) => BuiltIns.namesIn s
+    let gone := ((Names.lacking ++ Differences.members).filter (·.1 == interface)).flatMap fun (_, s) => BuiltIns.namesIn s
     .if_ (p * 65536 + i) (.is identifier (str (Utf16.ofString (Name.toString interface))))
       (.act ((p * 65536 + i) * 256 + 1) .setInternalMethod [o, .lit (.field namesSlot), .lit (.algorithm (tableFor interface))] ::
-        gone.mapIdx fun j name => .if_ ((p * 65536 + i) * 65536 + j) (.pred .hasOwnProperty [o, str name]) [.act (((p * 65536 + i) * 65536 + j) * 256) .removeOwnProperty [str name, o]] []) [])
+        gone.mapIdx fun j name => .if_ ((p * 65536 + i) * 65536 + j) (.pred .hasOwnProperty [o, str name]) [.act (((p * 65536 + i) * 65536 + j) * 256) .removeOwnProperty [str name, o]] []) []) ++
+  [.if_ (p * 65536 + 65535) (.isOneOf identifier (Differences.withAnotherAbove.map str)) (BuiltIns.setMethods (p * 65536 + 65535) o [(Differences.hasAnotherAbove, Page.dontKnow)]) []]
 
 /-- `Dom.Guard ( _realm_ )`: what the IDL has made for its interfaces and namespaces stops where a script asks it for more, and so do the built-in objects (`BuiltIns`). -/
 def guardAll : Alg := operation n%"Dom.Guard" [n%"realm"] ([
@@ -130,16 +140,23 @@ def guardAll : Alg := operation n%"Dom.Guard" [n%"realm"] ([
   ((BuiltIns.namesIn Names.lackingGlobals).mapIdx fun i name => .if_ (0x0400 + i) (.pred .hasOwnProperty [v n%"global", str name]) [
     .act (0x040000 + i) .removeOwnProperty [str name, v n%"global"]] []) ++
   BuiltIns.setMethods 5 (v n%"global") [(n%"GetOwnProperty", getOwnPropertyOfTheWindow), (n%"OwnPropertyKeys", ownPropertyKeys), (n%"Set", setOfTheWindow),
-    (n%"HasProperty", hasPropertyOfTheWindow), (n%"Get", getOfTheWindow), (n%"SetPrototypeOf", setPrototypeOfTheWindow), (Page.isGlobal, Page.dontKnow)] ++ [
+    (n%"HasProperty", hasPropertyOfTheWindow), (n%"Get", getOfTheWindow), (n%"SetPrototypeOf", setPrototypeOfTheWindow), (n%"DefineOwnProperty", definePropertyOfTheWindow),
+    (n%"PreventExtensions", preventExtensionsOfTheWindow), (Page.isGlobal, Page.dontKnow)] ++ [
   .return_ 6 unused])
 
 /-- What a window says of how the page was opened: whether it is in a frame of another page, and who opened it. -/
 def ofHowItWasOpened : List Name := [n%"get Window.top", n%"get Window.parent", n%"get Window.opener", n%"get Window.frameElement"]
 
 /-- Steps that answer here although they can't know: what depends on where the page is, how it was opened, and when, and the words of an engine. They are left out, so a run stops there.
+Which element has the focus is one of these, since a click gives it to a button in some browsers and not in others.
 `ASyntaxErrorAt` is the error for a handler in the markup whose text is no program, and with the syntax of a later edition it can be one (`BuiltIns.mustBeAProgram`). -/
 def unknowable : List Name := Page.ofTheVisitor ++ ofHowItWasOpened ++ [n%"get Document.URL", n%"get Document.documentURI", n%"get Node.baseURI", n%"get Document.characterSet",
-  n%"get Document.charset", n%"get Document.inputEncoding", n%"get Event.timeStamp", n%"get DOMException.message", n%"ASyntaxErrorAt"]
+  n%"get Document.charset", n%"get Document.inputEncoding", n%"get WindowOrWorkerGlobalScope.origin", n%"get WindowOrWorkerGlobalScope.isSecureContext",
+  n%"get WindowOrWorkerGlobalScope.crossOriginIsolated", n%"get DocumentOrShadowRoot.activeElement", n%"get Event.timeStamp", n%"get DOMException.message", n%"ASyntaxErrorAt"]
+
+/-- What lean-web has steps for since December 2026, and nobody has asked browsers about yet: a document that a script writes into or opens again, and the map that says where modules are. A run
+stops there. -/
+def notCompared : List Name := [n%"Document.write", n%"Document.writeln", n%"Document.open", n%"Document.close", n%"CreateAnImportMapParseResult"]
 
 /-- The name of a window is given by who opens it, or by a page that was there before, until a script of this page gives it another one. -/
 def theNameOf (window : Expr) : Expr :=
@@ -156,10 +173,7 @@ alone. -/
 def otherEvents : Cond :=
   .not (.or [.is (.field (v n%"listener") n%"type") (str u%"click"), .and [.is (.field (v n%"listener") n%"type") (str u%"abort"), .hasSlot (v n%"eventTarget") n%"AbortSignal"]])
 
-/-- An algorithm with some steps before its own. -/
-def before (steps : List Notation.Step) (a : Alg) : Alg := match a.body with
-  | .steps own => { a with body := .steps (steps ++ own) }
-  | _ => a
+open Differences (before)
 
 /-- “the result of creating a simple exception” (Web IDL §3.14.3), with a message that is the engine's: an error as the machine makes its own (`Page.tell`). -/
 def createASimpleException : Alg := operation n%"CreateASimpleException" [n%"T"] [
@@ -170,12 +184,16 @@ def createASimpleException : Alg := operation n%"CreateASimpleException" [n%"T"]
 /-- The message that the engine gives a DOMException. No script gets it: the getter stops (`unknowable`). -/
 def messageOfTheEngine : Alg := operation n%"AnImplementationDefinedMessage" [] [.return_ 1 (.lit (.enum n%"engine"))]
 
+/-- `UnsafeSharedCurrentTime ( )`: “the unsafe current time of the monotonic clock” (High Resolution Time §4). Nobody is told the time here: what would say it to a script is left out
+(`unknowable`), and what only notes it, as an event does when it is made, notes 0. -/
+def noTime : Alg := operation n%"UnsafeSharedCurrentTime" [] [.return_ 1 (.lit (.math 0 1))]
+
 /-- The texts' program, as far as this page knows what it says. -/
 def asFarAsKnown (P : Notation.Program) : Notation.Program :=
-  let P := Page.asFarAsKnown (P.leave unknowable)
+  let P := Differences.asFarAsKnown (Page.asFarAsKnown (P.leave (unknowable ++ notCompared ++ Differences.unsaid)))
   let other (a : Alg) (algs : NameMap Alg) := algs.modify (fun b => { b with body := a.body }) a.id
-  { P with algs := other createASimpleException (other messageOfTheEngine ((P.algs.modify (before [.if_ 0 otherEvents [Page.stop 0x0100] []]) n%"AddAnEventListener").modify
-      (before asksForTheName) n%"get Window.name")) }
+  { P with algs := other noTime (other createASimpleException (other messageOfTheEngine ((P.algs.modify (before [.if_ 0 otherEvents [Page.stop 0x0100] []]) n%"AddAnEventListener").modify
+      (before asksForTheName) n%"get Window.name"))) }
 
 /-! ## What the texts leave to the page -/
 
@@ -261,10 +279,13 @@ def textsWithout (fills algs : List Name) (more : List Name := []) : List Notati
   (Run.Interfaces.webs.filter (hasOneOf ([n%"MapOf", n%"CreateAnInterfaceObject", n%"Dispatch", n%"PrepareToRunScript", n%"URLParser", n%"UTF8Encode"] ++ more))).map fun p =>
     { p with fills := p.fills.filter (fun a => !fills.contains a.id), algs := .ofSorted (p.algs.toList.filter fun (id, _) => !algs.contains id) }
 
+/-- What HTML says of a click on its elements (§8.1.8.3). The pages have steps of their own for that, which stop for an element that does something by itself. -/
+def ofAClick : List Name := [n%"activation behavior of html", n%"legacy-pre-activation behavior of html", n%"legacy-canceled-activation behavior of html"]
+
 /-- What these texts say, as the page with the DOM has it. HTML queues a task that fires an event for each
 promise that is rejected without a handler, and fires one for an exception that nothing catches. This page has its own steps for both (`Page.tracker`, `reportAnException`), since it stops
 where a script listens to these events. -/
-def texts : List Notation.Program := textsWithout [Page.tracker.id] [n%"ReportAnException"]
+def texts : List Notation.Program := textsWithout [Page.tracker.id] (n%"ReportAnException" :: ofAClick)
 
 /-- What these texts say that an agent has from the start: each is an operation that gives an Agent Record what it lacks of that. -/
 def ofAnAgent : List Name := Run.Interfaces.ofAnAgent.filter fun a => texts.any (·.algs.contains a)
@@ -275,7 +296,7 @@ def openAlg : Alg := operation n%"Dom.Open" [] <| (ofAnAgent.mapIdx fun i a => .
   .let_ 4 n%"realm" (.field (v n%"context") n%"Realm"),
   .let_ 5 n%"document" (.field (.field (v n%"realm") n%"GlobalObject") n%"associated Document"),
   .perform 6 (.call n%"KeepTheDocument" [v n%"document"]),
-  .act 7 .pushContext [v n%"context"],
+  .act 7 .pushContext [v n%"context"]] ++ Differences.becomesOne 0x0701 (v n%"document") ++ [
   .perform 8 (.call n%"Dom.MakeTheTree" [v n%"document"]),
   .perform 9 (.call n%"Dom.Guard" [v n%"realm"]),
   Page.startsTheList 0x0901,
@@ -291,7 +312,7 @@ def visitAlg : Alg := operation n%"Dom.Visit" [n%"realm", n%"sourceText"] [
 /-! ## The program -/
 
 /-- What this page takes from lean-web's shell: what the texts here ask of those that nobody has written yet. -/
-def ofTheShell : List Name := [n%"Idl.NewRealm", n%"Idl.GiveADocument", n%"Idl.GiveANavigable", n%"a new policy container", n%"Idl.IsNotIsolated", n%"Idl.EventHandlerOf", n%"IsFullyActive", n%"TheBodyElement", n%"ImpliedDocument",
+def ofTheShell : List Name := [n%"Idl.NewRealm", n%"Idl.GiveADocument", n%"Idl.GiveANavigable", n%"a new policy container", n%"Idl.IsNotIsolated", n%"IsFullyActive", n%"TheBodyElement", n%"ImpliedDocument",
   n%"get Window.document", n%"initial Window of the shell", n%"TheSettingsObjectsOf", n%"NotifyAboutRejectedPromises", n%"TryToUpgradeAnElement", n%"IsAValidCustomElementName",
   n%"LookUpACustomElementRegistry", n%"LookUpACustomElementDefinition", n%"SetAnEventHandlerIDLAttribute", n%"TheValueOfAnEventHandlerIDLAttribute", n%"IsUrlPotentiallyTrustworthy",
   n%"RelativeHighResolutionCoarseTime", n%"CurrentHighResolutionTime", n%"GetTrustedTypeCompliantAttributeValue",
@@ -300,7 +321,7 @@ def ofTheShell : List Name := [n%"Idl.NewRealm", n%"Idl.GiveADocument", n%"Idl.G
 
 def page : Notation.Program where
   algs := .ofEntries ((Run.Interfaces.shell.algs.toList.filter fun (id, _) => ofTheShell.contains id) ++
-    (BuiltIns.algs ++ Page.algsOfDeclarations ++ [hasPropertyOfTheWindow, getOfTheWindow, mayBeAnElement] ++ marks ++ console.algs ++ [openAlg, visitAlg, click, runTheScript, makeTheTree, guardAll, getOwnProperty, ownPropertyKeys, getOwnPropertyOfTheWindow, setOfTheWindow, setPrototypeOfTheWindow, reportAnException,
+    (BuiltIns.algs ++ Page.algsOfDeclarations ++ Differences.algs ++ [hasPropertyOfTheWindow, getOfTheWindow, mayBeAnElement] ++ marks ++ console.algs ++ [openAlg, visitAlg, click, runTheScript, makeTheTree, guardAll, getOwnProperty, ownPropertyKeys, getOwnPropertyOfTheWindow, setOfTheWindow, setPrototypeOfTheWindow, definePropertyOfTheWindow, preventExtensionsOfTheWindow, reportAnException,
       noBehaviorOfHTML n%"activation behavior of html", noBehaviorOfHTML n%"legacy-pre-activation behavior of html",
       noBehaviorOfHTML n%"legacy-canceled-activation behavior of html",
       makesAnEvent n%"new UIEvent", makesAnEvent n%"new MouseEvent", makesAnEvent n%"new PointerEvent", Page.dontKnow,
@@ -324,7 +345,7 @@ def declaresOneOf (names : List String) (all : List Web.Idl.Definition) : Bool :
   all.any fun | .holder part => !part.isPartial && names.any fun name => part.identifier.is (Run.Interfaces.textOfString name) | _ => false
 
 /-- What these texts declare, and the class of a click. -/
-def fragments : Web.Idl.Fragments := clicks ++ (Web.Gen.Latest.declared.filter (declaresOneOf ["DOMException", "Event", "Window", "URL", "TextEncoder"])).flatten
+def fragments : Web.Idl.Fragments := clicks ++ Differences.documents ++ (Web.Gen.Latest.declared.filter (declaresOneOf ["DOMException", "Event", "Window", "URL", "TextEncoder"])).flatten
 
 /-- ES2026 with Annex B, as an engine has it, the texts of the web, and the page. -/
 def linked (es : Notation.Program) : Option Notation.Program :=
@@ -376,7 +397,7 @@ def clicked (elements : List Ref) : Host.Choice → Option Ref
 def allClicks (elements : List Ref) : List Host.Choice := elements.zipIdx.map fun (_, n) => .userEvent (.click (toString n))
 
 /-- Nothing is left to do but to wait for the visitor. -/
-def isQuiet (s : Web.State M) : Bool := s.tasks.isEmpty && s.microtasks.isEmpty && s.parallel.isEmpty && !s.registered && decide (s.turn = .nothing)
+def isQuiet (s : Web.State M) : Bool := s.tasks.isEmpty && s.mail.isEmpty && s.microtasks.isEmpty && s.parallel.isEmpty && !s.registered && decide (s.turn = .nothing)
 
 /-- `Dom.TheElementThatIsClicked ( )`: the page waits until the visitor clicks an element. It stops where something else could happen meanwhile, a timer or the answer to a
 request. -/
