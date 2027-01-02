@@ -77,7 +77,7 @@ def someNumber : Gen Binary64 := do
   | _ => return .ofRat (← below 100 : Nat)
 
 def tags : List Units := ["div", "span", "p", "a", "b", "ul", "li", "pre", "listing", "br", "hr", "area", "col", "wbr", "table", "tbody", "tr", "td", "h1", "g", "path", "label", "video",
-  "custom", "Main", "x:y", "x_y", "x.y", "a1"]
+  "button", "custom", "Main", "x:y", "x_y", "x.y", "a1"]
 
 def names : List Units := (["className", "id", "tabIndex", "dir", "role", "viewBox", "width", "height", "src", "href", "action", "formAction", "defaultValue", "defaultChecked", "innerHTML",
   "suppressContentEditableWarning", "suppressHydrationWarning", "ref", "autoFocus", "multiple", "muted", "xlinkHref", "contentEditable", "spellCheck", "draggable", "value", "autoReverse",
@@ -105,7 +105,8 @@ def someAttributes (tag : Units) : Gen (List (Units × Value)) := do
   let same ← if (← below 4) == 0 then some <$> oneOf together else pure none
   let mut out := []
   for i in [0:← below 4] do
-    let name : Units ← if i == 0 && tag == ("a" : Units) && (← flag) then pure ("href" : Units) else if (← below 20) == 0 then someText else match same with
+    let name : Units ← if i == 0 && tag == ("a" : Units) && (← flag) then pure ("href" : Units) else if tag == ("button" : Units) && (← flag) then oneOf (ofForm.map fun (s : String) => (s : Units))
+      else if (← below 20) == 0 then someText else match same with
       | some names => if (← below 4) == 0 then oneOf ReactDom.Try.names else oneOf names
       | none => oneOf names
     let value ← someValue name

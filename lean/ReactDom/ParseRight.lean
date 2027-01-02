@@ -759,7 +759,8 @@ theorem takes_piece : ∀ (t : Tree) (after : Bool) {o : Open} {os : List Open},
     unfold Tree.fits at fits; unfold piece nodes
     simp only [Bool.and_eq_true, beq_iff_eq] at fits
     obtain ⟨⟨⟨⟨small_, into⟩, kept⟩, inner⟩, line⟩ := fits
-    rw [small_]
+    -- (of a button, whose attributes a server writes in another order, nothing is said here)
+    rw [small_, Server.ordered_other fun e => by rw [e] at into; simp [comesInto, show isOneOf ("button" : Units) unread = true from by decide] at into]
     obtain ⟨as, starts, is⟩ := reads_start valid small_ plain kept o os
     have begins : (("<" : Units) ++ tag ++ ps.flatMap fun a => attributeOf tag a.1 a.2).head? = some 0x3C := rfl
     have attributes (proper : (Tree.element tag key ps content).Proper) (h : (Tree.element tag key ps content).hasSameAttributes = true) : as = attributesOf tag ps := by

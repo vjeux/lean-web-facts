@@ -375,7 +375,13 @@ const play = (things, events) => {
         root = hydrateRoot(container, of(rest[0]), options);
         return;
       }
-      case "click": { const node = at("click", rest[0]); return rest[1] ? node?.click() : byPerson(node, new window.MouseEvent("click", { bubbles: true, cancelable: true })); }
+      case "click": {
+        const node = at("click", rest[0]);
+        if (rest[1]) return node?.click();
+        // a person hits nothing at a button that is disabled, nor at what is in it: so Chrome 159 and Firefox 162 do it
+        if (!node?.closest("button[disabled]")) byPerson(node, new window.MouseEvent("click", { bubbles: true, cancelable: true }));
+        return;
+      }
       // another event of the DOM. A node that is named as `relatedTarget` is where the pointer or the focus comes from.
       case "fire": {
         const [k, name, isBubbling, from] = rest, Event = /^mouse/.test(name) ? window.MouseEvent : /^key/.test(name) ? window.KeyboardEvent : /^focus/.test(name) ? window.FocusEvent : window.Event;

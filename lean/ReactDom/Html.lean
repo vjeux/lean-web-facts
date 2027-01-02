@@ -241,6 +241,13 @@ def beginsWithLine : Tree → Bool
   | .text (u :: _) => u == 0x0A
   | _ => false
 
+/-- What a button says to the form around it. -/
+def ofForm : List String := ["name", "formAction", "formEncType", "formMethod", "formTarget"]
+
+/-- The properties of an element in the order in which they are written. Of a button those for its form come last, lines 1213 and 574. -/
+def ordered {α : Type} (tag : Units) (properties : List (Units × α)) : List (Units × α) :=
+  if tag == ("button" : Units) then properties.filter (!isOneOf ·.1 ofForm) ++ ofForm.flatMap fun (name : String) => properties.filter (·.1 == (name : Units)) else properties
+
 mutual
 /-- What a tree adds to the text, and whether that ends with a text. `afterText` says whether what was before it did. -/
 def piece (afterText : Bool) : Tree → Units × Bool
@@ -250,7 +257,7 @@ def piece (afterText : Bool) : Tree → Units × Bool
   | .fragment _ content => piece afterText content
   | .list items => pieces afterText items
   | .element tag _ attributes content =>
-    let start : Units := ("<" : Units) ++ tag ++ attributes.flatMap fun a => attributeOf tag a.1 a.2
+    let start : Units := ("<" : Units) ++ tag ++ (ordered tag attributes).flatMap fun a => attributeOf tag a.1 a.2
     if isOneOf tag voidTags then (start ++ ("/>" : Units), false)
     else
       -- line 1764: the parser takes the first line break away
@@ -278,7 +285,7 @@ def isValidTag : Units → Bool
   | u :: us => (isUpper u || isLower u) && us.all fun u => isUpper u || isLower u || isDigit u || u == 0x3A || u == 0x5F || u == 0x2E || u == 0x2D
 
 /-- Tags that React treats in a way that isn't described yet: what belongs into the head, what loads something, and what a form keeps. -/
-def notYet : List String := ["title", "link", "script", "style", "meta", "img", "html", "head", "body", "select", "option", "textarea", "input", "button", "form", "object",
+def notYet : List String := ["title", "link", "script", "style", "meta", "img", "html", "head", "body", "select", "option", "textarea", "input", "form", "object",
   "menuitem", "noscript", "svg", "math", "foreignObject", "picture"]
 
 /-- No custom element either: React writes their attributes as they are, line 1946. -/
@@ -289,13 +296,16 @@ def isPlainAttribute (name : Units) (value : Value) : Bool :=
   name != ("children" : Units) && name != ("dangerouslySetInnerHTML" : Units) && name != ("style" : Units) &&
     (!isOneOf name (positives ++ numbers) || value.isNumeric)
 
+/-- A function that runs when the form around a button is sent. React writes a script for it (line 561), which isn't described. -/
+def isCalled (tag name : Units) (value : Value) : Bool := tag == ("button" : Units) && name == ("formAction" : Units) && value.isCode
+
 mutual
 /-- Whether `html` speaks of a tree: of one without the tags and attributes that are missing here. An element without an end has no content, or *null* or *undefined* (line 815). -/
 def Tree.isDescribed : Tree → Bool
   | .nothing | .bool _ | .text _ | .number _ => true
   | .fragment _ content => content.isDescribed
   | .list items => areDescribed items
-  | .element tag _ attributes content => isPlainTag tag && attributes.all (fun a => isPlainAttribute a.1 a.2) && decide (attributes.map (·.1)).Nodup &&
+  | .element tag _ attributes content => isPlainTag tag && attributes.all (fun a => isPlainAttribute a.1 a.2 && !isCalled tag a.1 a.2) && decide (attributes.map (·.1)).Nodup &&
     (!isOneOf tag voidTags || content matches .nothing) && content.isDescribed
 def areDescribed : List Tree → Bool
   | [] => true

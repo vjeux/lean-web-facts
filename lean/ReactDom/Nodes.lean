@@ -165,13 +165,16 @@ def isAttributeOnPage (name : Units) (value : Value) : Bool :=
   | .code => !isOneOf name ["ref", "action", "formAction"]
   | _ => !isOneOf name ["ref", "is"]
 
+/-- React focuses a button with `autoFocus` when it's on the page, line 9203, and that isn't described. -/
+def isFocused (tag name : Units) (value : Value) : Bool := tag == ("button" : Units) && name == ("autoFocus" : Units) && value.isTrue
+
 mutual
 /-- Whether `nodes` speaks of a tree that `html` speaks of. -/
 def _root_.ReactDom.Tree.isOnPage : Tree → Bool
   | .nothing | .bool _ | .text _ | .number _ => true
   | .fragment _ content => content.isOnPage
   | .list items => areOnPage items
-  | .element tag _ attributes content => !isOneOf (tag.map small) notOnPage && attributes.all (fun a => isAttributeOnPage a.1 a.2) && content.isOnPage
+  | .element tag _ attributes content => !isOneOf (tag.map small) notOnPage && attributes.all (fun a => isAttributeOnPage a.1 a.2 && !isFocused tag a.1 a.2) && content.isOnPage
 def areOnPage : List Tree → Bool
   | [] => true
   | t :: ts => t.isOnPage && areOnPage ts

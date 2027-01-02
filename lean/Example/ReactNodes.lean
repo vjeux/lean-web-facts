@@ -48,4 +48,17 @@ def isSpokenOf (t : Tree) : Bool := t.isDescribed && t.isOnPage
 #guard !isSpokenOf (element "SELECT" [] .nothing)
 #guard !isSpokenOf (element "p" [("ref", .code)] .nothing)
 
+/-! ## A button -/
+
+def button (attributes : List (String × Value)) : Tree := element "button" attributes (text "ok")
+def forForm : List (String × Value) := [("formTarget", .text "e"), ("name", .text "a"), ("type", .text "submit"), ("formAction", .text "/b"), ("disabled", .bool true), ("onClick", .code)]
+-- on a page it's an element as any other. A server writes what it says to its form after all others, in an order of its own
+#guard page (button forForm) = "<button formtarget='e' name='a' type='submit' formaction='/b' disabled=''>ok</button>"
+#guard Facts.Source.toText (html (button forForm)) = "<button type=\"submit\" disabled=\"\" name=\"a\" formAction=\"/b\" formTarget=\"e\">ok</button>"
+#guard Facts.Source.toText (html (button [("formMethod", .text "c"), ("formEncType", .text "d")])) = "<button formEncType=\"d\" formMethod=\"c\">ok</button>"
+#guard Facts.Source.toText (html (element "b" [("name", .text "a"), ("title", .text "c")] .nothing)) = "<b name=\"a\" title=\"c\"></b>"
+-- but React focuses one with `autoFocus`, and when a function runs for its form, a server writes a script
+#guard isSpokenOf (button forForm) && isSpokenOf (button [("autoFocus", .bool false)]) && !isSpokenOf (button [("autoFocus", .bool true)])
+#guard !(button [("formAction", .code)]).isDescribed && (element "b" [("formAction", .code)] .nothing).isDescribed
+
 end Example.ReactNodes
