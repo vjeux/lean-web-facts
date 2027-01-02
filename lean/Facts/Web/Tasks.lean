@@ -40,6 +40,39 @@ theorem takeParallel_map (id : Nat) : ∀ ps : List (Web.Parallel M),
       simp only [ih]
       cases Web.takeParallel id ps <;> rfl
 
+theorem takeLetter_map : ∀ (i : Nat) (ls : List (Web.Letter M)), Web.takeLetter i (ls.map F.letter) = (Web.takeLetter i ls).map fun p => (F.letter p.1, p.2.map F.letter)
+  | _, [] => by simp only [List.map_nil, Web.takeLetter]; rfl
+  | 0, l :: ls => rfl
+  | n + 1, l :: ls => by
+    have ih := takeLetter_map n ls
+    simp only [List.map_cons, Web.takeLetter, ih]
+    cases Web.takeLetter n ls <;> rfl
+
+/-- Which task of a port goes first is a question about which ports are the same one, and so the addresses have to be told apart. -/
+theorem goesBefore_val (alone : ∀ r, F.shared r = false) (a b : Web.Mailbox) : Web.State.goesBefore (F.mailbox a) (F.mailbox b) = Web.State.goesBefore a b := by
+  have same : Nat.beq (F.addr a.port) (F.addr b.port) = Nat.beq a.port b.port := by
+    rw [Bool.eq_iff_iff, Nat.beq_eq, Nat.beq_eq]
+    exact ⟨F.addr_alone (alone b.port), congrArg _⟩
+  show (Nat.beq (F.addr a.port) (F.addr b.port) || _) = (Nat.beq a.port b.port || _)
+  rw [same]; rfl
+
+theorem delivered_map (alone : ∀ r, F.shared r = false) : ∀ (ls : List (Web.Letter M)) (older : List Web.Mailbox) (i : Nat),
+    Web.State.delivered (older.map F.mailbox) (ls.map F.letter) i = Web.State.delivered older ls i
+  | [], _, _ => rfl
+  | l :: ls, older, i => by
+    have ih := delivered_map alone ls (l.box :: older) (i + 1)
+    have any : (older.map F.mailbox).any (Web.State.goesBefore · (F.mailbox l.box)) = older.any (Web.State.goesBefore · l.box) := by
+      rw [List.any_map]
+      exact congrArg (List.any older) (funext fun b => goesBefore_val alone b l.box)
+    simp only [List.map_cons] at ih
+    simp only [List.map_cons, Web.State.delivered]
+    show (match l.box.enabled && !(older.map F.mailbox).any (Web.State.goesBefore · (F.mailbox l.box)) with | true => _ | false => _) = _
+    rw [any]
+    show (match l.box.enabled && !older.any (Web.State.goesBefore · l.box) with
+      | true => Host.Choice.nextTask i :: Web.State.delivered (F.mailbox l.box :: older.map F.mailbox) (ls.map F.letter) (i + 1)
+      | false => Web.State.delivered (F.mailbox l.box :: older.map F.mailbox) (ls.map F.letter) (i + 1)) = _
+    rw [ih]; rfl
+
 theorem isInUse_map (id : Nat) : ∀ ps : List (Web.Parallel M), Web.State.isInUse id (ps.map F.parallel) = Web.State.isInUse id ps
   | [] => rfl
   | p :: ps => by
@@ -109,15 +142,20 @@ theorem arriving_page : ∀ (ps older : List (Web.Parallel M)),
 
 include he
 
-/-- The same may happen in the real page, when the scenario allows the same events there and has the same answers. -/
-theorem offers_page (ch : Host.Choice) : ch ∈ (F.page s o).offers ↔ ch ∈ s.offers := by
+/-- The same may happen in the real page, when the scenario allows the same events there and has the same answers, and nothing waits at a port that could be another one. -/
+theorem offers_page (alone : s.mail = [] ∨ ∀ r, F.shared r = false) (ch : Host.Choice) : ch ∈ (F.page s o).offers ↔ ch ∈ s.offers := by
+  have h₀ : Web.State.delivered [] (F.page s o).mail Web.State.sources.length = Web.State.delivered [] s.mail Web.State.sources.length := by
+    show Web.State.delivered [] (s.mail.map F.letter) _ = _
+    rcases alone with none_ | alone
+    · rw [none_]; rfl
+    · exact delivered_map alone s.mail [] _
   have h₁ : Web.State.arriving (F.page s o) [] (F.page s o).parallel = Web.State.arriving s [] s.parallel := arriving_page hv s.parallel []
   have h₂ : Web.State.nextDue (F.page s o).clock (F.page s o).parallel = Web.State.nextDue s.clock s.parallel := nextDue_map s.clock s.parallel
   have h₃ : Web.State.runnable (F.page s o).tasks Web.State.sources 0 = Web.State.runnable s.tasks Web.State.sources 0 := runnable_map s.tasks _ 0
   have h₄ : Web.State.isUserBusy (F.page s o).parallel = Web.State.isUserBusy s.parallel := isUserBusy_map s.parallel
   have h₅ : ch ∈ Web.State.happening (F.page s o).events ↔ ch ∈ Web.State.happening s.events := he ch
   unfold Web.State.offers Web.State.ticking
-  rw [h₁, h₂, h₃, h₄]
+  rw [h₀, h₁, h₂, h₃, h₄]
   cases Web.State.isUserBusy s.parallel with
   | true => rfl
   | false => simp only [List.mem_append, h₅]
@@ -132,7 +170,7 @@ include hR hh
 
 theorem isAnyTaskRunnable_alike : AnswersAlike to F R (PageFilled F O) (Web.isAnyTaskRunnable k σ s) (Web.isAnyTaskRunnable k' τ t) := by
   unfold Web.isAnyTaskRunnable
-  rw [hh.tasks, List.isEmpty_map]
+  rw [hh.tasks, hh.mail, List.isEmpty_map, List.any_map]
   exact .value (v := .bool _) hR hh
 
 theorem theChosenTaskQueue_alike : AnswersAlike to F R (PageFilled F O) (Web.theChosenTaskQueue k σ s) (Web.theChosenTaskQueue k' τ t) := by
@@ -183,7 +221,7 @@ theorem appendToTaskQueue_alike (nb : F.both = false) (h : Fills M F R) (source 
     | true =>
       rw [isOfThePage_sound hR hh h hp]
       obtain ⟨o, rfl, hh⟩ := hh.to_page
-      obtain ⟨ledger, tasks, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
+      obtain ⟨ledger, tasks, mail, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
       cases turn with
       | nothing => exact .value (v := .enum _) hR { hh with tasks := map_snoc F.task tasks ⟨⟨task, ledger.current⟩, source, made⟩, made := rfl }
       | steps expected =>
@@ -198,6 +236,13 @@ theorem appendToTaskQueue_alike (nb : F.both = false) (h : Fills M F R) (source 
           exact .value (v := .enum _) hR { hh with
             parallel := map_snoc F.parallel parallel { item := task, cause := ledger.current, id := made, since := 0, source, waiting := .task last }, made := rfl, turn := rfl }
         | false => exact .stop
+      | anywhere since =>
+        simp only [Filling.page, mayQueue_map]
+        cases Web.State.mayQueue source since tasks with
+        | true => exact .value (v := .enum _) hR { hh with tasks := rfl, made := rfl, turn := rfl }
+        | false =>
+          exact .value (v := .enum _) hR { hh with
+            parallel := map_snoc F.parallel parallel { item := task, cause := ledger.current, id := made, since, source, waiting := .task none }, made := rfl, turn := rfl }
       | task => exact .stop
 
 theorem keepTheDocument_alike (document : Ref) :
@@ -221,7 +266,7 @@ theorem startSteps_alike (source : Name) {waiting waiting' : Web.State M → Web
   rw [hw]
   generalize waiting s = waiting
   obtain ⟨o, rfl, hh⟩ := hh.to_page
-  obtain ⟨ledger, tasks, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
+  obtain ⟨ledger, tasks, mail, microtasks, parallel, clock, made, turn, returning, resume, page, documents, events, server, registered, assembly⟩ := s
   cases Web.State.isSource source with
   | false => exact .stop
   | true => cases turn with
@@ -297,6 +342,14 @@ theorem takeParallel_mem {id : Nat} {p : Web.Parallel M} : ∀ {ps rest : List (
 
 theorem userEvent_val (ev : Host.UserEvent) : F.val (Web.userEvent ev) = (Web.userEvent ev : Value M) := by cases ev <;> rfl
 
+/-- What keeps a page with unknowns from going on where it waits: an answer of the network is given to what waits for it, so that must not be hidden, and which task of a port goes first is a question
+about which ports are the same one. -/
+def Knowledge.waitsForMore (K : Knowledge M.toSorts) (s : Web.State M) : Bool := (s.parallel.any fun p => K.isHidden p.item) || !(s.mail.isEmpty || K.fixesNone)
+
+theorem goesOn_spec (hF : F.Knows K) {s : Web.State M} (h : K.waitsForMore s = false) : (∀ p ∈ s.parallel, F.hides p.item = false) ∧ (s.mail = [] ∨ ∀ r, F.shared r = false) := by
+  rw [Knowledge.waitsForMore, Bool.or_eq_false_iff, Bool.not_eq_false', Bool.or_eq_true, List.isEmpty_iff] at h
+  exact ⟨fun p hp => hF.hides (Bool.not_eq_true _ ▸ List.any_eq_false.1 h.1 p hp), h.2.imp id hF.allAlone⟩
+
 section
 variable {O : Outside → Outside → Prop} {s t : Web.State M} (h : Fills M F R) (hR : R σ τ) (hh : PageFilled F O s t)
   (hO : ∀ ev, O { outside s with events := Web.spend ev s.events } { outside t with events := Web.spend ev t.events })
@@ -309,9 +362,14 @@ theorem happen_alike (seen : ∀ p ∈ s.parallel, F.hides p.item = false) (ch :
   have take (id : Nat) : Web.takeParallel id (F.page s o).parallel = _ := takeParallel_map id s.parallel
   cases ch with
   | nextTask i =>
+    have takeMail : Web.takeLetter (i - Web.State.sources.length) (F.page s o).mail = _ := takeLetter_map (i - Web.State.sources.length) s.mail
     simp only [Web.happen]
     cases Web.State.sources[i]? with
-    | none => exact ⟨_, _, rfl, hR, hh⟩
+    | none =>
+      simp only [takeMail]
+      cases Web.takeLetter (i - Web.State.sources.length) s.mail with
+      | none => exact ⟨_, _, rfl, hR, hh⟩
+      | some p => exact ⟨_, _, rfl, hR, { hh with mail := rfl, tasks := rfl, turn := rfl, causes := rfl, current := rfl, made := rfl }⟩
     | some source => exact ⟨_, _, rfl, hR, { hh with turn := rfl }⟩
   | timerFires id =>
     simp only [Web.happen, take]
@@ -346,8 +404,8 @@ theorem happen_alike (seen : ∀ p ∈ s.parallel, F.hides p.item = false) (ch :
   | now n => exact ⟨_, _, rfl, hR, { hh with clock := rfl }⟩
   | _ => exact ⟨_, _, rfl, hR, hh⟩
 
-/-- `NextWork` when some values are not known. An answer of the network is given to what waits for it, so that must not be hidden. -/
-def Knowledge.nextWork (K : Knowledge M.toSorts) : Host.Op M (Web.State M) := fun step σ s => match s.parallel.any fun p => K.isHidden p.item with
+/-- `NextWork` when some values are not known. -/
+def Knowledge.nextWork (K : Knowledge M.toSorts) : Host.Op M (Web.State M) := fun step σ s => match K.waitsForMore s with
   | true => .stop (.unsupported n%"#unknown")
   | false => Web.nextWork step σ s
 
@@ -359,7 +417,7 @@ theorem nextWork_alike (nb : F.both = false) (hF : F.Knows K) (he : ∀ ch, ch �
   split
   · exact .stop
   next seen =>
-  have seen : ∀ p ∈ s.parallel, F.hides p.item = false := fun p hp => hF.hides (Bool.not_eq_true _ ▸ List.any_eq_false.1 seen p hp)
+  obtain ⟨seen, alone⟩ := goesOn_spec hF seen
   obtain ⟨o, rfl, hh⟩ := hh.to_page
   have ht : (F.page s o).turn = s.turn := rfl
   unfold Web.nextWork
@@ -368,7 +426,7 @@ theorem nextWork_alike (nb : F.both = false) (hF : F.Knows K) (he : ∀ ch, ch �
   | nothing =>
     refine .choose fun ch _ hx => ?_
     cases hx
-    have hc : decide (ch ∈ (F.page s o).offers) = decide (ch ∈ s.offers) := decide_eq_decide.2 (offers_page he hv ch)
+    have hc : decide (ch ∈ (F.page s o).offers) = decide (ch ∈ s.offers) := decide_eq_decide.2 (offers_page he hv alone ch)
     unfold Host.choose
     simp only [hc]
     cases decide (ch ∈ s.offers) with
@@ -401,11 +459,13 @@ theorem values_page (s : Web.State M) (o : Outside) : (F.page s o).values = s.va
   have h₂ : (s.microtasks.map F.work).map (·.item) = (s.microtasks.map (·.item)).map F.val := by rw [List.map_map, List.map_map]; rfl
   have h₃ : (s.parallel.map F.parallel).map (·.item) = (s.parallel.map (·.item)).map F.val := by rw [List.map_map, List.map_map]; rfl
   have h₄ : (s.documents.map F.addr).map Val.obj = (s.documents.map Val.obj : List (Value M)).map F.val := by rw [List.map_map, List.map_map]; rfl
+  have h₆ : (s.mail.map F.letter).flatMap (fun l => [l.item, .obj l.box.port]) = (s.mail.flatMap fun l => [l.item, .obj l.box.port]).map F.val := by
+    rw [List.flatMap_map, List.map_flatMap]; rfl
   have h₅ : (F.assembly s.assembly).values = s.assembly.values.map F.val := by
     simp only [Web.Assembly.values, Filling.assembly, List.map_append, List.map_map]; rfl
-  show (s.tasks.map F.task).map (·.item) ++ (s.microtasks.map F.work).map (·.item) ++ (s.parallel.map F.parallel).map (·.item) ++ (s.documents.map F.addr).map Val.obj ++
-    (F.assembly s.assembly).values = (_ ++ _ ++ _ ++ _ ++ _ : List (Value M)).map F.val
-  rw [h₁, h₂, h₃, h₄, h₅, List.map_append, List.map_append, List.map_append, List.map_append]
+  show (s.tasks.map F.task).map (·.item) ++ (s.microtasks.map F.work).map (·.item) ++ (s.parallel.map F.parallel).map (·.item) ++ ((s.mail.map F.letter).flatMap fun l => [l.item, .obj l.box.port]) ++
+    (s.documents.map F.addr).map Val.obj ++ (F.assembly s.assembly).values = (_ ++ _ ++ _ ++ _ ++ _ ++ _ : List (Value M)).map F.val
+  rw [h₁, h₂, h₃, h₄, h₅, h₆, List.map_append, List.map_append, List.map_append, List.map_append, List.map_append]
 
 section
 variable {O : Outside → Outside → Prop} {s t : Web.State M} {to : Host.Choice → Host.Choice → Prop} (hR : R σ τ) (hh : PageFilled F O s t) (k k' : Nat)

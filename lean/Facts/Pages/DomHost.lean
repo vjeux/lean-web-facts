@@ -36,9 +36,7 @@ theorem clicked_none {elements : List Ref} {ch : Host.Choice} (hc : ch ∉ allCl
 
 theorem isQuiet_eq {O : Outside → Outside → Prop} {s t : Web.State M} (hh : PageFilled F O s t) : isQuiet t = isQuiet s := by
   unfold isQuiet
-  rw [hh.tasks, hh.microtasks, hh.parallel, hh.registered, hh.turn, List.isEmpty_map, List.isEmpty_map, List.isEmpty_map]
-
-
+  rw [hh.tasks, hh.mail, hh.microtasks, hh.parallel, hh.registered, hh.turn, List.isEmpty_map, List.isEmpty_map, List.isEmpty_map, List.isEmpty_map]
 
 /-- The visitor can click the same elements in both runs. -/
 theorem theElementThatIsClicked_alike (nb : F.both = false) (h : Fills M F R) (hR : R σ τ) {HR : Web.State M → Web.State M → Prop} {O : Outside → Outside → Prop} {s t : Web.State M}
@@ -173,14 +171,14 @@ theorem no_other {S : Web.Bindings.Source} {agent : Ref} {a : AlgId} {args : Lis
 /-- Whether WebAssembly was never used. -/
 def isUnused (a : Web.Assembly M) : Bool :=
   let s := a.store
-  decide (a.features = {}) && a.modules.isEmpty && a.types.isEmpty && a.hosts.isEmpty && a.runs.isEmpty && Nat.beq a.made 0 && a.blocks.isEmpty && a.lengths.isEmpty &&
-    decide (a.failure = .trap) && s.tags.isEmpty && s.globals.isEmpty && s.mems.isEmpty && s.tables.isEmpty && s.funcs.isEmpty && s.datas.isEmpty && s.elems.isEmpty &&
+  decide (a.features = {}) && a.modules.isEmpty && a.types.isEmpty && a.hosts.isEmpty && a.runs.isEmpty && Nat.beq a.made 0 && a.blocks.isEmpty && a.shown.isEmpty &&
+    a.lengths.isEmpty && decide (a.failure = .trap) && s.tags.isEmpty && s.globals.isEmpty && s.mems.isEmpty && s.tables.isEmpty && s.funcs.isEmpty && s.datas.isEmpty && s.elems.isEmpty &&
     s.structs.isEmpty && s.arrays.isEmpty && s.exns.isEmpty && s.instances.isEmpty
 
 theorem isUnused_spec {a : Web.Assembly M} (h : isUnused a = true) : a = {} := by
-  obtain ⟨features, ⟨tags, globals, mems, tables, funcs, datas, elems, structs, arrays, exns, instances⟩, modules, types, hosts, runs, made, blocks, lengths, failure⟩ := a
+  obtain ⟨features, ⟨tags, globals, mems, tables, funcs, datas, elems, structs, arrays, exns, instances⟩, modules, types, hosts, runs, made, blocks, shown, lengths, failure⟩ := a
   simp only [isUnused, Bool.and_eq_true, decide_eq_true_eq, Array.isEmpty_iff, List.isEmpty_iff, Nat.beq_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := h
   rfl
 
 /-- Whether nothing comes to a page from outside but clicks. -/
@@ -203,8 +201,8 @@ def isSame (T : Filling M.toSorts) (s t : Web.State M) : Bool :=
 
 theorem isSame_sound {T : Filling M.toSorts} {s t : Web.State M} (h : isSame T s t = true) : PageFilled T (fun _ _ => True) s t := by
   simp only [isSame, isQuiet, Bool.and_eq_true, decide_eq_true_eq, List.isEmpty_iff, Bool.not_eq_true'] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h₁, h₂⟩, h₃⟩, h₄⟩, h₅⟩, ⟨⟨⟨⟨k₁, k₂⟩, k₃⟩, k₄⟩, k₅⟩⟩, hc⟩, hr⟩, hk⟩, hm⟩, hb⟩, he⟩, hd⟩, ha⟩, hz⟩ := h
-  exact ⟨trivial, hc, hr, by rw [h₁, k₁]; rfl, by rw [h₂, k₂]; rfl, by rw [h₃, k₃]; rfl, hk, hm, by rw [h₅, k₅], hb, he, hd, by rw [h₄, k₄],
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h₁, h₀⟩, h₂⟩, h₃⟩, h₄⟩, h₅⟩, ⟨⟨⟨⟨⟨k₁, k₀⟩, k₂⟩, k₃⟩, k₄⟩, k₅⟩⟩, hc⟩, hr⟩, hk⟩, hm⟩, hb⟩, he⟩, hd⟩, ha⟩, hz⟩ := h
+  exact ⟨trivial, hc, hr, by rw [h₁, k₁]; rfl, by rw [h₀, k₀]; rfl, by rw [h₂, k₂]; rfl, by rw [h₃, k₃]; rfl, hk, hm, by rw [h₅, k₅], hb, he, hd, by rw [h₄, k₄],
     by rw [isUnused_spec ha, isUnused_spec hz]; rfl⟩
 
 /-- What was logged since a run with unknowns began. -/
