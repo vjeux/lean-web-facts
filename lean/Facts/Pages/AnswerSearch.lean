@@ -172,8 +172,14 @@ structure Turnings where
 def turningsIn (P : Machine.Program) : Turnings := Id.run do
   let mut t : Turnings := {}
   for (_, ds) in P.defs.toList do
-    for (id, _) in ds do
-      for (head, last) in Certify.loopsIn P id do
+    for (id, d) in ds do
+      -- a loop over a List has as many rounds as that has elements, so nobody has to say anything of it
+      let isOverList (pc : Nat) : Bool := match d with
+        | .proc q => match (q.code[pc]?.map fun l => l.instr : Option Instr) with
+          | some (.next ..) | some (.nextSuch ..) => true
+          | _ => false
+        | _ => false
+      for (head, last) in (Certify.loopsIn P id).filter fun l => !isOverList l.1 do
         for (pc, x) in [(head, some last), (last, none)] do
           while t.places.size ≤ pc do t := { t with places := t.places.push false }
           let key := (pc, id.toUInt64)
@@ -206,6 +212,8 @@ structure Open (A : Type) where
   asked : Bool := false
   /-- whether the search goes through its rounds one by one, whatever happens -/
   isPlain : Bool := false
+  /-- of a loop of which nothing can be said, how many rounds there were with a question -/
+  rounds : Nat := 0
 
 /-- Whether a loop is around the first step of another one. -/
 def Turning.isAround (t u : Turning) : Bool := t.depth < u.depth || (t.depth == u.depth && Nat.beq t.alg u.alg && t.pc < u.pc && u.pc ≤ t.last)
@@ -387,6 +395,9 @@ structure Setting (p : EcmaEngine.Profile) where
   budget : Nat
   /-- how many forms of one answer it looks at -/
   most : Nat
+  /-- how many rounds it looks at of a loop of which nothing can be said, and after how many cases it looks at no more of them -/
+  rounds : Nat := 1
+  cases : Nat := 2000
   /-- where the second script begins, if there is one -/
   second : Option Small := none
   turnings : Turnings := turningsIn P
@@ -402,9 +413,12 @@ structure Found where
   left : Nat := 0
   /-- how many runs came to an end -/
   cases : Nat := 0
+  /-- whether a loop goes round more often than the search has looked at -/
+  isCut : Bool := false
 deriving Inhabited
 
-def Found.and (a b : Found) : Found := { plan := none, examples := a.examples ++ b.examples, unclear := a.unclear ++ b.unclear, left := a.left + b.left, cases := a.cases + b.cases }
+def Found.and (a b : Found) : Found :=
+  { plan := none, examples := a.examples ++ b.examples, unclear := a.unclear ++ b.unclear, left := a.left + b.left, cases := a.cases + b.cases, isCut := a.isCut || b.isCut }
 
 /-- Why the search has to go back. -/
 inductive Back where
@@ -426,12 +440,17 @@ structure Trail where
   pairs : Compared := []
   /-- loops of which nothing can be said: where they are in the program, and the node of the script's text -/
   plain : List (AlgId × Nat × Nat) := []
+  /-- how many cases the search has looked at before -/
+  cases : Nat := 0
 
 /-- The values that have to do with these ones, by facts and comparisons, and the comparisons among them. With a few values it's all of them. -/
 def relevant (p : EcmaEngine.Profile) (K : Knowledge sorts) (k : Nat) (facts : List (Linear sorts)) (pairs : Compared) (args : List (Val sorts)) : List (Val sorts) × Compared := Id.run do
   let all := sizedValues K k
   if all.length ≤ 24 then return (all, pairs)
-  let with_ (v : Val sorts) : List (Val sorts) := v :: (madeFrom p K v).getD []
+  let rec within (n : Nat) (v : Val sorts) : List (Val sorts) := v :: match n, Knowledge.madeOf K v with
+    | n + 1, some (_, vs) => vs.flatMap (within n)
+    | _, _ => []
+  let with_ := within 6
   let mut vs := once (args.flatMap with_)
   for _ in [0:3] do
     let has (us : List (Val sorts)) : Bool := us.any fun u => vs.any fun v => decide (u = v)
@@ -453,16 +472,20 @@ partial def find (S : Setting p) (course : Course) (reads : List Read) (K : Know
       let steps := S.budget - o.left
       let behindIt (r : Found) : Found := if steps = 0 then r else { r with plan := r.plan.map (.go steps) }
       let plain (_ : Unit) : Outcome :=
-        let trail := { trail' with opens := { o with isPlain := true, asked := false } :: outer, plain := (o.turning.alg, o.turning.pc, Certify.nodeOf o.start.frames) :: trail.plain }
+        let trail := { trail' with opens := { o with asked := false } :: outer, plain := (o.turning.alg, o.turning.pc, Certify.nodeOf o.start.frames) :: trail.plain }
         (find S course reads K k o.start questions probes trail).map behindIt
       match loopAt (p := p) S.P o.turning trail.pairs K k o.start with
       | .error _ => plain ()
       | .ok l => match l.behind p S.P o.start K k course.facts with
         | none => plain ()
         | some bs => do
-          let each : List Found ← bs.mapM fun b => find S (course.behind b) reads b.known b.next b.state questions probes { trail' with opens := outer }
-          let all := each.foldl Found.and {}
-          return behindIt { all with plan := (each.mapM fun (r : Found) => r.plan).map (Plan.loop l) }
+          let mut all : Found := {}
+          let mut plans : List (Option Plan) := []
+          for b in bs do
+            let r ← find S (course.behind b) reads b.known b.next b.state questions probes { trail' with opens := outer, cases := trail'.cases + all.cases }
+            all := all.and r
+            plans := plans ++ [r.plan]
+          return behindIt { all with plan := (plans.mapM id).map (Plan.loop l) }
     | [] => found
   | _ => found
 
@@ -484,15 +507,15 @@ partial def findAt (S : Setting p) (course : Course) (reads : List Read) (K : Kn
           | _ => trail.pairs
         let (vs, near) := relevant p K k course.facts pairs args
         let trail := { trail with pairs, opens := trail.opens.map ({ · with asked := true }) }
-        let oneCase (b : Bool) : Outcome :=
+        let oneCase (b : Bool) (trail : Trail) : Outcome :=
           let K := Knowledge.assume (M := Page.M p) K op args b
           match Knowledge.whyNever (M := Page.M p) K course.facts vs near with
           | some why => .ok { plan := some (.never vs why) }
           | none => match course.loops.findIdx? fun (round, values) => staysIn p K values round with
             | some i => .ok { plan := some (.stays i) }
             | none => find S course reads K k a (questions - 1) probes trail
-        let yes ← oneCase true
-        let no ← oneCase false
+        let yes ← oneCase true trail
+        let no ← oneCase false { trail with cases := trail.cases + yes.cases }
         return { yes.and no with plan := match yes.plan, no.plan with | some y, some n => some (.ask op args y n) | _, _ => none }
       else match op.shape shapes with
         | none => unclear s!"nothing is known of {repr op}"
@@ -513,7 +536,11 @@ partial def findAt (S : Setting p) (course : Course) (reads : List Read) (K : Kn
     match trail.opens.find? (·.number == n) with
     | none => goOn id
     | some o =>
-      if trail.plain.contains (o.turning.alg, o.turning.pc, Certify.nodeOf b.frames) then goOn ({ · with isPlain := true }) else
+      if trail.plain.contains (o.turning.alg, o.turning.pc, Certify.nodeOf b.frames) then
+        if o.rounds ≥ S.rounds || trail.cases ≥ S.cases then
+          .ok { unclear := [(replies texts reads probes, "nothing can be said of a loop, and nobody looked at all of its rounds")], cases := 1, isCut := true }
+        else goOn fun o => { o with asked := false, rounds := o.rounds + 1 }
+      else
       -- whether it is a question if the loop goes on
       let way := ((explore (p := p) S.P o.turning course.facts [] k trail.pairs K k b roundQuestions true).run 400).1
       if way.stuckAt.isSome then goOn ({ · with isPlain := true }) else
@@ -584,7 +611,8 @@ partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Kno
   let texts := course.texts
   let n := b.store.size
   let known := knownOf (course.before call.text)
-  let run (f : Answer) : Outcome :=
+  let run (f : Answer) (cases : Nat) : Outcome :=
+    let trail := { trail with cases }
     let B := call.base known k f
     let s := Json.small B (n + 1) k f
     find S { course with readings := readAs call.text known k f :: course.readings } (reads ++ [{ text := call.text, form := some f, parts := partsOf B (n + 1) k [] f }])
@@ -600,7 +628,8 @@ partial def parse (S : Setting p) (course : Course) (reads : List Read) (K : Kno
     let least := (open_.map sizeOf).foldl min 1000000
     let now := (open_.filter fun f => sizeOf f == least).take 32
     looked := looked + now.length
-    let outcomes := (now.map fun f => (f, Task.spawn fun _ => run f)).map fun (f, t) => (f, t.get)
+    let before := trail.cases + found.foldl (fun n r => n + (r.map (·.cases)).getD 0) 0
+    let outcomes := (now.map fun f => (f, Task.spawn fun _ => run f before)).map fun (f, t) => (f, t.get)
     for (f, outcome) in outcomes do
       let here := shapeText f
       let some i := (forms.zip found).findIdx? fun (g, r) => r.isNone && shapeText g == here | continue
@@ -628,14 +657,25 @@ def searchOnce (S : Setting p) (a : Small) : Except String Found :=
   | .ok r => .ok r
   | .error _ => .error "a question about an answer that was never read"
 
-/-- What the search finds for a page. It goes in rounds, and each one looks at more forms of every answer: a page with two answers has as many cases as there are pairs of
-forms. It ends with a plan, or when nothing is left to look at. When it is clear that there is no plan, the next round is twice as large, and one with some hundred cases
-is enough for the examples. Else it is four times as large, since all of them have to be looked at. -/
-partial def searchFrom (S : Setting p) (a : Small) (most : Nat := 16) : Except String Found := do
+/-- How many rounds the search looks at in the end, of a loop of which nothing can be said. -/
+def mostRounds : Nat := 9
+
+/-- What the search finds for a page, and which of its examples `confirm` says something of. It goes in rounds, and each one looks at more forms of every answer: a page
+with two answers has as many cases as there are pairs of forms. It ends with a plan, or when nothing is left to look at. When it is clear that there is no plan, the next
+round is twice as large, and one with some hundred cases is enough for the examples. Else it is four times as large, since all of them have to be looked at.
+
+Of a loop of which nothing can be said it looks at a few rounds first. When an example comes of that, this is the answer. Else it looks at more of them. -/
+partial def searchWith {β : Type} (S : Setting p) (confirm : Example → Option β) (a : Small) (most : Nat := 16) : Except String (Found × List β) := do
   let found ← searchOnce (p := p) { S with most } a
   let isClean := found.examples.isEmpty && found.unclear.isEmpty
-  if found.plan.isSome || found.left = 0 || most ≥ S.most || found.cases ≥ (if isClean then 20000 else 400) then return found
-  searchFrom S a (if isClean then 4 * most else 2 * most)
+  let isLast := found.plan.isSome || found.left = 0 || most ≥ S.most || found.cases ≥ (if isClean then 20000 else 400)
+  if !isLast && !found.isCut then return ← searchWith S confirm a (if isClean then 4 * most else 2 * most)
+  let real := ((found.examples.take 128).map fun e => Task.spawn fun _ => confirm e).filterMap Task.get
+  if found.isCut && real.isEmpty && S.rounds < mostRounds then return ← searchWith { S with rounds := 3 * S.rounds } confirm a most
+  return (found, real)
+
+/-- The same when nobody asks for examples. -/
+def searchFrom (S : Setting p) (a : Small) : Except String Found := (searchWith (β := Unit) S (fun _ => none) a).map (·.1)
 
 /-- The same for a page from its beginning. -/
 def search (S : Setting p) (src : Source) : Except String Found :=

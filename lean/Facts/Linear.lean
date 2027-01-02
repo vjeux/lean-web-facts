@@ -1,5 +1,6 @@
 import Facts.Bounds
 import Facts.Evaluate
+import Facts.NumberUnits
 
 /-!
 # Facts between values
@@ -341,6 +342,8 @@ inductive Why where
   | apart (i j fact : Nat)
   /-- A part of a text has no more code units than there are between its two places. A fact says that the second place isn't before the first one. -/
   | part (i fact : Nat)
+  /-- It is the place of the first character of a set in the text of a Number, and no such text has one of them. So the place is the text's end. -/
+  | unfound (i : Nat)
 deriving DecidableEq, Repr
 
 /-- The bounds of a size: those of an integer, or that a text has no less than 0 code units and no more than its shape says. -/
@@ -477,6 +480,15 @@ def Knowledge.reason? (K : Knowledge M.toSorts) (facts : List (Linear M.toSorts)
         | false => none
       | _ => none
     | none => none
+  | .unfound i => match vs[i]? with
+    | some v => match K.madeOf v with
+      | some (.first A, [t]) => match K.madeOf t with
+        | some (.text, [x]) => match K.isNumber x && numberChars.all fun u => !A.contains u with
+          | true => some ((Linear.of v).minus (.of t))
+          | false => none
+        | _ => none
+      | _ => none
+    | none => none
 
 theorem reason_sound (hF : F.Knows K) {facts : List (Linear M.toSorts)} (hold : ∀ l ∈ facts, 0 ≤ l.value F) {vs : List (Value M)} {w : Why} {l : Linear M.toSorts}
     (h : K.reason? facts vs w = some l) : 0 ≤ l.value F := by
@@ -571,6 +583,30 @@ theorem reason_sound (hF : F.Knows K) {facts : List (Linear M.toSorts)} (hold : 
     rw [hn, hm] at order ⊢
     have order : n ≤ m := order
     show 0 ≤ m - n - _
+    omega
+  | unfound i =>
+    simp only [Knowledge.reason?] at h
+    split at h
+    case h_2 => cases h
+    next v _ =>
+    split at h
+    case h_2 => cases h
+    next A t hv =>
+    split at h
+    case h_2 => cases h
+    next x ht =>
+    split at h
+    case h_2 => cases h
+    next hs =>
+    cases h
+    rw [Bool.and_eq_true] at hs
+    obtain ⟨y, hy⟩ := isNumber_sound hF hs.1
+    have units := M.laws.strUnits_of _ (numberUnits_short y).2
+    have text := hF.madeOf ht (w := .str (M.strOfUnits (numberUnits y))) (by rw [List.map_cons, List.map_nil, hy]; rfl)
+    have place := hF.madeOf hv (w := .math (.int (firstOf A (M.strUnits (M.strOfUnits (numberUnits y)))))) (by rw [List.map_cons, List.map_nil, text]; rfl)
+    rw [units, firstOf_number hs.2] at place
+    rw [Linear.value_minus, Linear.value_of, Linear.value_of, sizeOf_text text, units, place]
+    show 0 ≤ ((numberUnits y).length : Int) - (numberUnits y).length
     omega
 
 /-- The sum of some reasons, each so many times, and none of them less than 0 times. -/

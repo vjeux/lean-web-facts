@@ -400,7 +400,10 @@ def relationsOf (p : EcmaEngine.Profile) (K : Knowledge sorts) (k : Nat) (pairs 
   let is := List.range ts.size
   let numbers := is.filter fun i => match ts[i]?.map (·.shape) with | some (.whole _ _) | some (.integer _ _) => true | _ => false
   let texts := is.filter fun i => match ts[i]?.map (·.shape) with | some (.string _) => true | _ => false
-  let bases := older.filter fun v => (Knowledge.madeOf K v).isNone && Knowledge.isSized (M := Page.M p) K v
+  -- values whose size is no sum of others
+  let bases := older.filter fun v => Knowledge.isSized (M := Page.M p) K v && match (Knowledge.apart (M := Page.M p) K deep (.of v)).terms with
+    | [(1, w)] => decide (v = w)
+    | _ => false
   let pair (c : Int) (x y : Nat ⊕ Val sorts) : Relation := ⟨0, [(c, x), (-1, y)]⟩
   let all := (numbers.flatMap fun i => (numbers.filter (· ≠ i)).map fun j => [pair 1 (.inl i) (.inl j)]) ++ (numbers.flatMap fun i => bases.flatMap fun v => [[pair 1 (.inr v) (.inl i)], [pair 1 (.inl i) (.inr v)]]) ++
     (texts.flatMap fun h => numbers.map fun i => longer.map fun c => pair c (.inl i) (.inl h)) ++ asked.map ([·])

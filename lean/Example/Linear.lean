@@ -55,4 +55,21 @@ def facts : List (Linear Js.toSorts) := [over 1 index last, over 6 last html]
 #guard atRound.proves [] [] [] (over 1 text (mark 5))
 #guard atRound.proves [] [text] [(1, .above 0)] (.of text)
 
+/-! No text of a Number has a character that HTML would read. So the first of `"&'<>` is at the text's end, and a page that shows a number has nothing to escape. -/
+
+/-- The characters `"`, `&`, `'`, `<` and `>`, and the digits. -/
+def markup : Chars := [34, 35, 38, 40, 60, 61, 62, 63]
+def digits : Chars := [48, 58]
+
+/-- A Number of which nothing else is known, its text, and the place of the first of these characters in it. -/
+def withPlace (A : Chars) : Knowledge Js.toSorts :=
+  let K : Knowledge Js.toSorts := { Knowledge.nothing with shape := fun r => if (r : Nat) = 1 then some .number else none }
+  let K := K.also ⟨2, .text, [.sym 1], .string 100⟩
+  K.also ⟨3, .first A, [.sym 2], .integer (some 0) (some 100)⟩
+
+#guard (withPlace markup).proves [] [mark 3] [(1, .unfound 0)] (over 1 (mark 3) (.sym 2))
+
+-- A digit can be there, so nobody knows where the first one is.
+#guard !(withPlace digits).proves [] [mark 3] [(1, .unfound 0)] (over 1 (mark 3) (.sym 2))
+
 end Example.Linear
