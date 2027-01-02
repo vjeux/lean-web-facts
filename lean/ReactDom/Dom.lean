@@ -14,6 +14,8 @@ namespace ReactDom.Page
 /-- What a node is. `own` are nodes that have no number: what was there before React came, or the text that `textContent = …` has made. They stand before all other children. -/
 inductive What where
   | text (content : Units)
+  /-- `<!-- -->`, which a server writes between two texts -/
+  | comment
   | element (tag : Units) (attributes : List Attribute) (own : List Node) (children : List Nat)
 
 structure Cell where
