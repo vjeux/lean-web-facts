@@ -7,7 +7,7 @@ An update only says that there is something to do. Who finds it is a microtask, 
 renders at once (`flushSyncWork`), and for everything else it asks the Scheduler for a task. So all updates of a handler are in one render, but for those that it has `flushSync` render at once.
 
 Each render that comes to its end is followed by its commit (`commitRoot`), and after that React looks again, since the page may have asked for more in between. `flushSyncWork` sets `isFlushingWork`, and a
-call of it that finds this set does nothing. So in all that it calls, which gets it as the argument `flush`, this is `return`, and no function here is in itself. That
+call of it that finds this set does nothing (`flushSyncWork_again` in `Skips.lean`). So in all that it calls, which gets it as the argument `flush`, this is `return`, and no function here is in itself. That
 it stays set until the end, whatever the page does in between, is read off React's code, where nobody else changes it (lines 13410 and 13450), and isn't proved.
 -/
 
