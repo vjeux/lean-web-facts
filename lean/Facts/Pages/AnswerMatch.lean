@@ -291,7 +291,7 @@ theorem At.look (h : At (p := p) K k a F d) (hw : Whole p K a) (size : a.store.s
     rw [knows_, after]
     have less_ := more_less K a.store.size k cells []
     refine ⟨_, G, comes, ⟨knows.1, knows.2, ?_, fun r hr => more_below (shapes := []) below r hr, fun r hr => more_above (shapes := []) above begins r hr, begins, marks, ?_,
-      hctx.trans (context_agree agree hw.context), hag.trans (agree.addr _ hw.agent), ?_, logged agree j, hjobs.agree agree hw.jobs, hidle⟩, ⟨less_.shape, fun r hr => agree.sym r (.inl hr)⟩⟩
+      hctx.trans (context_agree agree hw.context), hag.trans (agree.addr _ hw.agent), ?_, logged agree j, hjobs.agree agree hw.jobs, hidle⟩, .of_agree less_ agree⟩
     · show Plain G (grown a.store _).size
       rw [grown_size, List.length_map, ← hG]; exact more_plain fresh plain
     · show (.alg n%"RegExpBuiltinExec" 95 _ x.dst :: x.below.map F.frame : List (Frame sorts)) = _
