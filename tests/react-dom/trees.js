@@ -4,7 +4,8 @@ const fs = require("node:fs"), crypto = require("node:crypto");
 const nothings = [null, undefined, true, false];
 const value = (v) => v[0] === "n" ? nothings[v[1]] : v[0] === "b" ? v[1] : v[0] === "t" ? v[1] : v[0] === "x" ? Number(v[1]) : v[1] ? () => {} : Symbol("a");
 
-module.exports = ({ createElement, Fragment }) => {
+// `read` gets the JSON of a line, and a function that makes a tree of some JSON.
+module.exports = ({ createElement, Fragment }, read = (json, tree) => tree(json)) => {
   let count = 0;
   const tree = (t) => {
     switch (t[0]) {
@@ -20,7 +21,7 @@ module.exports = ({ createElement, Fragment }) => {
       }
     }
   };
-  return fs.readFileSync(0, "utf8").split("\n").filter((line) => line !== "").map((line) => tree(JSON.parse(line)));
+  return fs.readFileSync(0, "utf8").split("\n").filter((line) => line !== "").map((line) => read(JSON.parse(line), tree));
 };
 module.exports.plain = (s) => s.replace(/[^\x20-\x7e]|["\\]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
 module.exports.sha256 = (file) => crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex");

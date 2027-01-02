@@ -1,5 +1,5 @@
 import Facts.Syntax.Random
-import ReactDom.Nodes
+import ReactDom.Dom
 import ReactDom.Right
 
 /-!
@@ -159,6 +159,119 @@ def check (script sha256 folder : String) (isSpokenOf : Tree → Bool) (describe
     IO.println s!"{treeJson t}\n  React: {got}\n  here:  {describe t}"
   IO.println s!"{trees.length - wrong.length} of {trees.length} trees are the same"
   return if wrong.isEmpty && lines.length == trees.length + 2 then 0 else 1
+where
+  drop (_ : IO.FS.Handle) : IO Unit := pure ()
+
+/-! ## One render after the other -/
+
+/-- Keys for the children of a list: some are there twice now and then. -/
+def someKey : Gen (Option Units) := do if (← below 5) == 0 then return none else return some (← oneOf (["a", "b", "c", "d", "e", "0", "1", ""] : List Units))
+
+/-- Attributes with few names, so that the next tree often has some of them again. *toString* is there in every object of JavaScript. -/
+def fewAttributes (tag : Units) : Gen (List (Units × Value)) := do
+  if (← below 3) == 0 then return ← someAttributes tag
+  let few ← listOf 0 4 (oneOf (["className", "title", "id", "hidden", "toString", "href", "xlinkHref", "data-x", "onClick", "tabIndex"] : List Units))
+  few.eraseDups.mapM fun name => return (name, ← someValue name)
+
+/-- A tree with lists and keys more often than `someTree` has them. -/
+partial def someTreeWithKeys (depth : Nat) : Gen Tree := do
+  if depth == 0 then return ← someTree 0
+  match ← below 10 with
+  | 0 => someTree depth
+  | 1 => return .fragment (← someKey) (← someTreeWithKeys (depth - 1))
+  | 2 | 3 | 4 => return .list (← listOf 0 5 (someTreeWithKeys (depth - 1)))
+  | _ =>
+    let tag ← oneOf (["p", "a", "i"] : List Units)
+    return .element tag (← someKey) (← fewAttributes tag) (← someTreeWithKeys (depth - 1))
+
+def swapped (ts : List Tree) : Gen (List Tree) := do
+  if ts.isEmpty then return ts
+  let i ← below ts.length
+  let rest := ts.eraseIdx i
+  let j ← below (rest.length + 1)
+  return rest.take j ++ (ts[i]?).toList ++ rest.drop j
+
+/-- A tree with a few changes. -/
+partial def changed (t : Tree) : Gen Tree := do
+  if (← below 12) == 0 then return ← someTreeWithKeys (← below 3)
+  match t with
+  | .list ts =>
+    let mut ts ← ts.mapM fun t => do if (← below 2) == 0 then changed t else return t
+    for _ in [0:← below 3] do
+      match ← below 4 with
+      | 0 => ts := ts.eraseIdx (← below (ts.length + 1))
+      | 1 =>
+        let i ← below (ts.length + 1)
+        ts := ts.take i ++ [← someTreeWithKeys 1] ++ ts.drop i
+      | _ => ts ← swapped ts
+    return .list ts
+  | .fragment key content => return .fragment (← otherKey key) (← changed content)
+  | .element tag key attributes content =>
+    let attributes ← match ← below 4 with
+      | 0 => pure (attributes.drop 1)
+      | 1 => fewAttributes tag
+      | 2 => attributes.mapM fun (name, v) => do if ← flag then return (name, v) else
+          let v ← someValue name
+          return (name, if isPlainAttribute name v then v else .nothing)
+      | _ => pure attributes
+    return .element tag (← otherKey key) attributes (← changed content)
+  | _ => if ← flag then return t else someTree 0
+where
+  otherKey (key : Option Units) : Gen (Option Units) := do if (← below 8) == 0 then someKey else return key
+
+def someRenders (depth : Nat) : Gen (List Tree) := do
+  let mut t ← someTreeWithKeys depth
+  let mut out := [t]
+  for _ in [0:1 + (← below 4)] do
+    t ← changed t
+    out := out ++ [t]
+  return out
+
+def changeText : Page.Change → String
+  | .set name value => s!"set {quoted name} {quoted value}"
+  | .setNS space name value => s!"setNS {quoted space} {quoted name} {quoted value}"
+  | .remove name => s!"remove {quoted name}"
+
+/-- An operation as `updates.js` writes it. -/
+def opText : Page.Op → String
+  | .createElement n tag => s!"{n} = element {quoted tag}"
+  | .createText n data => s!"{n} = text {quoted data}"
+  | .append p c => s!"{p} append {c}"
+  | .insertBefore p c b => s!"{p} insert {c} before {b}"
+  | .remove p c => s!"{p} without {c}"
+  | .change n c => s!"{n} {changeText c}"
+  | .content n data => s!"{n} content {quoted data}"
+  | .data n data => s!"{n} data {quoted data}"
+
+/-- What is asked of the DOM for some renders of one root, and what the container has after each of them. There is a bar between two renders. -/
+def rendersText (ts : List Tree) : String :=
+  let step := fun ((root, page, out) : Page.Root × Option Page.Dom × List String) (t : Tree) =>
+    let (root, ops) := root.render t
+    let page := ops.foldl (fun d op => d.bind op.on) page
+    let has := match page.map (·.look 100 0) with
+      | some (.element _ _ children) => nodesText children
+      | _ => "an error"
+    (root, page, out ++ [", ".intercalate (ops.map opText) ++ " => " ++ has])
+  " | ".intercalate (ts.foldl step ({}, some (Page.container [.element "i" [] [.text "what was there before"]]), [])).2.2
+
+/-- `check` for some renders of one root each. -/
+def checkRenders (folder : String) (count seed : Nat) : IO UInt32 := do
+  let all := ((List.range count).mapM fun i => someRenders (i % 5) : Gen (List (List Tree))).run (UInt64.ofNat (2 * seed + 1)) |>.1
+  let all := all.filter fun ts => ts.all fun t => t.isDescribed && t.isOnPage
+  let node ← IO.Process.spawn { cmd := "node", args := #["tests/react-dom/updates.js", folder], stdin := .piped, stdout := .piped }
+  let (input, node) ← node.takeStdin
+  let output ← IO.asTask node.stdout.readToEnd
+  input.putStr ("\n".intercalate (all.map fun ts => listed (ts.map treeJson)) ++ "\n")
+  input.flush
+  drop input
+  let text ← IO.ofExcept (← IO.wait output)
+  let code ← node.wait
+  let lines := text.splitOn "\n"
+  if code != 0 || lines.head? != some client then IO.eprintln s!"React's file in {folder} isn't the one of 19.3.1"; return 2
+  let wrong := ((all.zip lines.tail).filter fun (ts, got) => rendersText ts != got).mergeSort fun a b => (a.1.map sizeOf).sum ≤ (b.1.map sizeOf).sum
+  for (ts, got) in wrong.take 5 do IO.println s!"{listed (ts.map treeJson)}\n  React: {got}\n  here:  {rendersText ts}"
+  IO.println s!"{all.length - wrong.length} of {all.length} roots, with {(all.map List.length).sum} renders, do the same"
+  return if wrong.isEmpty && lines.length == all.length + 2 then 0 else 1
 where
   drop (_ : IO.FS.Handle) : IO Unit := pure ()
 
