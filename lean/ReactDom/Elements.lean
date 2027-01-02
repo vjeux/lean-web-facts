@@ -1,5 +1,5 @@
 import Facts.Data
-import ReactDom.Node
+import ReactDom.Components
 
 /-!
 # What `jsx` and `createElement` of React 19.3.1 return
@@ -70,6 +70,8 @@ structure Loaded where
   isFunction : Ref → Bool
   /-- whether an object has a property `defaultProps`, of its own or from a prototype -/
   hasDefaults : Ref → Bool
+  /-- whether `createContext` has made an object -/
+  isContext : Ref → Bool
 
 section
 variable (L : Loaded)
@@ -150,7 +152,7 @@ def keyUnits : Val sorts → Option (Option Units)
   | _ => none
 
 mutual
-/-- What some data are for React, when a component returns them, or when they are `children`. It gives nothing for an element whose type is a component: what that shows is another question. -/
+/-- What some data are for React, when a component returns them, or when they are `children`. -/
 def nodeOf : Data → Option Node
   | .val v => plainNode L v
   | .list ds => match nodesOf ds with
@@ -158,9 +160,15 @@ def nodeOf : Data → Option Node
     | none => none
   | .object [(a, .val (.sym mark)), (b, .val type), (c, .val key), (d, _), (e, .object props)] =>
     if [a, b, c, d, e] = [named u%"$$typeof", named u%"type", named u%"key", named u%"ref", named u%"props"] ∧ mark = L.element then
-      match kindOf L type, keyUnits key, propsOf props with
-      | some type, some key, some ps => some (.element type key ((inOrder ps).map fun p => (p.1.units, p.2)))
-      | _, _, _ => none
+      match type, keyUnits key with
+      | .obj f, some key =>
+        if L.isFunction f then some (.component f key (.object props))
+        else if L.isContext f then (childrenOf props).map (.provider f key (get props (named u%"value")))
+        else none
+      | type, some key => match kindOf L type, propsOf props with
+        | some type, some ps => some (.element type key ((inOrder ps).map fun p => (p.1.units, p.2)))
+        | _, _ => none
+      | _, none => none
     else none
   | _ => none
 def nodesOf : List Data → Option (List Node)
@@ -174,7 +182,16 @@ def propsOf : List (Text × Data) → Option (List (Text × Node))
   | (s, d) :: ps => match (match d with | .object _ => if s = named u%"ref" then some .code else nodeOf d | _ => nodeOf d), propsOf ps with
     | some n, some ns => some ((s, n) :: ns)
     | _, _ => none
+/-- What is in `children`. -/
+def childrenOf : List (Text × Data) → Option Node
+  | [] => some .undefined
+  | (s, d) :: ps => if s = named u%"children" then nodeOf d else childrenOf ps
 end
+
+/-- What the functions of a page show, when `render` says which data they return. -/
+def shown (render : (f : Ref) → (props : Data) → (place : Place) → Option (Data × Bool)) : Render := fun f props place => match render f props place with
+  | some (d, usedId) => (nodeOf L d).map (·, usedId)
+  | none => none
 
 end
 

@@ -105,6 +105,15 @@ theorem op_waitForAnAnswer (more : Web.StoreOps M) (assembly : Web.AssemblyOps M
 theorem op_startATimer (more : Web.StoreOps M) (assembly : Web.AssemblyOps M) (ordering : M.Str) (n : Nat) (steps : Value M) :
     (Web.environment M more assembly).toOps.op n%"StartATimer" [.str ordering, .math (.int (.ofNat n)), steps] = Web.startATimer ordering n steps := by cases steps <;> rfl
 
+theorem op_appendToTaskQueue (more : Web.StoreOps M) (assembly : Web.AssemblyOps M) (source : Name) (task : Value M) :
+    (Web.environment M more assembly).toOps.op n%"AppendToTaskQueue" [.enum source, task] = Web.appendToTaskQueue source task := by cases task <;> rfl
+
+theorem op_inParallel (more : Web.StoreOps M) (assembly : Web.AssemblyOps M) (source : Name) (steps : Value M) :
+    (Web.environment M more assembly).toOps.op n%"InParallel" [.enum source, steps] = Web.inParallel source steps := by cases steps <;> rfl
+
+theorem op_logAnError (more : Web.StoreOps M) (assembly : Web.AssemblyOps M) (kind : Name) (thrown : Value M) (string : M.Str) :
+    (Web.environment M more assembly).toOps.op n%"LogAnError" [.enum kind, thrown, .str string] = Web.logAnError kind thrown string := by cases thrown <;> rfl
+
 /-- spec 020 FR8: what runs in the place of an operation of a page does what lean-web's page does with any values in the place of the unknowns. -/
 theorem pageOps_go (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) {O : Nat → Nat → Outside → Outside → Prop} (hO : Outsides O) {alg : AlgId} {args : List (Value M)}
     {f : Host.Op M (Web.State M)} (hf : K.pageOps alg args = some f) (more : Web.StoreOps M) (assembly : Web.AssemblyOps M) {s t : Web.State M} {k k' : Nat} (hR : R σ τ)
@@ -163,8 +172,12 @@ theorem pageOps_go (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) {O :
     have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
     rcases hm with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact appendToTaskQueue_alike hR next (k + 1) (k' + 1) nb h source a
-    · exact inParallel_alike hR next (k + 1) (k' + 1) source a
+    · show AnswersAlike Eq F R _ _ ((Web.environment M more assembly).toOps.op n%"AppendToTaskQueue" [.enum source, F.val a] (k' + 1) τ t)
+      rw [op_appendToTaskQueue]
+      exact appendToTaskQueue_alike hR next (k + 1) (k' + 1) nb h source a
+    · show AnswersAlike Eq F R _ _ ((Web.environment M more assembly).toOps.op n%"InParallel" [.enum source, F.val a] (k' + 1) τ t)
+      rw [op_inParallel]
+      exact inParallel_alike hR next (k + 1) (k' + 1) source a
   · next destination initiator method url =>
     have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
@@ -174,6 +187,8 @@ theorem pageOps_go (nb : F.both = false) (h : Fills M F R) (hF : F.Knows K) {O :
     have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm
     obtain ⟨rfl, rfl⟩ := hm
+    show AnswersAlike Eq F R _ _ ((Web.environment M more assembly).toOps.op n%"LogAnError" [.enum kind, F.val thrown, .str string] (k' + 1) τ t)
+    rw [op_logAnError]
     exact logAnError_alike hR hh (k + 1) (k' + 1) nb h hF (fun kind name message c => hO.reported kind name message c hh.outside) kind thrown string
   · have hm := named_mem hf
     simp only [List.mem_cons, Prod.mk.injEq, List.not_mem_nil, or_false] at hm

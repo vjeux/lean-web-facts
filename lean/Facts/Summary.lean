@@ -8,15 +8,16 @@ import Facts.Text
 /-!
 # What algorithms of the standard return for unknown arguments
 
-A `Summary` says what an algorithm returns, so that a run with unknowns doesn't have to go through its steps, where it would have to know which value it has. It is `Right`
-about a program when the steps of that program return this for all values that the unknowns can have, and leave nothing behind but new Lists (spec 025 FR5). Where that depends on a
-question, such as whether a Number is less than another one, it is asked what the answer is here (spec 025 FR6).
+A `Summary` says what an algorithm returns, so that a run with unknowns doesn't have to go through its steps, where it would have to know which value it has. It is
+`Right` about a program when the steps of that program return this for all values that the unknowns can have, and leave nothing behind but new Lists (spec 025 FR5). Where
+that depends on a question, such as whether a Number is less than another one, it is asked what the answer is here (spec 025 FR6).
 -/
 
 namespace Facts
 
 open Ecma Ecma.Machine
 open EcmaEngine.ShortcutCorrect (EndsIn)
+open EcmaEngine.ShortcutCorrect.Dates (test_is eval_var eval_prim evalArgs_one)
 open EcmaEngine.ShortcutCorrect.Numbers (HasNumbers)
 
 variable {M : Model}
@@ -339,6 +340,68 @@ theorem Summary.truth_right {P : Machine.Program} (has : HasSteps P) : (Summary.
     · rw [hs]; exact ends_right (truth_of_string has s) rfl
   · cases h
 
+/-! ## Integers -/
+
+/-- ToIntegerOrInfinity (§7.1.5) of an unknown Number that is an integer: that integer. Its steps ask whether the Number is 0, but what they return is the same then. -/
+def Summary.toInteger : Summary M where
+  alg := n%"ToIntegerOrInfinity"
+  answer K vs := match vs with
+    | [v] => match K.clear v, K.isNumber v, K.limits v with
+      | false, true, some _ => (K.asMath v).map Val.normal
+      | _, _, _ => .error none
+    | _ => .error none
+
+/-- The steps return it. -/
+theorem integer_of {P : Machine.Program} (has : HasSteps P) {H : HostOps M} {cx : List Ref} {ag : Ref} {σ : M.Store} {x : M.Number} {n : Int} (hx : M.numView x = .real n) :
+    EndsIn P H cx ag σ n%"ToIntegerOrInfinity" [.num x] fun v σ' => v = .normal (.math (.int n)) ∧ σ' = σ := by
+  have at_ := has.fetch (a := n%"ToIntegerOrInfinity") (by decide)
+  have whole := numMath_whole hx
+  refine ⟨_, has.others n%"ToIntegerOrInfinity" (by decide), rfl, rfl, .gives (at_ 0) (vs := [.num x]) (fun E _ => rfl) (EcmaEngine.ShortcutCorrect.Numbers.number has.numbers) fun v σ' ⟨e, k⟩ => ?_⟩
+  subst e; subst k
+  refine .unwrap (at_ 1) rfl ?_
+  have zeros : isAmong (.num x : Value M) [.num M.numNaN, .num (M.numOf (.int 0)), .num M.numNegZero] = decide (n = 0) := by
+    rw [← isZero_integer hx]
+    show (match M.numIs x M.numNaN with | true => true | false => match M.numIs x (M.numOf (.int 0)) with | true => true | false => match M.numIs x M.numNegZero with | true => true | false => false) = _
+    rw [numIs_nan hx]
+    unfold isZero
+    cases M.numIs x (M.numOf (.int 0)) <;> cases M.numIs x M.numNegZero <;> rfl
+  have finite (m : Math) (hm : M.numView (M.numOf m) ≠ .real n) : isSame (.num x : Value M) (.num (M.numOf m)) = false := by
+    show M.numIs x (M.numOf m) = false
+    rw [Bool.eq_false_iff]; intro h
+    exact hm (((M.laws.numIs_iff _ _).1 h).symm.trans hx)
+  refine .branch (at_ 2) (b := decide (n = 0)) (fun E _ => ?_) (fun h => .ret (at_ 3) (v := .normal (.math (.int 0))) (fun E _ => rfl) ⟨by rw [of_decide_eq_true h], rfl⟩) fun _ => ?_
+  · show Res.ok (isAmong (.num x : Value M) [.num M.numNaN, .num (M.numOf (.int 0)), .num M.numNegZero]) σ' = _
+    rw [zeros]
+  refine .no (at_ 4) (fun E _ => (test_is (v := .num x) (w := .num (M.numOf .posInf)) rfl rfl).trans (congrArg (Res.ok · σ') (finite _ (by rw [M.laws.numView_of_inf.1]; exact nofun)))) ?_
+  refine .no (at_ 6) (fun E _ => (test_is (v := .num x) (w := .num (M.numOf .negInf)) rfl rfl).trans (congrArg (Res.ok · σ') (finite _ (by rw [M.laws.numView_of_inf.2]; exact nofun)))) ?_
+  refine .ret (at_ 8) (v := .normal (.math (.int n))) (fun E _ => ?_) ⟨rfl, rfl⟩
+  have cut {L : Locals M} (hL : local? L 1 = .num x) : eval E L (.asCompletion (.prim .truncate [.prim .toMath [.var 1]])) σ' = .ok (.normal (.math (.int n))) σ' := by
+    have real : eval E L (.prim .toMath [.var 1]) σ' = .ok (.math (.int n)) σ' := by
+      rw [eval_prim (vs := [.num x]) (evalArgs_one (eval_var hL nofun) rfl)]
+      simp only [Prim.run, Prim.toMath, whole]; rfl
+    show toCompletion (eval E L (.prim .truncate [.prim .toMath [.var 1]]) σ') = _
+    rw [eval_prim (vs := [.math (.int n)]) (evalArgs_one real rfl)]; rfl
+  exact cut rfl
+
+theorem Summary.toInteger_right {P : Machine.Program} (has : HasSteps P) : (Summary.toInteger (M := M)).Right P := by
+  intro F K hF vs v h H cx ag σ
+  simp only [Summary.toInteger] at h
+  split at h
+  · next a =>
+    split at h
+    · next b hc hn hl =>
+      obtain ⟨t, ht, rfl⟩ := map_ok h
+      obtain ⟨x, hx⟩ := isNumber_sound hF hn
+      obtain ⟨n, hn, _⟩ := limits_sound hF (l := b.1) (m := b.2) hl
+      rw [hx] at hn
+      have view := wholeOf_iff.1 hn
+      obtain ⟨m, hm, e⟩ := asMath_sound hF hx ht
+      rw [numMath_whole view] at hm; cases hm
+      rw [List.map_cons, List.map_nil, hx]
+      exact ends_right (integer_of has view) (by show Val.normal (F.val t) = _; rw [e])
+    · cases h
+  · cases h
+
 /-! ## All of them -/
 
 /-- All summaries. -/
@@ -347,13 +410,14 @@ def Summary.all : List (Summary M) :=
     .ofTwo n%"Number::remainder" .remainder, .ofOne n%"Number::bitwiseNOT" .bitNot, .ofTwo n%"Number::bitwiseAND" (.bits .and), .ofTwo n%"Number::bitwiseXOR" (.bits .xor),
     .ofTwo n%"Number::bitwiseOR" (.bits .or), .ofTwo n%"Number::leftShift" (.bits .left), .ofTwo n%"Number::signedRightShift" (.bits .right),
     .ofTwo n%"Number::unsignedRightShift" (.bits .rightZero), .ofMath n%"%Math.ceil%" (.rounded .ceil), .ofMath n%"%Math.floor%" (.rounded .floor),
-    .ofMath n%"%Math.round%" (.rounded .round), .ofMath n%"%Math.trunc%" (.rounded .trunc), .ofMath n%"%Math.abs%" .magnitude, .ofMath n%"%Math.sqrt%" .root]
+    .ofMath n%"%Math.round%" (.rounded .round), .ofMath n%"%Math.trunc%" (.rounded .trunc), .ofMath n%"%Math.abs%" .magnitude, .ofMath n%"%Math.sqrt%" .root, .toInteger]
 
-/-- spec 025 FR5: they are right about every program with these steps, where a String has room for the text of a Number, and a BigInt for 64 bits, which is what a power of 2 is asked for. -/
+/-- spec 025 FR5: they are right about every program with these steps, where a String has room for the text of a Number, and a BigInt for 64 bits, which is what a power
+of 2 is asked for. -/
 theorem Summary.all_right {P : Machine.Program} (has : HasSteps P) (room : 100 ≤ M.limits.stringLength) (bits : 64 ≤ M.limits.bigIntBits) : ∀ s ∈ Summary.all (M := M), s.Right P := by
   intro s hs
   simp only [Summary.all, List.mem_cons, List.not_mem_nil, or_false] at hs
-  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases hs with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact Summary.ofTwo_right (fun _ _ => rfl) (EcmaEngine.ShortcutCorrect.Numbers.sum has.numbers)
   · exact Summary.text_right has.numbers room
   · exact Summary.numberText_right has.numbers room
@@ -377,6 +441,7 @@ theorem Summary.all_right {P : Machine.Program} (has : HasSteps P) (room : 100 �
   · exact Summary.ofMath_right (fun _ => rfl) (trunc_steps has)
   · exact Summary.ofMath_right (fun _ => rfl) (abs_steps has)
   · exact Summary.ofMath_right (fun _ => rfl) (sqrt_steps has)
+  · exact Summary.toInteger_right has
 
 /-- What a list of summaries says, or what would have to be known. -/
 def told (ss : List (Summary M)) (K : Knowledge M.toSorts) (a : AlgId) (vs : List (Value M)) : Told M.toSorts (Value M) :=

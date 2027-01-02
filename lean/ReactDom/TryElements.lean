@@ -26,8 +26,23 @@ inductive Made where
   | call (isJsx : Bool) (args : List Made)
 deriving Inhabited
 
-/-- The Symbols of `elements.js` have the numbers 0 to 2, and its functions 10 and 11. The second one has `defaultProps`. -/
-def loaded : Loaded := { element := 0, fragment := 1, isFunction := fun r => r == 10 || r == 11, hasDefaults := fun r => r == 11 }
+/-- The Symbols of `elements.js` have the numbers 0 to 2, its functions 10 to 12, and its contexts 20 and 21. The second function has `defaultProps`. -/
+def loaded : Loaded :=
+  { element := 0, fragment := 1, isFunction := fun r => 10 ≤ (r : Nat) && (r : Nat) ≤ 12, hasDefaults := fun r => r == 11, isContext := fun r => r == 20 || r == 21 }
+
+/-- What the functions of `elements.js` return: the first two *null*, and the third one what it finds by hooks, and then its content. -/
+def rendered (f : Ref) (props : Data) (place : Place) : Option (Data × Bool) := match f, props with
+  | 12, .object ps =>
+    let ids : Option Nat := (List.range 4).find? fun n => match get ps (named u%"ids") with
+      | .val (.num x) => x == .ofRat (n : Nat)
+      | _ => false
+    let names := (List.range (ids.getD 0)).map fun i => Data.val (.str (.ofUnits (makeId place.idPrefix (getTreeId place.treeContext) i)))
+    let values := [(named u%"read0", 20), (named u%"read1", 21)].filterMap fun (name, context) => if isUndefined (get ps name) then none else place.contexts.lookup context
+    some (.list (names ++ values ++ [get ps (named u%"children")]), !names.isEmpty)
+  | _, _ => some (.val .null, false)
+
+/-- Where React begins. -/
+def atRoot : Place := { contexts := [(20, .val .null), (21, .val (.num (.ofRat 7)))], idPrefix := "p" }
 
 /-- What the description says of it. -/
 partial def Made.data : Made → Option Data
@@ -51,7 +66,7 @@ def valText : Val sorts → String
   | .num x => listed ["\"x\"", if x == .zero true then "\"-0\"" else quoted (numberText x)]
   | .big n => listed ["\"i\"", quoted (toString (n : Int))]
   | .sym r => listed ["\"s\"", toString (r : Nat)]
-  | .obj r => listed ["\"f\"", toString ((r : Nat) - 10)]
+  | .obj r => if (r : Nat) < 20 then listed ["\"f\"", toString ((r : Nat) - 10)] else listed ["\"k\"", toString ((r : Nat) - 20)]
   | _ => "?"
 
 partial def Made.json : Made → String
@@ -106,13 +121,31 @@ def callsOfCreateElement : List Made := [
   -- line 80: the reference
   create [("ref", n 0)], create [("ref", u)], create [("ref", o [("current", null)])], create [("ref", .val (.obj 10)), ("id", t "a")]]
 
+/-- The third function, which uses so many ids, with this content. -/
+def uses (ids : Int) (content : List Made := []) : Made := .call false (.val (.obj 12) :: o [("ids", n ids)] :: content)
+/-- An element with an id, at these places of Arrays with so many elements, each in the one before. -/
+def within : List (Nat × Nat) → Made
+  | [] => uses 1
+  | (total, index) :: places => .list (List.replicate index null ++ [within places] ++ List.replicate (total - index - 1) null)
+/-- The same function, which reads both contexts. -/
+def reads : Made := .call true [.val (.obj 12), o [("read0", n 1), ("read1", n 1)]]
+
 /-- What React DOM reads in an element. -/
 def callsOfBoth : List Made := [
   div [("children", div [("children", t "a")])], div [("children", .list [t "a", n 1, .val (.big 2), t "", .val (.bool true), t "b", null, u, .list [t "c"]])], div [("children", .val (.bool false))],
   .call true [t "br", o []], .call true [t "br", o [("children", null)]], .call true [t "br", o [("children", .val (.bool false))]], create [("id", t "a"), ("0", t "b"), ("title", n 1)] [t "x"],
   .call true [symbol 1, o [("id", t "a"), ("children", .list [div [], .call false [symbol 1, null, t "a"]])], t "k"], .call true [.val (.obj 10), o [("children", t "a")]],
   div [("ref", o []), ("onClick", .val (.obj 10)), ("id", symbol 2), ("title", .val (.bool true)), ("hidden", .val (.bool true)), ("lang", u)], div [("children", o [("a", n 1)])],
-  .call true [symbol 2, o [("children", t "a")]], div [("children", symbol 2)], div [("id", o [])], .list [t "a", t "b"], t "a", null]
+  .call true [symbol 2, o [("children", t "a")]], div [("children", symbol 2)], div [("id", o [])], .list [t "a", t "b"], t "a", null,
+  -- components: where the ids begin, and which value a context has
+  .list [t "a", .call true [.val (.obj 12), o [("children", t "b")]], t "c", .call true [.val (.obj 10), o []], t "d"], div [("children", .list [t "a", uses 0 [t "b", t "c"]])],
+  uses 1, uses 3 [uses 2 [uses 0 [uses 1]]], .list [uses 1, .list [uses 1], t "a", div [("children", uses 1)]], .list [.list (List.replicate 39 null ++ [uses 1])],
+  -- 30 bits, and one more, where the number in front of them ends with a zero
+  within [(100, 0), (100, 0), (100, 0), (40, 31), (5, 0)], within [(100, 0), (100, 0), (100, 0), (40, 31), (12, 0)],
+  (List.range 9).foldl (fun e _ => .list (List.replicate 30 null ++ [e])) (uses 2 [uses 1]), (List.range 40).foldl (fun e i => if i % 3 = 0 then uses 1 [e] else .list [e, null]) (uses 1),
+  reads, .call true [.val (.obj 20), o [("value", t "x"), ("children", .list [reads, .call true [.val (.obj 20), o [("children", reads)]], reads])]],
+  .call true [.val (.obj 21), o [("value", div [("id", t "a")]), ("children", uses 1 [reads])], t "k"], .call false [.val (.obj 20), o [("value", o [])], t "a"], .call true [.val (.obj 20), o []],
+  .call true [.val (.obj 12), o [("ids", n 1), ("children", t "a"), ("ref", o [])]], div [("children", .val (.obj 12))]]
 
 /-! ## Random calls -/
 
@@ -124,11 +157,20 @@ def someVal : Gen (Val sorts) := do
   | 4 | 5 => return .num (← someNumber)
   | 6 => return .big (Int.ofNat (← below 1000000) - 500000)
   | 7 => return .sym (← below 3)
-  | 8 => return .obj (10 + (← below 2))
+  | 8 => return .obj (← oneOf [10, 11, 12, 20, 21])
   | _ => return .str (.ofUnits (← someText))
 
 def namesOfProps : List Units := ["key", "key", "key", "ref", "ref", "children", "children", "__self", "__source", "__proto__", "0", "1", "10", "2", "01", "id", "title", "className", "onClick",
   "hidden", "type", "props", "$$typeof", "defaultProps", "toString", "constructor", "hasOwnProperty", "a b", "", ([0xD800] : Units)]
+
+/-- The properties that the third function and a context look at. -/
+def someUsed (type : Made) : Gen (List (Text × Made)) := do
+  match type with
+  | .val (.obj 12) => return [("ids", n (← below 4)), ("read0", n 1), ("read1", n 1)].take (← below 4) |>.map fun p => (.ofUnits (p.1 : Units), p.2)
+  | .val (.obj 20) | .val (.obj 21) => do
+    let v ← below 9
+    return if v == 0 then [] else [(named u%"value", if v < 4 then t "value" else n v)]
+  | _ => return []
 
 mutual
 partial def someMade (depth : Nat) : Gen Made := do
@@ -147,10 +189,16 @@ partial def someObject (depth : Nat) : Gen Made := do
 partial def someCall (depth : Nat) : Gen Made := do
   let type ← match ← below 8 with
     | 0 => someMade depth
-    | 1 | 2 => pure (.val (.sym 1))
-    | 3 => pure (.val (.obj 10))
+    | 1 => pure (.val (.sym 1))
+    | 2 => pure (.val (.obj 12))
+    | 3 => pure (.val (.obj (← oneOf [10, 12, 20, 21])))
     | _ => pure (.val (.str (.ofUnits (← oneOf tags))))
   let config ← if (← below 8) == 0 then someMade depth else someObject depth
+  let config ← match config with
+    | .object ps => do
+      let used ← someUsed type
+      pure (.object (used ++ ps.filter fun p => !used.any (·.1 = p.1)))
+    | config => pure config
   let args := type :: config :: (← listOf 0 (if ← flag then 1 else 3) (someMade depth))
   return .call (← flag) (if (← below 40) == 0 then args.take 1 else args)
 end
@@ -164,7 +212,7 @@ partial def Made.size : Made → Nat
 
 /-- What the description says of one of them: what comes back, whether its properties are the object of the call, and what React DOM writes for it. -/
 def Made.says (e : Made) : Option (String × Bool × Option String) := e.data.map fun d =>
-  (dataText d, e.keeps, match (nodeOf loaded d).bind treeOf with
+  (dataText d, e.keeps, match ((nodeOf loaded d).bind (expand (shown loaded rendered) 1000 atRoot)).bind treeOf with
     | some tree => if tree.isDescribed then some (quoted (html tree)) else none
     | none => none)
 

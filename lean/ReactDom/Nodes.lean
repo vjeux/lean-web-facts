@@ -47,6 +47,17 @@ def setAttributeNS (space : String) (name value : Units) : List Attribute → Li
 /-- `element.removeAttribute(name)` for an element of HTML -/
 def removeAttribute (name : Units) (as : List Attribute) : List Attribute := as.eraseP (·.name == name.map small)
 
+/-- What is asked of an element for one attribute. -/
+inductive Change where
+  | set (name value : Units)
+  | setNS (space : String) (name value : Units)
+  | remove (name : Units)
+
+def Change.on : Change → List Attribute → List Attribute
+  | .set name value => setAttribute name value
+  | .setNS space name value => setAttributeNS space name value
+  | .remove name => removeAttribute name
+
 /-! ## Attributes, as React sets them -/
 
 def xlink : String := "http://www.w3.org/1999/xlink"
@@ -57,40 +68,45 @@ def withSpace : List (String × String × String) := [
   ("xlinkActuate", xlink, "xlink:actuate"), ("xlinkArcrole", xlink, "xlink:arcrole"), ("xlinkRole", xlink, "xlink:role"), ("xlinkShow", xlink, "xlink:show"), ("xlinkTitle", xlink, "xlink:title"),
   ("xlinkType", xlink, "xlink:type"), ("xmlBase", xml, "xml:base"), ("xmlLang", xml, "xml:lang"), ("xmlSpace", xml, "xml:space")]
 
-/-- `setProp`, line 14406: what React does to the attributes of an element for one of its properties. Where a value can't be a text, it takes the attribute away. -/
-def setProp (tag name : Units) (value : Value) : List Attribute → List Attribute :=
-  let as (name : Units) : Option Units → List Attribute → List Attribute
-    | some s => setAttribute name s
-    | none => removeAttribute name
-  let flag : List Attribute → List Attribute := as name (if value.isTrue && !value.isCode then some [] else none)
-  if name == ("className" : Units) then as "class" value.text?
-  else if name == ("tabIndex" : Units) then as "tabindex" value.text?
-  else if isOneOf name ["dir", "role", "viewBox", "width", "height", "data"] then as name value.text?
+/-- The attribute gets this text, or goes where there is none. -/
+def setOrRemove (name : Units) : Option Units → Change
+  | some s => .set name s
+  | none => .remove name
+
+/-- `setProp`, line 14406: what React asks of an element for one of its properties. Where a value can't be a text, it takes the attribute away. -/
+def setProp (tag name : Units) (value : Value) : Option Change :=
+  let flag : Change := setOrRemove name (if value.isTrue && !value.isCode then some [] else none)
+  if name == ("className" : Units) then setOrRemove "class" value.text?
+  else if name == ("tabIndex" : Units) then setOrRemove "tabindex" value.text?
+  else if isOneOf name ["dir", "role", "viewBox", "width", "height", "data"] then setOrRemove name value.text?
   -- an empty address stays on a link only
-  else if isOneOf name ["src", "href"] && value matches .text [] && !(tag == ("a" : Units) && name == ("href" : Units)) then removeAttribute name
-  else if isOneOf name ["src", "href", "action", "formAction"] then as name (value.text?.map safeUrl)
-  else if isOneOf name ["multiple", "muted"] then id -- a property of the node, and no attribute
-  else if isOneOf name ["suppressContentEditableWarning", "suppressHydrationWarning", "defaultValue", "defaultChecked", "innerHTML", "ref", "autoFocus", "innerText", "textContent"] then id
-  else if name == ("xlinkHref" : Units) then (match value.text? with | some s => setAttributeNS xlink "xlink:href" (safeUrl s) | none => removeAttribute "xlink:href")
-  else if isOneOf name ["contentEditable", "spellCheck", "draggable", "value", "autoReverse", "externalResourcesRequired", "focusable", "preserveAlpha"] then as name value.anyText?
+  else if isOneOf name ["src", "href"] && value matches .text [] && !(tag == ("a" : Units) && name == ("href" : Units)) then Change.remove name
+  else if isOneOf name ["src", "href", "action", "formAction"] then setOrRemove name (value.text?.map safeUrl)
+  else if isOneOf name ["multiple", "muted"] then none -- a property of the node, and no attribute
+  else if isOneOf name ["suppressContentEditableWarning", "suppressHydrationWarning", "defaultValue", "defaultChecked", "innerHTML", "ref", "autoFocus", "innerText", "textContent"] then none
+  else if name == ("xlinkHref" : Units) then some (match value.text? with | some s => .setNS xlink "xlink:href" (safeUrl s) | none => .remove "xlink:href")
+  else if isOneOf name ["contentEditable", "spellCheck", "draggable", "value", "autoReverse", "externalResourcesRequired", "focusable", "preserveAlpha"] then setOrRemove name value.anyText?
   else if isOneOf name ["inert", "allowFullScreen", "async", "autoPlay", "controls", "credentialless", "default", "defer", "disabled", "disablePictureInPicture", "disableRemotePlayback",
     "formNoValidate", "hidden", "loop", "noModule", "noValidate", "open", "playsInline", "readOnly", "required", "reversed", "scoped", "seamless", "itemScope"] then flag
-  else if isOneOf name ["capture", "download"] then (match value with | .bool _ => flag | _ => as name value.text?)
-  else if isOneOf name ["cols", "rows", "size", "span"] then as name (match value with | .number x => if Binary64.lt x (.ofRat 1) || x == .nan then none else value.text? | _ => none)
-  else if isOneOf name ["rowSpan", "start"] then as name (match value with | .number x => if x == .nan then none else value.text? | _ => none)
+  else if isOneOf name ["capture", "download"] then (match value with | .bool _ => flag | _ => setOrRemove name value.text?)
+  else if isOneOf name ["cols", "rows", "size", "span"] then
+    setOrRemove name (match value with | .number x => if Binary64.lt x (.ofRat 1) || x == .nan then none else value.text? | _ => none)
+  else if isOneOf name ["rowSpan", "start"] then setOrRemove name (match value with | .number x => if x == .nan then none else value.text? | _ => none)
   else match withSpace.find? fun (n, _) => name == (n : Units) with
-    | some (_, space, name) => (match value.text? with | some s => setAttributeNS space name s | none => removeAttribute name)
+    | some (_, space, name) => some (match value.text? with | some s => .setNS space name s | none => .remove name)
     | none =>
-      if isOfHandler name then id else
+      if isOfHandler name then none else
       -- `setValueForAttribute`, line 1125
       let name := aliasOf name
-      if !isSafeName name then id
-      else if isOneOf ((name.map small).take 5) ["data-", "aria-"] then as name value.anyText?
-      else as name value.text?
+      if !isSafeName name then none
+      else if isOneOf ((name.map small).take 5) ["data-", "aria-"] then setOrRemove name value.anyText?
+      else setOrRemove name value.text?
 
 /-- `setInitialProperties`, line 14803: one property after the other, without those that are *null* or *undefined*. -/
-def attributesOf (tag : Units) (properties : List (Units × Value)) : List Attribute :=
-  properties.foldl (init := []) fun as (name, value) => if value matches .nothing then as else setProp tag name value as
+def initialChanges (tag : Units) (properties : List (Units × Value)) : List Change :=
+  properties.filterMap fun (name, value) => if value matches .nothing then none else setProp tag name value
+
+def attributesOf (tag : Units) (properties : List (Units × Value)) : List Attribute := (initialChanges tag properties).foldl (fun as c => c.on as) []
 
 /-! ## Nodes -/
 

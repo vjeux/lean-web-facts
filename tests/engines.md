@@ -10,7 +10,7 @@ or stops, so that it gets a line here or loses it. What many scripts could run i
 |---|---|---|---|
 | `accessors-of-a-tag` | JavaScriptCore | the getter and the setter of `Iterator.prototype[Symbol.toStringTag]` are called `get ` and `set ` | `get [Symbol.toStringTag]` and `set [Symbol.toStringTag]` |
 | `arguments-read-before-the-function-is-looked-at` | JavaScriptCore | `apply` reads the list of arguments, and then looks whether there is a function to call | looks first |
-| `array-in-itself` | V8 | the text of an array that is inside of itself has nothing in the place of the inner one | there is no end, so it is a RangeError |
+| `array-in-itself` | V8, SpiderMonkey | the text of an array that is inside of itself has nothing in the place of the inner one | there is no end, so the calls come to their limit, and that is an error |
 | `assign-to-an-index` | JavaScriptCore | `Object.assign` defines a property whose name is an index, past a setter and a read-only property | it is written as by an assignment |
 | `await-as-a-name-in-a-field` | JavaScriptCore | `await` can't be a name in the initializer of a field, when the class is in a static block or in the parameters of an async function | it can, in a script |
 | `base64-into-a-full-array` | V8, JavaScriptCore | `setFromBase64` with `"strict"` looks at the rest of the text when the array is full | what is left is no error |

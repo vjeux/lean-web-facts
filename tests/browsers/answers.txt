@@ -1,5 +1,5 @@
 # What Chromium 159.0.8154.112, Firefox 162.0.2 and WebKit 27.2 on Linux, January 1, 2027, say to these questions (README.md).
-# The page answers 7050 of them as all three do, and stops for the rest.
+# The page answers 7167 of them as all three do, and stops for the rest.
 
 window
   = [object Window]

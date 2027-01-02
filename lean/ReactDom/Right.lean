@@ -633,7 +633,7 @@ theorem isDescribed_element {tag : Units} {key : Option Units} {vs : List (Units
 theorem nullish_of {n : Node} (h : treeOf n = some .nothing) : isNullish n = true := by
   cases n with
   | undefined | null => rfl
-  | bool | text | number | code => unfold treeOf at h; cases h
+  | bool | text | number | code | component | provider => unfold treeOf at h; cases h
   | array items =>
     unfold treeOf at h
     split at h <;> cases h
@@ -698,7 +698,7 @@ theorem line_is {n : Node} {t : Tree} (h : treeOf n = some t) : beginsLine n = b
   cases n with
   | undefined | null => unfold treeOf at h; cases h; rfl
   | bool | number => unfold treeOf at h; cases h; rfl
-  | code => unfold treeOf at h; cases h
+  | code | component | provider => unfold treeOf at h; cases h
   | text s =>
     unfold treeOf at h; cases h
     cases s with
@@ -738,7 +738,7 @@ theorem renders (plain : PlainNumbers) : ∀ room : Nat,
       | undefined | null | bool =>
         unfold treeOf at ht; cases ht
         exact ⟨s, by unfold renderNodeDestructive; rfl, by unfold piece; exact (List.append_nil _).symm, by unfold piece; rfl, right⟩
-      | code => unfold treeOf at ht; cases ht
+      | code | component | provider => unfold treeOf at ht; cases ht
       | text u =>
         unfold treeOf at ht; cases ht
         obtain ⟨s', h, shows⟩ := texts u _ rfl

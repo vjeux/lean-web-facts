@@ -2,6 +2,7 @@ import Facts.Again
 import Facts.Linear
 import Facts.OneRound
 import Facts.Pages.AnswerState
+import Facts.SameFrames
 
 /-!
 # A loop on a page with unknown answers
@@ -239,7 +240,7 @@ def Loop.begins (p : EcmaEngine.Profile) (l : Loop) (us : List (Nat × Shape)) (
           | some f => Knowledge.proves (M := Page.M p) K' facts b.about (b.facts[i]?.getD []) (putValues us b.values f)
           | none => false) &&
       (Nat.beq s.store.size a.store.size && changed a.store s.store here && changed a.store w.store here) &&
-      (decide (w.frames = s.frames.map T.frame) && decide (w.context = a.context) && decide (w.agent = a.agent) && decide (w.log = a.log) && decide (w.jobs = a.jobs))
+      (sameFrames w.frames (s.frames.map T.frame) && decide (w.context = a.context) && decide (w.agent = a.agent) && decide (w.log = a.log) && decide (w.jobs = a.jobs))
     else false
   | none => false
 
@@ -325,7 +326,7 @@ theorem begins_sound {us : List (Nat × Shape)} (hu : us = numbered k l.shapes) 
   split at hb
   case isFalse => cases hb
   next size =>
-  simp only [Bool.and_eq_true, decide_eq_true_eq, Nat.beq_eq] at hb
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Nat.beq_eq, sameFrames_iff] at hb
   obtain ⟨⟨⟨⟨length, vals⟩, _⟩, ⟨size', c₁⟩, c₂⟩, ⟨⟨⟨frames, context⟩, agent⟩, log⟩, jobs⟩ := hb
   have fit : Fits (M := Page.M p) G us b.values := by subst hu; exact begins_fits (p := p) hw.knows hold vals
   let T := Again.place K us b.values a.store.size w.store.size size
