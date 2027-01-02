@@ -439,7 +439,6 @@ theorem canonicalize_big (U : Unicode) (u : Nat) : Prim.canonicalize U false tru
 structure Engine (M : Model) : Prop where
   points : ∀ u ≤ 65535, ∀ c ∈ M.unicode.upper u, c ≤ 0x10FFFF
   few : ∀ u ≤ 65535, (Prim.encode (M.unicode.upper u)).length ≤ M.limits.stringLength
-  room : 2 ≤ M.limits.stringLength
 
 omit has in
 theorem no_flag (has : HasPatterns P) {rer : Ref} {i : Bool} (h : IsRecord σ rer i) : EndsIn P H cx ag σ n%"HasEitherUnicodeFlag" [.record rer] fun v σ' => v = .bool false ∧ σ' = σ := by
@@ -479,7 +478,7 @@ theorem canonicalizes (has : HasPatterns P) (engine : Engine M) {rer : Ref} {ign
       rw [show M.elems σ₁ one = [Prim.nat u] from (IsList.of l₁).2]
       show Prim.newList (Prim.nats (M.unicode.toUppercase [u])) σ₁ = _
       rw [show M.unicode.toUppercase [u] = M.unicode.upper u from List.append_nil _]; exact h₂
-    refine .gives (at_ 10) (vs := [.list big]) (fun E _ => rfl) (CodePoints.codes_string has.encoding (IsList.of l₂).2 (engine.points u hu) engine.room (engine.few u hu)) fun v σ₃ ⟨adds', s, e, hs⟩ => ?_
+    refine .gives (at_ 10) (vs := [.list big]) (fun E _ => rfl) (CodePoints.codes_string has.encoding (IsList.of l₂).2 (engine.points u hu) (engine.few u hu)) fun v σ₃ ⟨adds', s, e, hs⟩ => ?_
     subst e
     have all : Adds σ' σ₃ := adds.trans adds'
     have length : M.strLength s = (Prim.encode (M.unicode.upper u)).length := by rw [M.laws.strLength_eq, hs]
