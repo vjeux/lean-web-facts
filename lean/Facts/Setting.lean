@@ -194,10 +194,26 @@ theorem defines {o : Ref} {k : Key M.toSorts} {d : Ref} {b : Bool} {p : Property
 
 omit has in
 /-- What the [[DefineOwnProperty]] of an object does for the property `p`: with any Property Descriptor that makes this property, and from any store that only got more, it returns *true* and makes the changes `ws`. An
-ordinary object has the property then, and nothing else has changed (`Takes.defines`). A new element of an Array can change its length, too. -/
+ordinary object has the property then, and nothing else has changed (`Takes.defines`). A new element of an Array can change its length, too. An Array copies the Property Descriptor of its length (§10.4.2.4), so
+no field may be in it twice. -/
 def Defines (P : Machine.Program) (H : HostOps M) (σ : M.Store) (o : Ref) (k : Key M.toSorts) (b : Bool) (p : Property M.toSorts) (ws : List (Write M)) : Prop :=
-  ∀ (cx : List Ref) (ag : Ref) (τ : M.Store) (d : Ref), Adds σ τ → Makes τ o k d b p → ∃ a, (∀ E : Env M, E.prog = P → internalMethodOf E τ o n%"DefineOwnProperty" = .alg a) ∧
+  ∀ (cx : List Ref) (ag : Ref) (τ : M.Store) (d : Ref), Adds σ τ → Makes τ o k d b p → ((M.fields τ d).map (·.1)).Nodup → ∃ a, (∀ E : Env M, E.prog = P → internalMethodOf E τ o n%"DefineOwnProperty" = .alg a) ∧
     EndsIn P H cx ag τ a [.obj o, k.val, .record d] fun x σ' => x = .normal (.bool true) ∧ Wrote ws τ σ'
+
+omit has in
+theorem present_names : ∀ fs : List (Name × Value M), ((present fs).map (·.1)).Sublist (fs.map (·.1))
+  | [] => .slnil
+  | (f, v) :: fs => by
+    unfold present
+    cases v.isAbsent with
+    | true => exact (present_names fs).cons _
+    | false => exact (present_names fs).cons_cons _
+
+omit has in
+/-- A new Record has no field twice when it's made with none twice. -/
+theorem once_made (σ : M.Store) (kind : Name) (fs : List (Name × Value M)) (once : (fs.map (·.1)).Nodup) : ((M.fields (M.alloc σ kind fs).2 (M.alloc σ kind fs).1).map (·.1)).Nodup := by
+  rw [show M.fields (M.alloc σ kind fs).2 (M.alloc σ kind fs).1 = present fs from (congrArg Contents.fields (M.laws.alloc_contents σ kind fs _)).trans (congrArg Contents.fields (ite_eq_left rfl))]
+  exact once.sublist (present_names fs)
 
 omit has in
 theorem Defines.after {o : Ref} {k : Key M.toSorts} {b : Bool} {p : Property M.toSorts} {ws : List (Write M)} (h : Defines P H σ o k b p ws) (adds : Adds σ σ₁) : Defines P H σ₁ o k b p ws :=
@@ -210,7 +226,7 @@ theorem creates {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {ws 
   have full := made_full σ v true true true
   have adds : Adds σ (M.alloc σ n%"Property Descriptor" [(n%"Value", v.val), (n%"Writable", .bool true), (n%"Enumerable", .bool true), (n%"Configurable", .bool true)]).2 := .record .none _ _
   have hk := adds.keeps
-  obtain ⟨a, method, inner⟩ := defining cx ag _ _ adds (.new rfl ((kept_prop hk plain.there k).trans h) full)
+  obtain ⟨a, method, inner⟩ := defining cx ag _ _ adds (.new rfl ((kept_prop hk plain.there k).trans h) full) (once_made _ _ _ (by simp only [List.map_cons, List.map_nil]; decide))
   refine ⟨_, has.steps n%"CreateDataProperty" (by decide), rfl, rfl, .eval (at_ 0) (fun E _ => eval_record (vs := [v.val, .bool true, .bool true, .bool true]) rfl
     (evalAll_cons (eval_var rfl (value_there v)) rfl)) (.internal (at_ 1) (vs := [k.val, _]) (fun E _ => rfl) rfl method inner fun x σ₁ ⟨e, wrote⟩ => ?_)⟩
   subst e
@@ -233,7 +249,7 @@ omit has in
 theorem Takes.keeps {o : Ref} {b : Bool} (h : Takes σ o b) (hk : Keeps σ σ') : Takes σ' o b := ⟨h.toIsPlain.keeps hk, (hasOrdinary_same (kept_field hk h.there _)).trans h.defining⟩
 
 /-- Its [[DefineOwnProperty]] writes that property, and nothing else. -/
-theorem takes_defines {o : Ref} {k : Key M.toSorts} {b : Bool} {p : Property M.toSorts} (h : Takes σ o b) : Defines P H σ o k b p [.prop o k p] := fun _ _ _ _ adds makes =>
+theorem takes_defines {o : Ref} {k : Key M.toSorts} {b : Bool} {p : Property M.toSorts} (h : Takes σ o b) : Defines P H σ o k b p [.prop o k p] := fun _ _ _ _ adds makes _ =>
   have h := h.keeps adds.keeps
   ⟨_, ordinary_is has.objects h.defining rfl, defines has h.toIsPlain makes⟩
 
@@ -268,7 +284,7 @@ theorem sets_own {o : Ref} {k : Key M.toSorts} {v v₄ : LanguageValue M.toSorts
       (.gives (at_ 21) (vs := [.record d₆]) (fun E _ => args_var (by locals) rfl) (not_accessor has h₆.toIsData) fun x σ₃ ⟨e', k'⟩ => ?_))
     subst e'; subst k'
     have adds₂ : Adds σ (M.alloc σ₃ n%"Property Descriptor" [(n%"Value", v.val)]).2 := .record adds _ _
-    obtain ⟨a, method, inner⟩ := defining cx ag _ _ adds₂ (.old ((kept_prop adds₂.keeps plain.there k).trans h) (made_change σ₃ v e c))
+    obtain ⟨a, method, inner⟩ := defining cx ag _ _ adds₂ (.old ((kept_prop adds₂.keeps plain.there k).trans h) (made_change σ₃ v e c)) (once_made _ _ _ (by simp only [List.map_cons, List.map_nil]; decide))
     refine .no (at_ 22) (fun E _ => Dates.test_bool (b := false) (by locals)) (.no (at_ 24) (fun E _ => test_flag (b := true) (c := false) (by locals) h₆.writable) (.eval (at_ 26)
       (fun E _ => eval_record (vs := [v.val]) rfl (evalAll_cons (eval_var (by locals) (value_there v)) rfl)) (.internal (at_ 27) (vs := [k.val, _]) (fun E _ => args_var (by locals) (args_var (by locals)
         (args_var (by locals) rfl))) rfl method inner fun x σ₅ ⟨e', wrote⟩ => ?_)))

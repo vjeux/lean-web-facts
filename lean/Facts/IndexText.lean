@@ -2,6 +2,7 @@ import Ecma.Meta.Decide
 import Ecma.Terms
 import EcmaEngine.KeyCorrect
 import EcmaParse.Es2026.AnnexB.Parser
+import EcmaParse.Es2026.Parser
 
 /-!
 # The parser reads the text of an index as that number
@@ -282,22 +283,23 @@ theorem value_units : ∀ (ds : List Nat) (n : Nat), (ds.map (48 + ·)).foldl (f
     show (ds.map (48 + ·)).foldl (fun n u => 10 * n + (u - 0x30)) (10 * n + (48 + d - 48)) = value (n * 10 + d) ds
     rw [value_units ds, show 10 * n + (48 + d - 48) = n * 10 + d by omega]
 
-/-- The parser as pages have it. -/
-abbrev parser : ParserOps := EcmaParse.Es2026.AnnexB.edition.ops
-
-/-- What is no text of a page and no pattern is parsed by the lexer of the texts. -/
-theorem parses {us : List Nat} {t : Raw} (h : lexer.whole n%"StringNumericLiteral" 0 (decode 0 us) = some (.ok (some t))) :
-    parser.parse n%"StringNumericLiteral" 0 false us = .ok (Finish.lexNode false 0 t 0).1 := by
-  show EcmaParse.Es2026.AnnexB.edition.parse n%"StringNumericLiteral" 0 false us = _
-  have text : EcmaParse.Es2026.AnnexB.edition.text n%"StringNumericLiteral" 0 (decode 0 us) = some (.ok (some t)) := h
+/-- What is no source text and no pattern is parsed by the lexer of the texts. -/
+theorem parses {E : Edition} (same : E.texts = lexer) {us : List Nat} {t : Raw} (h : lexer.whole n%"StringNumericLiteral" 0 (decode 0 us) = some (.ok (some t))) :
+    E.ops.parse n%"StringNumericLiteral" 0 false us = .ok (Finish.lexNode false 0 t 0).1 := by
+  show E.parse n%"StringNumericLiteral" 0 false us = _
+  have text : E.text n%"StringNumericLiteral" 0 (decode 0 us) = some (.ok (some t)) := (show _ = E.texts.whole _ _ _ from rfl).trans (by rw [same]; exact h)
   unfold Edition.parse
   rw [show Edition.isUnitPattern n%"StringNumericLiteral" 0 = false from rfl]
   simp only [Bool.false_eq_true, ite_false]
   rw [text]; rfl
 
-/-- **The parser reads the text of every array index as that number** (§7.1.4.1, §6.1.7): the standard's rules find just this number in the tree. -/
-theorem reads_index {us : List Nat} {n : Nat} (is : Ecma.Terms.IsDecimal n us) (h : n < 10 ^ 10) :
-    ∃ root, parser.parse n%"StringNumericLiteral" 0 false us = .ok root ∧ wholeOf root = some n := by
+/-- A parser reads the decimal digits of every array index (§6.1.7) as that number: the standard's rules (§7.1.4.1) find just this number in the tree. -/
+def ReadsIndices (parser : ParserOps) : Prop :=
+  ∀ (us : List Nat) (n : Nat), Ecma.Terms.IsDecimal n us → n < 4294967295 → ∃ root, parser.parse n%"StringNumericLiteral" 0 false us = .ok root ∧ wholeOf root = some n
+
+/-- **The parser of an edition reads the text of every array index as that number.** All that is asked of the edition is which lexer it has for texts that aren't source text. -/
+theorem reads_index {E : Edition} (same : E.texts = lexer) {us : List Nat} {n : Nat} (is : Ecma.Terms.IsDecimal n us) (h : n < 10 ^ 10) :
+    ∃ root, E.ops.parse n%"StringNumericLiteral" 0 false us = .ok root ∧ wholeOf root = some n := by
   obtain ⟨digits, some_, zero, folds⟩ := is
   obtain ⟨ds, rfl, small⟩ : ∃ ds : List Nat, us = ds.map (48 + ·) ∧ ∀ d ∈ ds, d < 10 := by
     refine ⟨us.map (· - 48), ?_, fun d hd => ?_⟩
@@ -318,7 +320,7 @@ theorem reads_index {us : List Nat} {n : Nat} (is : Ecma.Terms.IsDecimal n us) (
       | cons d ds => cases this
       | nil =>
         have read_ : lexer.whole n%"StringNumericLiteral" 0 (decode 0 [48]) = some (.ok (some (IndexText.whole (one 0)))) := by kernel_computes
-        exact ⟨_, parses read_, by rw [whole_says (one_says (by decide))]; exact congrArg some folds⟩
+        exact ⟨_, parses same read_, by rw [whole_says (one_says (by decide))]; exact congrArg some folds⟩
     | succ d =>
       have hd := small (d + 1) List.mem_cons_self
       have rest (x) (hx : x ∈ ds) := small x (List.mem_cons_of_mem _ hx)
@@ -337,21 +339,27 @@ theorem reads_index {us : List Nat} {n : Nat} (is : Ecma.Terms.IsDecimal n us) (
         rw [show value (d + 1) ds = n from by rw [← folds]; show _ = value (0 * 10 + (d + 1)) ds; rw [Nat.zero_mul, Nat.zero_add]] at least
         have : 10 ^ ds.length < 10 ^ 10 := Nat.lt_of_le_of_lt (Nat.le_trans (Nat.le_mul_of_pos_left _ (Nat.succ_pos d)) least) h
         exact (Nat.pow_lt_pow_iff_right (by decide)).1 this
-      refine ⟨_, parses (finds (by omega) rest few), ?_⟩
+      refine ⟨_, parses same (finds (by omega) rest few), ?_⟩
       rw [whole_says (trees_say ds _ [] (d + 1) rest (one_says hd))]
       rw [← folds]
       show _ = some (value (0 * 10 + (d + 1)) ds)
       rw [Nat.zero_mul, Nat.zero_add]
 
+/-- The parser that pages have, with Annex B, and the one without. -/
+theorem annexB_reads : ReadsIndices EcmaParse.Es2026.AnnexB.edition.ops := fun _ _ is h => reads_index rfl is (Nat.lt_trans h (by decide))
+
+theorem es2026_reads : ReadsIndices EcmaParse.Es2026.edition.ops := fun _ _ is h =>
+  reads_index (show EcmaParse.Es2026.texts = EcmaParse.Es2026.AnnexB.texts by kernel_computes) is (Nat.lt_trans h (by decide))
+
 /-- So ToUint32 (§7.1.7) finds the index that a name is, whatever the index. -/
-theorem index_parsed {M : Model} {P : Machine.Program} (same : P.parser = parser) (bits : 64 ≤ M.limits.bigIntBits) {s : M.Str} {n : Nat} (h : Prim.arrayIndex? s = some n) :
+theorem index_parsed {M : Model} {P : Machine.Program} (reads : ReadsIndices P.parser) (bits : 64 ≤ M.limits.bigIntBits) {s : M.Str} {n : Nat} (h : Prim.arrayIndex? s = some n) :
     parsedIndex P s = some n := by
   have is := (Ecma.Terms.indexBelow 10 4294967295 s n (by decide) (by decide) (by decide)).1 h
-  obtain ⟨root, hp, hw⟩ := reads_index is.1 (Nat.lt_trans is.2 (by decide))
+  obtain ⟨root, hp, hw⟩ := reads _ _ is.1 is.2
   have room : Nat.ble 64 M.limits.bigIntBits = true := by rw [Nat.ble_eq]; exact bits
   have below : Nat.blt n 4294967296 = true := by rw [Nat.blt_eq]; exact Nat.lt_trans is.2 (by decide)
   unfold parsedIndex
-  rw [h, room, same]
+  rw [h, room]
   simp only
   rw [hp]
   simp only

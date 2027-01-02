@@ -27,12 +27,12 @@ open Facts.EscapeRound (num most view_num num_next num_less num_is num_same)
 /-- The algorithms that write to an Array, beside those that write to an ordinary object. -/
 def arraying : List AlgId := [n%"Array exotic object.[[DefineOwnProperty]]", n%"ArraySetLength"]
 
-/-- A program has them as ES2026 has them, and the algorithms that they call. Its parser is the one that pages have. -/
+/-- A program has them as ES2026 has them, and the algorithms that they call. Its parser reads the text of an index as that number. -/
 structure HasArrays (P : Machine.Program) : Prop where
   steps : ∀ a ∈ arraying, P.def? a = (Es2026.def? a).map Def.plain
   writing : HasWriting P
   keys : HasKeys P
-  parser : P.parser = IndexText.parser
+  reads : IndexText.ReadsIndices P.parser
 
 variable {M : Model} {P : Machine.Program} {H : HostOps M} {cx : List Ref} {ag : Ref} {σ σ₁ σ₂ τ : M.Store} {K : List (Frame M.toSorts) → Prop} {o : Ref}
 
@@ -72,7 +72,7 @@ include has
 
 /-- spec 025 FR5 (§10.4.2.1, step 3): **a name that is neither *"length"* nor an index becomes a property of the Array, and its length stays.** -/
 theorem defines_other {k : Key M.toSorts} {b : Bool} {p : Property M.toSorts} {n : Nat} (h : IsArray σ o n b) (ne : M.keyIs k (lengthKey (M := M)) = false)
-    (no : ∀ s, k = .str s → Prim.arrayIndex? s = none) : Defines P H σ o k b p [.prop o k p] := fun cx ag τ d adds makes => by
+    (no : ∀ s, k = .str s → Prim.arrayIndex? s = none) : Defines P H σ o k b p [.prop o k p] := fun cx ag τ d adds makes _ => by
   have h := h.keeps adds.keeps
   have at_ := has.fetch (a := n%"Array exotic object.[[DefineOwnProperty]]") (by decide)
   refine ⟨_, fun E _ => h.method E, _, has.steps n%"Array exotic object.[[DefineOwnProperty]]" (by decide), rfl, rfl, .no (at_ 0) (fun E _ => ?_) (.no (at_ 4) (fun E _ => test_isA (eval_var rfl (key_there k)) ?_)
@@ -96,7 +96,7 @@ def atIndex (o : Ref) (n i : Nat) (s : M.Str) (p : Property M.toSorts) : List (W
 
 /-- spec 025 FR5 (§10.4.2.1, step 2): **an index becomes a property of the Array, and the length becomes greater than it, if it isn't.** -/
 theorem defines_index (bits : 64 ≤ M.limits.bigIntBits) {s : M.Str} {i : Nat} {b : Bool} {p : Property M.toSorts} {n : Nat} (h : IsArray σ o n b) (hi : Prim.arrayIndex? s = some i) :
-    Defines P H σ o (.str s) b p (atIndex o n i s p) := fun cx ag τ d adds makes => by
+    Defines P H σ o (.str s) b p (atIndex o n i s p) := fun cx ag τ d adds makes _ => by
   have h := h.keeps adds.keeps
   have less : i < 4294967295 := ((Ecma.Terms.indexBelow 10 4294967295 s i (by decide) (by decide) (by decide)).1 hi).2
   have hn := few_most h.few
@@ -115,7 +115,7 @@ theorem defines_index (bits : 64 ≤ M.limits.bigIntBits) {s : M.Str} {i : Nat} 
     (fun E _ => eval_field rfl full₁.value nofun) (.assert (at_ 11) (fun E _ => ?_) ?_)))
   · show Res.ok (match Prim.intOfNum (num M n) with | some (.ofNat _) => true | _ => false) σ₁ = _
     rw [int_num hn]
-  refine .gives (at_ 12) (vs := [.str s]) (fun E _ => rfl) (IndexNumber.index_of has.keys (IndexText.index_parsed has.parser bits hi)) fun y σ₃ ⟨adds₂, e'⟩ => ?_
+  refine .gives (at_ 12) (vs := [.str s]) (fun E _ => rfl) (IndexNumber.index_of has.keys (IndexText.index_parsed has.reads bits hi)) fun y σ₃ ⟨adds₂, e'⟩ => ?_
   subst e'
   have full₃ := full₁.keeps adds₂.keeps
   have adds₃ := adds₁.trans adds₂
@@ -181,6 +181,100 @@ theorem defines_next (bits : 64 ≤ M.limits.bigIntBits) {s : M.Str} {i : Nat} {
   have given := defines_index (H := H) has bits (b := b) (p := p) h hi
   unfold atIndex at given
   rwa [ite_eq_left le] at given
+
+/-! ### The length (§10.4.2.4) -/
+
+omit has in
+/-- A Property Descriptor that gets another value says what it said, but for the value. -/
+theorem revalued {d : Ref} {v : LanguageValue M.toSorts} {e c : Bool} (h : IsChange σ d v e c) (v' : LanguageValue M.toSorts) : IsChange (M.setField σ d n%"Value" v'.val) d v' e c := by
+  have hk : M.kind σ d ≠ none := by rw [h.kind]; exact nofun
+  have at_ (f : Name) := M.laws.field_setField σ d n%"Value" f v'.val hk
+  have other {f : Name} (hf : f ≠ n%"Value") := (at_ f).trans (ite_eq_right hf)
+  exact ⟨⟨(kind_setField hk ..).trans h.kind, (other (by decide)).trans h.get, (other (by decide)).trans h.set, (other (by decide)).trans h.asked, (at_ _).trans (ite_eq_left rfl)⟩,
+    h.writable.imp (other (by decide)).trans (other (by decide)).trans, h.enumerable.imp (other (by decide)).trans (other (by decide)).trans,
+    h.configurable.imp (other (by decide)).trans (other (by decide)).trans⟩
+
+omit has in
+/-- A copy of a Property Descriptor says the same. -/
+theorem copied {d : Ref} {v : LanguageValue M.toSorts} {e c : Bool} (h : IsChange σ d v e c) (once : ((M.fields σ d).map (·.1)).Nodup) :
+    IsChange (M.alloc σ n%"Property Descriptor" (M.fields σ d)).2 (M.alloc σ n%"Property Descriptor" (M.fields σ d)).1 v e c := by
+  have made := (M.laws.alloc_contents σ n%"Property Descriptor" (M.fields σ d) _).trans (ite_eq_left rfl)
+  have same (f : Name) : M.field (M.alloc σ n%"Property Descriptor" (M.fields σ d)).2 (M.alloc σ n%"Property Descriptor" (M.fields σ d)).1 f = M.field σ d f := by
+    rw [M.laws.fields_eq, M.laws.fields_eq, ← find?_present f _ once]
+    exact congrArg (fun fs => (find? f fs).getD .absent) (congrArg Contents.fields made)
+  exact ⟨⟨congrArg Contents.kind made, (same _).trans h.get, (same _).trans h.set, (same _).trans h.asked, (same _).trans h.value⟩, h.writable.imp (same _).trans (same _).trans,
+    h.enumerable.imp (same _).trans (same _).trans, h.configurable.imp (same _).trans (same _).trans⟩
+
+/-- ArraySetLength (§10.4.2.4), when the length gets no smaller: no element goes, and the length is the new one. -/
+theorem sets_length (bits : 64 ≤ M.limits.bigIntBits) {b : Bool} {n m : Nat} (h : IsArray σ o n b) (le : n ≤ m) (few : m ≤ 4294967295) {d : Ref} (hd : IsChange σ d (.num (num M m)) false false)
+    (once : ((M.fields σ d).map (·.1)).Nodup) :
+    EndsIn P H cx ag σ n%"ArraySetLength" [.obj o, .record d] fun x σ' => x = .normal (.bool true) ∧ Wrote [.prop o (lengthKey (M := M)) (lengthIs M m)] σ σ' := by
+  have at_ := has.fetch (a := n%"ArraySetLength") (by decide)
+  have hm := few_most few
+  have hn := few_most h.few
+  have less : m < 4294967296 := by omega
+  let d₂ := (M.alloc σ n%"Property Descriptor" (M.fields σ d)).1
+  let σ₁ := (M.alloc σ n%"Property Descriptor" (M.fields σ d)).2
+  have adds₁ : Adds σ σ₁ := .record .none _ _
+  have new : M.contents σ d₂ = .none M.toSorts := M.laws.alloc_new ..
+  have hd₂ : IsChange σ₁ d₂ (.num (num M m)) false false := copied hd once
+  refine ⟨_, has.steps n%"ArraySetLength" (by decide), rfl, rfl, .no (at_ 0) (fun E _ => test_not (b := true) (test_has rfl hd.value nofun)) (.eval (at_ 4) (v := .record d₂) (σ' := σ₁) (fun E _ => ?_) ?_)⟩
+  · rw [eval_prim (vs := [.record d]) rfl]
+    show (match M.kind σ d with | some k => _ | none => _) = _
+    rw [hd.kind]
+  -- the new length, as a 32-bit number and as a Number
+  have value {τ : M.Store} (adds : Adds σ τ) : M.field τ d n%"Value" = .num (num M m) := (kept_field adds.keeps hd.there _).trans hd.value
+  refine .gives (at_ 5) (vs := [.num (num M m)]) (fun E _ => evalArgs_one (eval_field rfl (value adds₁) nofun) rfl) (IndexNumber.uint32_of_number has.keys bits less) fun y σ₂ ⟨adds₂, e⟩ => ?_
+  subst e
+  have hd₃ := hd₂.keeps adds₂.keeps
+  have adds₂ := adds₁.trans adds₂
+  refine .unwrap (at_ 6) rfl (.gives (at_ 7) (vs := [.num (num M m)]) (fun E _ => evalArgs_one (eval_field rfl (value adds₂) nofun) rfl) (Q₁ := fun v σ' => v = .normal (.num (num M m)) ∧ σ' = σ₂) ?_ fun y σ₃ ⟨e, k⟩ => ?_)
+  · have at_ := has.keys.fetch (a := n%"ToNumber") (by decide)
+    exact ⟨_, has.keys.steps n%"ToNumber" (by decide), rfl, rfl, .yes (at_ 0) (fun E _ => rfl) (.ret (at_ 1) (fun E _ => rfl) ⟨rfl, rfl⟩)⟩
+  subst e; subst k
+  have same : compared .valueZero (Val.num (num M m) : Value M) (.num (num M m)) = true := by
+    show (true && (M.numIs (num M m) (num M m) || _)) = true
+    rw [num_is hm hm, decide_eq_true rfl]; rfl
+  refine .unwrap (at_ 8) rfl (.no (at_ 9) (fun E _ => ?_) ?_)
+  · refine (test_is (v := .bool true) (w := .bool false) ?_ rfl).trans rfl
+    show Res.ok (Val.bool (compared .valueZero (Val.num (M.numOf (.int m))) (.num (num M m)))) σ₃ = _
+    rw [show Val.num (M.numOf (.int m)) = (Val.num (num M m) : Value M) from rfl, same]
+  -- the copy gets the new length
+  have kind₃ : M.kind σ₃ d₂ ≠ none := by rw [hd₃.kind]; exact nofun
+  refine .put (at_ 11) (r := d₂) (v := .num (num M m)) (fun E _ => rfl) ?_
+  let σ₄ := M.setField σ₃ d₂ n%"Value" (.num (num M m))
+  have hd₄ : IsChange σ₄ d₂ (.num (num M m)) false false := revalued hd₃ (.num (num M m))
+  have adds₄ : Adds σ σ₄ := adds₂.field new kind₃ _ _
+  have h₄ := h.keeps adds₄.keeps
+  -- what the length was
+  refine .gives (at_ 12) (vs := [.obj o, (lengthKey (M := M)).val]) (fun E _ => rfl) (ordinary_some has.writing.owning h₄.there h₄.length) fun y σ₅ ⟨adds₅, d₅, e, desc⟩ => ?_
+  subst e
+  have full := full_of desc
+  refine .assert (at_ 13) (fun E _ => rfl) (.gives (at_ 14) (vs := [.record d₅]) (fun E _ => rfl) (is_data has.writing full.toIsData) fun y σ₆ ⟨e, k⟩ => ?_)
+  subst e; replace k := k.symm; subst k
+  refine .assert (at_ 15) (fun E _ => rfl) (.assert (at_ 16) (fun E _ => test_flag (b := false) (c := false) rfl full.configurable) (.eval (at_ 17) (v := .num (num M n)) (fun E _ => eval_field rfl full.value nofun)
+    (.yes (at_ 18) (fun E _ => (test_reaches (a := num M m) (b := num M n) rfl rfl).trans (congrArg (Res.ok · σ₅) ((reaches_num hm hn).trans (decide_eq_true le)))) ?_)))
+  have h₅ := h₄.keeps adds₅.keeps
+  refine .gives (at_ 19) (vs := [.obj o, (lengthKey (M := M)).val, .record d₂]) (fun E _ => rfl) (defined has.writing h₅.toIsPlain (.old h₅.length (hd₄.keeps adds₅.keeps))) fun z σ₆ ⟨e, wrote⟩ => ?_
+  subst e
+  exact .must (at_ 20) rfl (.ret (at_ 21) (fun E _ => rfl) ⟨rfl, wrote.after_adds (adds₄.trans adds₅)⟩)
+
+/-- spec 025 FR5 (§10.4.2.1, step 1): ***"length"* becomes this number when that's not less than it was**, and no element goes. -/
+theorem defines_length (bits : 64 ≤ M.limits.bigIntBits) {b : Bool} {n m : Nat} (h : IsArray σ o n b) (le : n ≤ m) (few : m ≤ 4294967295) :
+    Defines P H σ o (lengthKey (M := M)) b (lengthIs M m) [.prop o (lengthKey (M := M)) (lengthIs M m)] := fun cx ag τ d adds makes once => by
+  have h := h.keeps adds.keeps
+  have at_ := has.fetch (a := n%"Array exotic object.[[DefineOwnProperty]]") (by decide)
+  have hd : IsChange τ d (.num (num M m)) false false := by
+    unfold lengthIs at makes
+    cases makes with
+    | new _ h' _ => rw [h.length] at h'; cases h'
+    | old _ hd => exact hd
+  refine ⟨_, fun E _ => h.method E, _, has.steps n%"Array exotic object.[[DefineOwnProperty]]" (by decide), rfl, rfl, .yes (at_ 0) (fun E _ => ?_)
+    (.gives (at_ 1) (vs := [.obj o, .record d]) (fun E _ => rfl) (sets_length has bits h le few hd once) fun x σ₁ ⟨e, wrote⟩ => ?_)⟩
+  · refine (test_is (v := .str (M.strLit u%"length")) (w := .str (M.strLit u%"length")) rfl rfl).trans (congrArg (Res.ok · τ) ?_)
+    exact (M.laws.strIs_iff _ _).2 rfl
+  · subst e
+    exact .unwrap (at_ 2) rfl (.ret (at_ 3) (fun E _ => rfl) ⟨rfl, wrote⟩)
 
 end
 
