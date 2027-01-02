@@ -192,26 +192,38 @@ theorem defines {o : Ref} {k : Key M.toSorts} {d : Ref} {b : Bool} {p : Property
   subst e
   exact .unwrap (at_ 1) rfl (.ret (at_ 2) (fun E _ => rfl) ⟨rfl, hk⟩)
 
+omit has in
+/-- What the [[DefineOwnProperty]] of an object does for the property `p`: with any Property Descriptor that makes this property, and from any store that only got more, it returns *true* and makes the changes `ws`. An
+ordinary object has the property then, and nothing else has changed (`Takes.defines`). A new element of an Array can change its length, too. -/
+def Defines (P : Machine.Program) (H : HostOps M) (σ : M.Store) (o : Ref) (k : Key M.toSorts) (b : Bool) (p : Property M.toSorts) (ws : List (Write M)) : Prop :=
+  ∀ (cx : List Ref) (ag : Ref) (τ : M.Store) (d : Ref), Adds σ τ → Makes τ o k d b p → ∃ a, (∀ E : Env M, E.prog = P → internalMethodOf E τ o n%"DefineOwnProperty" = .alg a) ∧
+    EndsIn P H cx ag τ a [.obj o, k.val, .record d] fun x σ' => x = .normal (.bool true) ∧ Wrote ws τ σ'
+
+omit has in
+theorem Defines.after {o : Ref} {k : Key M.toSorts} {b : Bool} {p : Property M.toSorts} {ws : List (Write M)} (h : Defines P H σ o k b p ws) (adds : Adds σ σ₁) : Defines P H σ₁ o k b p ws :=
+  fun cx ag τ d h' => h cx ag τ d (adds.trans h')
+
 /-- CreateDataProperty (§7.3.5) of a property that the object hasn't yet. -/
-theorem creates {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} (plain : IsPlain σ o true) (defining : hasOrdinary σ o n%"DefineOwnProperty" = true) (h : M.prop σ o k = none) :
-    EndsIn P H cx ag σ n%"CreateDataProperty" [.obj o, k.val, v.val] fun x σ' => x = .normal (.bool true) ∧ Wrote [.prop o k (.data v true true true)] σ σ' := by
+theorem creates {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {ws : List (Write M)} (plain : IsPlain σ o true) (defining : Defines P H σ o k true (.data v true true true) ws) (h : M.prop σ o k = none) :
+    EndsIn P H cx ag σ n%"CreateDataProperty" [.obj o, k.val, v.val] fun x σ' => x = .normal (.bool true) ∧ Wrote ws σ σ' := by
   have at_ := has.fetch (a := n%"CreateDataProperty") (by decide)
   have full := made_full σ v true true true
   have adds : Adds σ (M.alloc σ n%"Property Descriptor" [(n%"Value", v.val), (n%"Writable", .bool true), (n%"Enumerable", .bool true), (n%"Configurable", .bool true)]).2 := .record .none _ _
   have hk := adds.keeps
+  obtain ⟨a, method, inner⟩ := defining cx ag _ _ adds (.new rfl ((kept_prop hk plain.there k).trans h) full)
   refine ⟨_, has.steps n%"CreateDataProperty" (by decide), rfl, rfl, .eval (at_ 0) (fun E _ => eval_record (vs := [v.val, .bool true, .bool true, .bool true]) rfl
-    (evalAll_cons (eval_var rfl (value_there v)) rfl)) (.internal (at_ 1) (vs := [k.val, _]) (fun E _ => rfl) rfl
-      (ordinary_is has.objects ((hasOrdinary_same (kept_field hk plain.there _)).trans defining) rfl) (defines has (plain.keeps hk) (.new rfl ((kept_prop hk plain.there k).trans h) full)) fun x σ₁ ⟨e, wrote⟩ => ?_)⟩
+    (evalAll_cons (eval_var rfl (value_there v)) rfl)) (.internal (at_ 1) (vs := [k.val, _]) (fun E _ => rfl) rfl method inner fun x σ₁ ⟨e, wrote⟩ => ?_)⟩
   subst e
   exact .unwrap (at_ 2) rfl (.ret (at_ 3) (fun E _ => rfl) ⟨rfl, wrote.after_adds adds⟩)
 
 /-! ## [[Set]] -/
 
-/-- What a [[Set]] that wrote this property returns, and how it leaves the store. -/
-def Left (σ : M.Store) (o : Ref) (k : Key M.toSorts) (p : Property M.toSorts) (x : Value M) (σ' : M.Store) : Prop := x = .normal (.bool true) ∧ Wrote [.prop o k p] σ σ'
+omit has in
+/-- What a [[Set]] that made these changes returns, and how it leaves the store. -/
+def Left (σ : M.Store) (ws : List (Write M)) (x : Value M) (σ' : M.Store) : Prop := x = .normal (.bool true) ∧ Wrote ws σ σ'
 
 omit has in
-theorem Left.after {o : Ref} {k : Key M.toSorts} {p : Property M.toSorts} {x : Value M} (h : Left σ₁ o k p x σ₂) (adds : Adds σ σ₁) : Left σ o k p x σ₂ := ⟨h.1, h.2.after_adds adds⟩
+theorem Left.after {ws : List (Write M)} {x : Value M} (h : Left σ₁ ws x σ₂) (adds : Adds σ σ₁) : Left σ ws x σ₂ := ⟨h.1, h.2.after_adds adds⟩
 
 /-- An object that a property can be written to: its internal methods are the ordinary ones. -/
 structure Takes (σ : M.Store) (o : Ref) (extensible : Bool) : Prop extends IsPlain σ o extensible where
@@ -220,25 +232,29 @@ structure Takes (σ : M.Store) (o : Ref) (extensible : Bool) : Prop extends IsPl
 omit has in
 theorem Takes.keeps {o : Ref} {b : Bool} (h : Takes σ o b) (hk : Keeps σ σ') : Takes σ' o b := ⟨h.toIsPlain.keeps hk, (hasOrdinary_same (kept_field hk h.there _)).trans h.defining⟩
 
+/-- Its [[DefineOwnProperty]] writes that property, and nothing else. -/
+theorem takes_defines {o : Ref} {k : Key M.toSorts} {b : Bool} {p : Property M.toSorts} (h : Takes σ o b) : Defines P H σ o k b p [.prop o k p] := fun _ _ _ _ adds makes =>
+  have h := h.keeps adds.keeps
+  ⟨_, ordinary_is has.objects h.defining rfl, defines has h.toIsPlain makes⟩
+
 /-- OrdinarySetWithOwnDescriptor (§10.1.9.2) from its step 2 on, when the property that was found is a writable data property. -/
-theorem sets_own {o : Ref} {k : Key M.toSorts} {v v₄ : LanguageValue M.toSorts} {p : Property M.toSorts} {b e₄ c₄ : Bool} {d : Ref} {L : Locals M}
-    (takes : Takes σ o b) (h : Sets σ o k v b p) (hd : IsFull σ d v₄ true e₄ c₄) (hs : L.size = 11) (h1 : local? L 1 = k.val) (h2 : local? L 2 = v.val)
-    (h3 : local? L 3 = .obj o) (h4 : local? L 4 = .record d) : Ends P H cx ag K σ n%"OrdinarySetWithOwnDescriptor" 8 L (Left σ o k p) := by
+theorem sets_own {o : Ref} {k : Key M.toSorts} {v v₄ : LanguageValue M.toSorts} {p : Property M.toSorts} {ws : List (Write M)} {b e₄ c₄ : Bool} {d : Ref} {L : Locals M}
+    (plain : IsPlain σ o b) (defining : Defines P H σ o k b p ws) (h : Sets σ o k v b p) (hd : IsFull σ d v₄ true e₄ c₄) (hs : L.size = 11) (h1 : local? L 1 = k.val) (h2 : local? L 2 = v.val)
+    (h3 : local? L 3 = .obj o) (h4 : local? L 4 = .record d) : Ends P H cx ag K σ n%"OrdinarySetWithOwnDescriptor" 8 L (Left σ ws) := by
   have at_ := has.fetch (a := n%"OrdinarySetWithOwnDescriptor") (by decide)
   refine .gives (at_ 8) (vs := [.record d]) (fun E _ => args_var h4 rfl) (is_data has hd.toIsData) fun x σ₁ ⟨e, k'⟩ => ?_
   subst e; replace k' := k'.symm; subst k'
   refine .yes (at_ 9) (fun E _ => Dates.test_bool (b := true) (by locals)) (.no (at_ 10) (fun E _ => test_flag (b := true) (c := false) (by locals) hd.writable)
     (.no (at_ 12) (fun E _ => test_not (b := true) (test_isA (eval_var (v := .obj o) (by locals) nofun) rfl)) (.internal (at_ 14) (vs := [k.val]) (fun E _ => args_var (by locals) (args_var (by locals) rfl)) rfl
-      (ordinary_is has.objects takes.get rfl) (own has.owning takes.there) fun x σ₂ hx => ?_)))
+      (ordinary_is has.objects plain.get rfl) (own has.owning plain.there) fun x σ₂ hx => ?_)))
   cases h with
   | new hx' h =>
     subst hx'
     rw [h] at hx
     obtain ⟨adds, rfl⟩ := hx
-    have takes' := takes.keeps adds.keeps
-    have h' := (kept_prop adds.keeps takes.there k).trans h
+    have h' := (kept_prop adds.keeps plain.there k).trans h
     refine .unwrap (v := .undefined) (at_ 15) (by locals) (.yes (at_ 16) (fun E _ => test_is (v := .undefined) (w := .undefined) (eval_var (by locals) nofun) rfl) (.assert (at_ 17) (fun E _ => ?_)
-      (.gives (at_ 18) (vs := [.obj o, k.val, v.val]) (fun E _ => args_var (by locals) (args_var (by locals) (args_var (by locals) rfl))) (creates has takes'.toIsPlain takes'.defining h') fun x σ₃ ⟨e, hk⟩ => ?_)))
+      (.gives (at_ 18) (vs := [.obj o, k.val, v.val]) (fun E _ => args_var (by locals) (args_var (by locals) (args_var (by locals) rfl))) (creates has (plain.keeps adds.keeps) (defining.after adds) h') fun x σ₃ ⟨e, hk⟩ => ?_)))
     · refine test_not (b := false) (test_pred (evalAll_two (eval_var (v := .obj o) (by locals) nofun) (eval_var (v := k.val) (by locals) (key_there k))) ?_)
       show (match k.val.key? with | some k => Except.ok (M.prop σ₂ o k).isSome | none => _) = _
       rw [key_key]; show Except.ok (M.prop σ₂ o k).isSome = _; rw [h']; rfl
@@ -252,11 +268,10 @@ theorem sets_own {o : Ref} {k : Key M.toSorts} {v v₄ : LanguageValue M.toSorts
       (.gives (at_ 21) (vs := [.record d₆]) (fun E _ => args_var (by locals) rfl) (not_accessor has h₆.toIsData) fun x σ₃ ⟨e', k'⟩ => ?_))
     subst e'; subst k'
     have adds₂ : Adds σ (M.alloc σ₃ n%"Property Descriptor" [(n%"Value", v.val)]).2 := .record adds _ _
-    have takes' := takes.keeps adds₂.keeps
+    obtain ⟨a, method, inner⟩ := defining cx ag _ _ adds₂ (.old ((kept_prop adds₂.keeps plain.there k).trans h) (made_change σ₃ v e c))
     refine .no (at_ 22) (fun E _ => Dates.test_bool (b := false) (by locals)) (.no (at_ 24) (fun E _ => test_flag (b := true) (c := false) (by locals) h₆.writable) (.eval (at_ 26)
       (fun E _ => eval_record (vs := [v.val]) rfl (evalAll_cons (eval_var (by locals) (value_there v)) rfl)) (.internal (at_ 27) (vs := [k.val, _]) (fun E _ => args_var (by locals) (args_var (by locals)
-        (args_var (by locals) rfl))) rfl (ordinary_is has.objects takes'.defining rfl) (defines has takes'.toIsPlain (.old ((kept_prop adds₂.keeps takes.there k).trans h) (made_change σ₃ v e c)))
-          fun x σ₅ ⟨e', wrote⟩ => ?_)))
+        (args_var (by locals) rfl))) rfl method inner fun x σ₅ ⟨e', wrote⟩ => ?_)))
     subst e'
     exact .unwrap (v := .bool true) (at_ 28) (by locals) (.ret (at_ 29) (fun E _ => eval_completion (by locals)) ⟨rfl, wrote.after_adds adds₂⟩)
 
@@ -270,13 +285,14 @@ theorem prototype_of {c : Ref} {v : Value M} (h : M.field σ c n%"Prototype" = v
   subst e; subst k'
   exact .ret (at₁ 1) (fun E _ => by rcases hv with rfl | ⟨_, rfl⟩ <;> rfl) ⟨rfl, rfl⟩
 
-/-- spec 025 FR5 (§10.1.9): **`c.[[Set]](k, v, o)` writes one property of `o`, and everything else is as it was**, for every String and Symbol `k`, whatever properties the two objects have. `p` is the property
-that `o` has after that: the one that was there with this value, or a new one (`Sets`). From `c` on up nothing keeps it from being written (`isFreeAbove`). -/
-theorem sets {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {p : Property M.toSorts} {b : Bool} :
-    ∀ (fuel : Nat) {σ : M.Store} (c : Ref), Takes σ o b → Sets σ o k v b p → isFreeAbove σ k fuel (.obj c) = true →
-      EndsIn P H cx ag σ n%"ordinary object.[[Set]]" [.obj c, k.val, v.val, .obj o] (Left σ o k p)
-  | 0, _, _, _, _, hf => by unfold isFreeAbove at hf; cases hf
-  | fuel + 1, σ, c, takes, h, hf => by
+/-- spec 025 FR5 (§10.1.9): **`c.[[Set]](k, v, o)` makes the changes that the [[DefineOwnProperty]] of `o` makes for one property, and everything else is as it was**, for every String and Symbol `k`, whatever
+properties the two objects have. `p` is the property that `o` has after that: the one that was there with this value, or a new one (`Sets`). From `c` on up nothing keeps it from being written (`isFreeAbove`). For an
+ordinary object `o` it's one change, `.prop o k p` (`takes_defines`). -/
+theorem sets {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {p : Property M.toSorts} {b : Bool} {ws : List (Write M)} :
+    ∀ (fuel : Nat) {σ : M.Store} (c : Ref), IsPlain σ o b → Defines P H σ o k b p ws → Sets σ o k v b p → isFreeAbove σ k fuel (.obj c) = true →
+      EndsIn P H cx ag σ n%"ordinary object.[[Set]]" [.obj c, k.val, v.val, .obj o] (Left σ ws)
+  | 0, _, _, _, _, _, hf => by unfold isFreeAbove at hf; cases hf
+  | fuel + 1, σ, c, plain, defining, h, hf => by
     have at₁ := has.fetch (a := n%"ordinary object.[[Set]]") (by decide)
     have at₂ := has.fetch (a := n%"OrdinarySet") (by decide)
     have at₃ := has.fetch (a := n%"OrdinarySetWithOwnDescriptor") (by decide)
@@ -286,7 +302,7 @@ theorem sets {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {p : Pr
     case h_2 => cases hf
     next hm =>
     rw [Bool.and_eq_true] at hm
-    refine ⟨_, has.steps n%"ordinary object.[[Set]]" (by decide), rfl, rfl, .gives (at₁ 0) (vs := [.obj c, k.val, v.val, .obj o]) (Q₁ := Left σ o k p) (fun E _ => rfl) ?_
+    refine ⟨_, has.steps n%"ordinary object.[[Set]]" (by decide), rfl, rfl, .gives (at₁ 0) (vs := [.obj c, k.val, v.val, .obj o]) (Q₁ := Left σ ws) (fun E _ => rfl) ?_
       fun x σ₁ ⟨e, hk⟩ => ?_⟩
     case refine_2 => subst e; exact .unwrap (at₁ 1) rfl (.ret (at₁ 2) (fun E _ => rfl) ⟨rfl, hk⟩)
     refine ⟨_, has.steps n%"OrdinarySet" (by decide), rfl, rfl, .internal (at₂ 0) (vs := [k.val]) (fun E _ => rfl) rfl (ordinary_is has.objects hm.2 rfl) (own has.owning there) fun x σ₁ hx => ?_⟩
@@ -295,8 +311,8 @@ theorem sets {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {p : Pr
       obtain rfl : w₄ = true := hf
       rw [hp] at hx
       obtain ⟨adds, d, rfl, hd⟩ := hx
-      refine .unwrap (at₂ 1) rfl (.gives (at₂ 2) (vs := [.obj c, k.val, v.val, .obj o, .record d]) (Q₁ := Left σ o k p) (fun E _ => rfl)
-        ⟨_, has.steps n%"OrdinarySetWithOwnDescriptor" (by decide), rfl, rfl, .no (at₃ 0) (fun E _ => rfl) (.imp (sets_own has (takes.keeps adds.keeps) (h.alike takes.there (alike_of_keeps adds.keeps))
+      refine .unwrap (at₂ 1) rfl (.gives (at₂ 2) (vs := [.obj c, k.val, v.val, .obj o, .record d]) (Q₁ := Left σ ws) (fun E _ => rfl)
+        ⟨_, has.steps n%"OrdinarySetWithOwnDescriptor" (by decide), rfl, rfl, .no (at₃ 0) (fun E _ => rfl) (.imp (sets_own has (plain.keeps adds.keeps) (defining.after adds) (h.alike plain.there (alike_of_keeps adds.keeps))
           (full_of hd) rfl rfl rfl rfl rfl) fun x σ₂ left => left.after adds)⟩ fun x σ₂ ⟨e, hk₂⟩ => ?_)
       subst e
       exact .unwrap (at₂ 3) rfl (.ret (at₂ 4) (fun E _ => rfl) ⟨rfl, hk₂⟩)
@@ -307,8 +323,7 @@ theorem sets {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {p : Pr
       next hg =>
       rw [hp] at hx
       obtain ⟨adds, rfl⟩ := hx
-      have takes' := takes.keeps adds.keeps
-      have h' := h.alike takes.there (alike_of_keeps adds.keeps)
+      have h' := h.alike plain.there (alike_of_keeps adds.keeps)
       have hg' : hasOrdinary σ₁ c n%"GetPrototypeOf" = true := (hasOrdinary_same (kept_field adds.keeps there _)).trans hg
       have same : M.field σ₁ c n%"Prototype" = M.field σ c n%"Prototype" := kept_field adds.keeps there _
       have proto : M.field σ c n%"Prototype" = .null ∨ ∃ c', M.field σ c n%"Prototype" = .obj c' := by
@@ -316,7 +331,7 @@ theorem sets {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {p : Pr
         | null => exact .inl rfl
         | obj c' => exact .inr ⟨c', rfl⟩
         | _ => rw [hv] at hf; cases fuel <;> (unfold isFreeAbove at hf; cases hf)
-      refine .unwrap (at₂ 1) rfl (.gives (at₂ 2) (vs := [.obj c, k.val, v.val, .obj o, .undefined]) (Q₁ := Left σ o k p) (fun E _ => rfl)
+      refine .unwrap (at₂ 1) rfl (.gives (at₂ 2) (vs := [.obj c, k.val, v.val, .obj o, .undefined]) (Q₁ := Left σ ws) (fun E _ => rfl)
         ⟨_, has.steps n%"OrdinarySetWithOwnDescriptor" (by decide), rfl, rfl, .yes (at₃ 0) (fun E _ => rfl) (.internal (at₃ 1) (vs := []) (fun E _ => rfl) rfl (ordinary_is has.objects hg' rfl)
           (prototype_of has same proto) fun x σ₂ ⟨e, k'⟩ => ?_)⟩ fun x σ₂ ⟨e, hk₂⟩ => ?_)
       case refine_2 => subst e; exact .unwrap (at₂ 3) rfl (.ret (at₂ 4) (fun E _ => rfl) ⟨rfl, hk₂⟩)
@@ -326,8 +341,8 @@ theorem sets {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {p : Pr
       · rw [hv]
         have adds₂ : Adds σ (M.alloc σ₁ n%"Property Descriptor" [(n%"Value", (LanguageValue.undefined : LanguageValue M.toSorts).val), (n%"Writable", .bool true), (n%"Enumerable", .bool true),
           (n%"Configurable", .bool true)]).2 := .record adds _ _
-        refine .no (at₃ 3) (fun E _ => rfl) (.eval (at₃ 7) (fun E _ => eval_record (vs := [.undefined, .bool true, .bool true, .bool true]) rfl rfl) (.imp (sets_own has (takes.keeps adds₂.keeps)
-          (h.alike takes.there (alike_of_keeps adds₂.keeps)) (made_full σ₁ .undefined true true true) rfl rfl rfl rfl rfl) fun x σ₂ left => left.after adds₂))
+        refine .no (at₃ 3) (fun E _ => rfl) (.eval (at₃ 7) (fun E _ => eval_record (vs := [.undefined, .bool true, .bool true, .bool true]) rfl rfl) (.imp (sets_own has (plain.keeps adds₂.keeps) (defining.after adds₂)
+          (h.alike plain.there (alike_of_keeps adds₂.keeps)) (made_full σ₁ .undefined true true true) rfl rfl rfl rfl rfl) fun x σ₂ left => left.after adds₂))
       · rw [hv] at hf ⊢
         obtain ⟨fuel, rfl⟩ : ∃ n, fuel = n + 1 := by cases fuel with
           | zero => unfold isFreeAbove at hf; cases hf
@@ -339,7 +354,7 @@ theorem sets {o : Ref} {k : Key M.toSorts} {v : LanguageValue M.toSorts} {p : Pr
           split at hf
           · next hm => rw [Bool.and_eq_true] at hm; exact hm.1
           · cases hf
-        refine .yes (at₃ 3) (fun E _ => rfl) (.internal (at₃ 4) (vs := [k.val, v.val, .obj o]) (fun E _ => rfl) rfl (ordinary_is has.objects method rfl) (sets (fuel + 1) c' takes' h' hf')
+        refine .yes (at₃ 3) (fun E _ => rfl) (.internal (at₃ 4) (vs := [k.val, v.val, .obj o]) (fun E _ => rfl) rfl (ordinary_is has.objects method rfl) (sets (fuel + 1) c' (plain.keeps adds.keeps) (defining.after adds) h' hf')
           fun x σ₃ left => ?_)
         obtain ⟨rfl, hk₃⟩ := left.after adds
         exact .unwrap (at₃ 5) rfl (.ret (at₃ 6) (fun E _ => rfl) ⟨rfl, hk₃⟩)

@@ -26,7 +26,8 @@ example {M : Model} {H : HostOps M} {cx : List Ref} {ag : Ref} {σ : M.Store} {c
     (free : isFreeAbove σ (.str name) fuel (.obj cache) = true) :
     EndsIn es2026.plain H cx ag σ n%"ordinary object.[[Set]]" [.obj cache, .str name, .bool true, .obj cache] fun x σ' =>
       x = .normal (.bool true) ∧ Wrote [.prop cache (.str name) (.data ⟨.bool true, rfl⟩ true true true)] σ σ' :=
-  sets ⟨fun a _ => has_steps a, has_objects⟩ (k := .str name) (v := ⟨.bool true, rfl⟩) fuel cache takes (.new rfl new) free
+  have has : HasWriting es2026.plain := ⟨fun a _ => has_steps a, has_objects⟩
+  sets has (k := .str name) (v := ⟨.bool true, rfl⟩) fuel cache takes.toIsPlain (takes_defines has takes) (.new rfl new) free
 
 /-! ## On the machine -/
 
