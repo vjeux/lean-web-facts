@@ -208,6 +208,9 @@ theorem Entry.key_there (e : Entry M) : e.key ≠ .absent := by
   · exact value_there _
   · exact nofun
 
+/-- Where a field is, something is. -/
+theorem kind_of_field {r : Ref} {f : Name} (h : M.field σ r f ≠ .absent) : M.kind σ r ≠ none := fun e => there_of_field h (M.laws.contents_none σ r e)
+
 theorem IsMap.keyed (h : IsMap σ m data es) : ∀ v ∈ M.elems σ data, keyIn (M.field σ) (some n%"Key") v = some (match v with | .record r => M.field σ r n%"Key" | v => v) := by
   rw [h.elems]
   intro v hv
@@ -305,7 +308,9 @@ theorem set_gives (is : IsMap σ m data es) (there : M.kind σ data ≠ none) {n
     obtain rfl : w = .record e.at_ := by rw [List.getElem?_map, he] at hv; exact (Option.some.inj hv).symm
     refine .put (at_ 5) (r := e.at_) (v := v.val) (fun E _ => evalAll_two (eval_var rfl nofun) (eval_var rfl (value_there v))) (.ret (at_ 6) (fun E _ => rfl) ⟨rfl, ?_⟩)
     unfold Put; rw [hp]; show match es[i]? with | some e => _ | none => _; rw [he]
-    exact .one .none (.field ..)
+    have mem := List.mem_of_getElem? he
+    have here : M.kind σ e.at_ ≠ none := kind_of_field (f := n%"Key") (by rw [is.key e mem]; exact e.key_there)
+    exact .one .none (.field ..) here
   · rw [is.elems, place_entries is.key] at hp
     have h2 : local? L' 2 = (canonical k).val := (hL 2 (by decide) (by decide)).trans rfl
     have h3 : local? L' 3 = v.val := (hL 3 (by decide) (by decide)).trans rfl
@@ -331,7 +336,7 @@ theorem set_gives (is : IsMap σ m data es) (there : M.kind σ data ≠ none) {n
     · show toCompletion (readLocal (local? _ 4) _) = _
       rw [h4']; rfl
     · unfold Put; rw [hp]
-      refine ⟨r, new, ?_, .one adds (.push ..)⟩
+      refine ⟨r, new, ?_, .one adds (.push ..) there⟩
       have grown : M.kind σ₃ data ≠ none := by rw [kept_kind adds.keeps (there_of_kind there)]; exact there
       rw [show M.contents (Write.to σ₃ (.push data (.record r))) r = _ from (Write.contents (.push data (.record r)) grown r).trans (ite_eq_right ne.symm), made, present_value, present_value]; rfl
 
@@ -357,7 +362,9 @@ theorem delete_gives (is : IsMap σ m data es) {new : Value M} (k : LanguageValu
     obtain rfl : w = .record e.at_ := by rw [List.getElem?_map, he] at hv; exact (Option.some.inj hv).symm
     refine .put (at_ 5) (r := e.at_) (v := empty) (fun E _ => rfl) (.put (at_ 6) (r := e.at_) (v := empty) (fun E _ => rfl) (.ret (at_ 7) (fun E _ => rfl) ⟨by rw [hp]; rfl, ?_⟩))
     unfold Deleted; rw [hp]; show match es[i]? with | some e => _ | none => _; rw [he]
-    exact .more .none (.one .none (.field ..))
+    have mem := List.mem_of_getElem? he
+    have here : M.kind σ e.at_ ≠ none := kind_of_field (f := n%"Key") (by rw [is.key e mem]; exact e.key_there)
+    exact .more .none (.one .none (.field ..) (by rw [(Write.field e.at_ n%"Key" empty).kind here]; exact here)) here
   · rw [is.elems, place_entries is.key] at hp
     exact .ret (at_ 8) (fun E _ => rfl) ⟨by rw [hp]; rfl, by unfold Deleted; rw [hp]; rfl⟩
 

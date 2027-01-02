@@ -12,123 +12,122 @@ namespace Facts
 
 open Ecma Ecma.Machine EcmaEngine EcmaEngine.ShortcutCorrect
 
-/-- A change of something in the store. -/
-inductive Write (M : Model) where
-  /-- An object has this property, in the place of the one with this key or as its last one. -/
-  | prop (o : Ref) (k : Key M.toSorts) (p : Property M.toSorts)
-  /-- A List has one more element. -/
-  | push (r : Ref) (v : Value M)
-  /-- A List has these elements. -/
-  | elems (r : Ref) (vs : List (Value M))
-  /-- A field or a slot has another value. -/
-  | field (r : Ref) (f : Name) (v : Value M)
-
 variable {M : Model}
 
-namespace Write
-
-/-- What is changed. -/
-def at_ : Write M → Ref
-  | .prop o .. => o
-  | .push r _ | .elems r _ | .field r .. => r
-
-/-- The store after the change. -/
-def to (σ : M.Store) : Write M → M.Store
-  | .prop o k p => M.setProp σ o k p
-  | .push r v => M.push σ r v
-  | .elems r vs => M.setElems σ r vs
-  | .field r f v => M.setField σ r f v
-
-/-- What a cell has after a change of it. -/
-def after (c : Contents M.toSorts) : Write M → Contents M.toSorts
-  | .prop _ k p => { c with prop := fun k' => if M.keyIs k' k then some p else c.prop k', propKeys := if c.propKeys.any (M.keyIs k) then c.propKeys else c.propKeys ++ [k] }
-  | .push _ v => { c with elems := c.elems ++ [v] }
-  | .elems _ vs => { c with elems := vs }
-  | .field _ f v => { c with fields := setIn f v c.fields }
-
-/-- Nothing but that cell has changed. -/
-theorem contents (w : Write M) {σ : M.Store} (there : M.kind σ w.at_ ≠ none) (r : Ref) : M.contents (w.to σ) r = if r = w.at_ then w.after (M.contents σ r) else M.contents σ r := by
-  have same {r' : Ref} {c : Contents M.toSorts} {w : Write M} (hw : w.at_ = r') (hc : c = w.after (M.contents σ r')) :
-      (if r = r' then c else M.contents σ r) = if r = w.at_ then w.after (M.contents σ r) else M.contents σ r := by
-    rw [hw]
-    by_cases e : r = r'
-    · rw [ite_eq_left e, ite_eq_left e, hc, e]
-    · rw [ite_eq_right e, ite_eq_right e]
-  cases w with
-  | prop o k p => exact (M.laws.setProp_eq σ o k p there r).trans (same rfl rfl)
-  | push r' v => exact (M.laws.push_eq σ r' v there r).trans (same rfl rfl)
-  | elems r' vs => exact (M.laws.setElems_eq σ r' vs there r).trans (same rfl rfl)
-  | field r' f v => exact (M.laws.setField_eq σ r' f v there r).trans (same rfl rfl)
-
-theorem kind (w : Write M) {σ : M.Store} (there : M.kind σ w.at_ ≠ none) (r : Ref) : M.kind (w.to σ) r = M.kind σ r := by
-  show (M.contents _ r).kind = _
-  rw [w.contents there]
-  split
-  · cases w <;> rfl
-  · rfl
-
-/-- The same change of a store that has more. -/
-theorem keeps (w : Write M) {σ τ : M.Store} (h : Keeps σ τ) (there : M.kind σ w.at_ ≠ none) : Keeps (w.to σ) (w.to τ) := fun r hr => by
-  have there' : M.kind τ w.at_ ≠ none := by rw [Properties.kept_kind h (there_of_kind there)]; exact there
-  rw [w.contents there] at hr ⊢
-  rw [w.contents there']
-  split
-  · next e => subst e; rw [h _ (there_of_kind there)]
-  · next ne => rw [ite_eq_right ne] at hr; exact h r hr
-
-end Write
-
-/-- From `σ` to `τ` these changes were made, in this order, and new Lists and Records. -/
+/-- From `σ` to `τ` these changes were made, in this order, and in between new Lists and Records. What is new, that is, what wasn't there in `σ`, can be changed at any time, and that is none of the changes. -/
 inductive Wrote : List (Write M) → M.Store → M.Store → Prop where
-  | nothing {σ τ : M.Store} (h : Adds σ τ) : Wrote [] σ τ
-  | more {σ σ' τ : M.Store} {ws : List (Write M)} {w : Write M} (h : Adds σ σ') (rest : Wrote ws (w.to σ') τ) : Wrote (w :: ws) σ τ
+  | none {σ : M.Store} : Wrote [] σ σ
+  /-- One more List. -/
+  | list {ws : List (Write M)} {σ τ τ' : M.Store} {vs : List (Value M)} {v : Value M} (h : Wrote ws σ τ) (made : Prim.newList vs τ = .ok v τ') : Wrote ws σ τ'
+  /-- One more Record. -/
+  | record {ws : List (Write M)} {σ τ : M.Store} (h : Wrote ws σ τ) (kind : Name) (fields : List (Name × Value M)) : Wrote ws σ (M.alloc τ kind fields).2
+  /-- A change of something that was made since. -/
+  | fresh {ws : List (Write M)} {σ τ : M.Store} (h : Wrote ws σ τ) (w : Write M) (new : M.contents σ w.at_ = .none M.toSorts) (there : M.kind τ w.at_ ≠ Option.none) : Wrote ws σ (w.to τ)
+  /-- One of the changes. -/
+  | change {ws : List (Write M)} {σ τ : M.Store} (h : Wrote ws σ τ) (w : Write M) (there : M.kind τ w.at_ ≠ Option.none) : Wrote (ws ++ [w]) σ (w.to τ)
 
-theorem Wrote.after_adds {σ σ' τ : M.Store} {ws : List (Write M)} (h : Adds σ σ') (h' : Wrote ws σ' τ) : Wrote ws σ τ := by
-  cases h' with
-  | nothing h' => exact .nothing (h.trans h')
-  | more h' rest => exact .more (h.trans h') rest
+variable {σ σ' τ : M.Store} {ws ws' : List (Write M)} {w : Write M}
 
-theorem Wrote.trans {σ σ' τ : M.Store} {ws ws' : List (Write M)} (h : Wrote ws σ σ') (h' : Wrote ws' σ' τ) : Wrote (ws ++ ws') σ τ := by
+/-- Nothing goes away by a change. -/
+theorem Write.there (w : Write M) (there : M.kind σ w.at_ ≠ none) {r : Ref} (hr : There σ r) : There (w.to σ) r := by
+  by_cases e : r = w.at_
+  · subst e; exact there_of_kind (by rw [w.kind there]; exact there)
+  · intro h; rw [w.contents there, ite_eq_right e] at h; exact hr h
+
+/-- Nothing goes away. -/
+theorem Wrote.there (h : Wrote ws σ τ) {r : Ref} (hr : There σ r) : There τ r := by
   induction h with
-  | nothing h => exact h'.after_adds h
-  | more h _ ih => exact .more h (ih h')
+  | none => exact hr
+  | @list _ _ τ _ vs _ _ made ih =>
+    obtain ⟨_, _, made', makes⟩ := newList_makes τ vs
+    cases made.symm.trans made'
+    exact (Keeps.list makes).there (ih hr)
+  | record _ kind fields ih => exact (Keeps.alloc _ kind fields).there (ih hr)
+  | fresh _ w _ there ih => exact w.there there (ih hr)
+  | change _ w there ih => exact w.there there (ih hr)
 
-theorem Wrote.adds {σ σ' τ : M.Store} {ws : List (Write M)} (h : Wrote ws σ σ') (h' : Adds σ' τ) : Wrote ws σ τ := by
+theorem Wrote.empty (h : Wrote ws σ τ) {r : Ref} (hr : M.contents τ r = .none M.toSorts) : M.contents σ r = .none M.toSorts := Classical.byContradiction fun hn => h.there hn hr
+
+theorem Wrote.trans (h : Wrote ws σ σ') (h' : Wrote ws' σ' τ) : Wrote (ws ++ ws') σ τ := by
+  induction h' with
+  | none => rw [List.append_nil]; exact h
+  | list _ made ih => exact .list (ih h) made
+  | record _ kind fields ih => exact .record (ih h) kind fields
+  | fresh _ w new there ih => exact .fresh (ih h) w (h.empty new) there
+  | change _ w there ih => rw [← List.append_assoc]; exact .change (ih h) w there
+
+/-- No change of what was there. -/
+theorem Wrote.nothing (h : Adds σ τ) : Wrote [] σ τ := by
+  induction h with
+  | none => exact .none
+  | more _ made ih => exact .list ih made
+  | record _ kind fields ih => exact .record ih kind fields
+  | change _ w new there ih => exact .fresh ih w new there
+
+theorem Wrote.toAdds (h : Wrote [] σ τ) : Adds σ τ := by
+  generalize e : ([] : List (Write M)) = ws at h
+  induction h with
+  | none => exact .none
+  | list _ made ih => exact .more (ih e) made
+  | record _ kind fields ih => exact .record (ih e) kind fields
+  | fresh _ w new there ih => exact .change (ih e) w new there
+  | @change ws _ _ _ _ _ _ => cases ws <;> cases e
+
+theorem Wrote.after_adds (h : Adds σ σ') (h' : Wrote ws σ' τ) : Wrote ws σ τ := (Wrote.nothing h).trans h'
+
+theorem Wrote.adds (h : Wrote ws σ σ') (h' : Adds σ' τ) : Wrote ws σ τ := by
   have := h.trans (.nothing h'); rwa [List.append_nil] at this
 
-/-- One change. -/
-theorem Wrote.one {σ τ : M.Store} (h : Adds σ τ) (w : Write M) : Wrote [w] σ (w.to τ) := .more h (.nothing .none)
+/-- One change of something that was there. -/
+theorem Wrote.one (h : Adds σ τ) (w : Write M) (there : M.kind σ w.at_ ≠ Option.none) : Wrote [w] σ (w.to τ) :=
+  .change (.nothing h) w (by rw [Properties.kept_kind h.keeps (there_of_kind there)]; exact there)
+
+/-- One change, and others after it. -/
+theorem Wrote.more (h : Adds σ σ') (rest : Wrote ws (w.to σ') τ) (there : M.kind σ w.at_ ≠ Option.none) : Wrote (w :: ws) σ τ := (Wrote.one h w there).trans rest
+
+/-- The changes alone leave the kinds of things, and what none of them is about. -/
+theorem foldl_kind : ∀ (ws : List (Write M)) {σ : M.Store}, (∀ w ∈ ws, M.kind σ w.at_ ≠ none) → ∀ r, M.kind (ws.foldl Write.to σ) r = M.kind σ r
+  | [], _, _, _ => rfl
+  | w :: ws, σ, h, r => (foldl_kind ws (fun v hv => by rw [w.kind (h w (.head _))]; exact h v (.tail _ hv)) r).trans (w.kind (h w (.head _)) r)
+
+theorem foldl_apart : ∀ (ws : List (Write M)) {σ : M.Store}, (∀ w ∈ ws, M.kind σ w.at_ ≠ none) → ∀ r, (∀ w ∈ ws, r ≠ w.at_) → M.contents (ws.foldl Write.to σ) r = M.contents σ r
+  | [], _, _, _, _ => rfl
+  | w :: ws, σ, h, r, ne => (foldl_apart ws (fun v hv => by rw [w.kind (h w (.head _))]; exact h v (.tail _ hv)) r fun v hv => ne v (.tail _ hv)).trans
+      ((w.contents (h w (.head _)) r).trans (ite_eq_right (ne w (.head _))))
 
 /-- What was there is as the changes say. -/
-theorem Wrote.keeps {σ τ : M.Store} {ws : List (Write M)} (h : Wrote ws σ τ) (there : ∀ w ∈ ws, M.kind σ w.at_ ≠ none) : Keeps (ws.foldl Write.to σ) τ := by
+theorem Wrote.keeps (h : Wrote ws σ τ) (there : ∀ w ∈ ws, M.kind σ w.at_ ≠ Option.none) (one : ∀ w ∈ ws, w.isOfOne = true) : Keeps (ws.foldl Write.to σ) τ := by
   induction h with
-  | nothing h => exact h.keeps
-  | @more σ σ' τ ws w h rest ih =>
-    have hw := there w (.head _)
-    have step : Keeps (w.to σ) (w.to σ') := w.keeps h.keeps hw
-    have rest_ (v) (hv : v ∈ ws) : M.kind σ v.at_ ≠ none := there v (.tail _ hv)
-    have next := ih fun v hv => by rw [w.kind (by rw [Properties.kept_kind h.keeps (there_of_kind hw)]; exact hw), Properties.kept_kind h.keeps (there_of_kind (rest_ v hv))]; exact rest_ v hv
-    refine .trans ?_ next
-    -- the other changes are the same in both
-    have all : ∀ (ws : List (Write M)) {a b : M.Store}, Keeps a b → (∀ v ∈ ws, M.kind a v.at_ ≠ none) → Keeps (ws.foldl Write.to a) (ws.foldl Write.to b) := by
-      intro ws
-      induction ws with
-      | nil => exact fun h _ => h
-      | cons v ws ih => exact fun h t => ih (v.keeps h (t v (.head _))) fun u hu => by rw [v.kind (t v (.head _))]; exact t u (.tail _ hu)
-    exact all ws step fun v hv => by rw [w.kind hw]; exact rest_ v hv
+  | none => exact .refl _
+  | @list _ _ τ _ vs _ _ made ih =>
+    obtain ⟨_, _, made', makes⟩ := newList_makes τ vs
+    cases made.symm.trans made'
+    exact (ih there one).trans (.list makes)
+  | record _ kind fields ih => exact (ih there one).trans (.alloc _ kind fields)
+  | @fresh ws σ τ _ w new there' ih =>
+    intro s hs
+    have ne : s ≠ w.at_ := by
+      rintro rfl
+      exact hs ((foldl_apart ws there _ fun v hv e => there v hv (by rw [← e]; exact congrArg Contents.kind new)).trans new)
+    exact ((w.contents there' s).trans (ite_eq_right ne)).trans (ih there one s hs)
+  | @change ws σ τ _ w there' ih =>
+    have all (v) (hv : v ∈ ws) := there v (List.mem_append_left _ hv)
+    have last : w ∈ ws ++ [w] := List.mem_append_right _ (.head _)
+    rw [List.foldl_append]
+    exact w.keeps (ih all fun v hv => one v (List.mem_append_left _ hv)) (by rw [foldl_kind ws all]; exact there w last) (one w last)
 
 /-- After one change, what was there is as that change says: the cell that it is about, and every other one as it was. -/
-theorem Wrote.contents {σ τ : M.Store} {w : Write M} (h : Wrote [w] σ τ) (there : M.kind σ w.at_ ≠ none) {r : Ref} (hr : There σ r) :
-    M.contents τ r = if r = w.at_ then w.after (M.contents σ r) else M.contents σ r := by
+theorem Wrote.contents (h : Wrote [w] σ τ) (there : M.kind σ w.at_ ≠ Option.none) {r : Ref} (hr : There σ r) (one : w.isOfOne = true := by rfl) :
+    M.contents τ r = if r = w.at_ then w.after σ (M.contents σ r) else M.contents σ r := by
   have at_ := w.contents there r
-  refine (h.keeps (by intro v hv; cases List.mem_singleton.1 hv; exact there) r ?_).trans at_
+  refine (h.keeps (by intro v hv; cases List.mem_singleton.1 hv; exact there) (by intro v hv; cases List.mem_singleton.1 hv; exact one) r ?_).trans at_
   show M.contents (w.to σ) r ≠ _
   intro e
   have kind := (w.kind there r).symm.trans (congrArg Contents.kind e)
   refine hr (M.laws.contents_none σ r kind)
 
 /-- The fields after one change of a field. -/
-theorem Wrote.field_put {σ τ : M.Store} {s : Ref} {f : Name} {v : Value M} (h : Wrote [.field s f v] σ τ) (there : M.kind σ s ≠ none) {r : Ref} (hr : There σ r) (g : Name) :
+theorem Wrote.field_put {s : Ref} {f : Name} {v : Value M} (h : Wrote [.field s f v] σ τ) (there : M.kind σ s ≠ Option.none) {r : Ref} (hr : There σ r) (g : Name) :
     M.field τ r g = if r = s ∧ g = f then v else M.field σ r g := by
   have at_ := h.contents there hr
   by_cases e : r = s
@@ -141,3 +140,52 @@ theorem Wrote.field_put {σ τ : M.Store} {s : Ref} {f : Name} {v : Value M} (h 
     exact congrArg (fun c => (find? g (Contents.fields c)).getD .absent) (at_.trans (ite_eq_right e))
 
 end Facts
+
+namespace Facts.Exact
+
+open Ecma Ecma.Machine EcmaEngine
+
+variable {p : Profile} {answers : Answers}
+
+/-- A change of a cell, in the store of an engine, when it reads nothing but this cell. -/
+theorem write_change (w : Write (withAnswers p answers)) (one : w.isOfOne = true) : ∃ f : Cell → Cell, ∀ σ : (withAnswers p answers).Store, w.to σ = Store.change f σ w.at_ := by
+  cases w with
+  | extend r other vs => cases one
+  | _ => exact ⟨_, fun _ => rfl⟩
+
+/-- The same change of a store that has more. -/
+theorem Grows.both {σ τ : Store} (h : Grows σ τ) (f : Cell → Cell) (r : Ref) : Grows (σ.change f r) (τ.change f r) := by
+  refine ⟨h.size, fun s hs => ?_⟩
+  rw [Store.cell?_change, Store.cell?_change, h.same s hs]
+
+/-- Where nothing was, and is, after some changes of what was there. -/
+theorem empty_after {r : Ref} : ∀ (ws : List (Write (withAnswers p answers))) {σ : (withAnswers p answers).Store}, (∀ w ∈ ws, w.isOfOne = true) → Store.cell? σ r = none → Store.cell? (ws.foldl (Write.to (M := withAnswers p answers)) σ) r = none
+  | [], _, _, h => h
+  | w :: ws, σ, one, h => by
+    obtain ⟨f, hf⟩ := write_change w (one w (.head _))
+    refine empty_after ws (σ := w.to σ) (fun v hv => one v (.tail _ hv)) ?_
+    rw [hf]
+    refine (Store.cell?_change f σ w.at_ r).trans ?_
+    split
+    · rw [h]; rfl
+    · exact h
+
+/-- In the store of an engine the cells after these changes, and after everything else that came, are those after the changes alone, and new ones behind them. -/
+theorem _root_.Facts.Wrote.grows {ws : List (Write (withAnswers p answers))} {σ τ : (withAnswers p answers).Store} (h : Wrote ws σ τ) (one : ∀ w ∈ ws, w.isOfOne = true) : Grows (ws.foldl (Write.to (M := withAnswers p answers)) σ) τ := by
+  induction h with
+  | none => exact .refl _
+  | @list _ _ τ _ vs _ _ made ih =>
+    obtain ⟨_, _, made', grows⟩ := newList_grows p answers τ vs
+    cases made.symm.trans made'
+    exact (ih one).trans grows
+  | record _ kind fields ih => exact (ih one).trans (.add _ _)
+  | @fresh ws σ τ _ w new _ ih =>
+    have empty := empty_after ws one (empty_cell new)
+    cases w <;> exact (ih one).elsewhere _ empty
+  | @change ws σ τ _ w _ ih =>
+    obtain ⟨f, hf⟩ := write_change w (one w (List.mem_append_right _ (.head _)))
+    have last : (ws ++ [w]).foldl (Write.to (M := withAnswers p answers)) σ = Store.change f (ws.foldl (Write.to (M := withAnswers p answers)) σ) w.at_ := List.foldl_append.trans (hf _)
+    have both := (ih fun v hv => one v (List.mem_append_left _ hv)).both f w.at_
+    exact last ▸ hf τ ▸ both
+
+end Facts.Exact
