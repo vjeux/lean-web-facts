@@ -40,15 +40,23 @@ method(Element, "setAttribute", (node, [name, value]) => `${number(node)} set ${
 method(Element, "setAttributeNS", (node, [space, name, value]) => `${number(node)} setNS ${quoted(space)} ${quoted(name)} ${quoted(value)}`);
 method(Element, "removeAttribute", (node, [name]) => `${number(node)} remove ${quoted(name)}`);
 setter(Node, "textContent", (node, [text]) => `${number(node)} content ${quoted(text)}`);
-// a text that the DOM has made itself for `textContent` is the content of its element
-setter(Node, "nodeValue", (node, [text]) => numbers.has(node) ? `${number(node)} data ${quoted(text)}` : `${number(node.parentNode)} content ${quoted(text)}`);
+// a text that React has no fiber for is the content of its element: the DOM has made it itself for `textContent`, or the parser
+const hasFiber = (node) => Object.keys(node).some((key) => key.startsWith("__reactFiber$"));
+setter(Node, "nodeValue", (node, [text]) => hasFiber(node) ? `${number(node)} data ${quoted(text)}` : `${number(node.parentNode)} content ${quoted(text)}`);
 for (const [Class, names] of [[Node, ["replaceChild"]], [Element, ["append", "prepend", "replaceChildren", "remove", "before", "after", "replaceWith", "insertAdjacentElement", "toggleAttribute", "removeAttributeNS"]]])
   for (const name of names) method(Class, name, () => `another operation: ${name}`);
 setter(Element, "innerHTML", () => "another operation: innerHTML");
 
 const attribute = (a) => ` ${a.namespaceURI === null ? "" : `{${a.namespaceURI}}`}${plain(a.name)}=${quoted(a.value)}`;
-const shown = (node) => node.nodeType === 3 ? quoted(node.data) : `<${plain(node.localName)}${[...node.attributes].map(attribute).join("")}>[${shownAll(node)}]`;
+const shown = (node) => node.nodeType === 3 ? quoted(node.data) : node.nodeType === 8 ? `<!--${plain(node.data)}-->`
+  : `<${plain(node.localName)}${[...node.attributes].map(attribute).join("")}>[${shownAll(node)}]`;
 const shownAll = (node) => [...node.childNodes].map(shown).join(",");
+
+// `hydrate.js` has other pages, and watches them in the same way.
+const begin = (nodes) => { if (nodes) numbers = new Map(nodes.map((node, i) => [node, i])); log = []; };
+const end = () => { const said = log; log = null; return said.join(", "); };
+module.exports = { window, document, folder, file, flushSync, begin, end, shownAll };
+if (require.main !== module) return;
 
 const out = [sha256(file)];
 for (const trees of readTrees(require(path.join(folder, "react")), (json, tree) => json.map(tree))) {
