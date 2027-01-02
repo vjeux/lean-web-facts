@@ -147,6 +147,22 @@ theorem Adds.trans {σ τ υ : M.Store} (h : Adds σ τ) (h' : Adds τ υ) : Add
   | record _ kind fields ih => exact .record ih kind fields
   | change _ w new there ih => exact .change ih w (h.empty new) there
 
+/-- A List that begins with the elements of another one is new. -/
+theorem extended_makes (σ : M.Store) (r : Ref) (vs : List (Value M)) : ∃ r' σ', Prim.extended r vs σ = .ok (.list r') σ' ∧ EcmaEngine.ListCorrect.MakesList σ σ' r' (M.elems σ r ++ vs) := by
+  refine ⟨_, _, rfl, EcmaEngine.ListCorrect.makesList_of fun hk => ?_⟩
+  have := M.laws.extend_eq _ _ r vs hk
+  rw [EcmaEngine.ListCorrect.elems_alloc] at this
+  exact this
+
+/-- So nothing but that List has come. -/
+theorem Adds.copied {σ τ τ' : M.Store} {r : Ref} {vs : List (Value M)} {v : Value M} (h : Adds σ τ) (made : Prim.extended r vs τ = .ok v τ') : Adds σ τ' := by
+  cases made
+  have new : M.contents τ (M.alloc τ n%"List" []).1 = .none M.toSorts := M.laws.alloc_new ..
+  have at_ := M.laws.alloc_contents τ n%"List" [] (M.alloc τ n%"List" []).1
+  rw [ite_eq_left rfl] at at_
+  have there : M.kind (M.alloc τ n%"List" []).2 (M.alloc τ n%"List" []).1 ≠ Option.none := by rw [show M.kind _ _ = some n%"List" from congrArg Contents.kind at_]; exact nofun
+  exact .change (.record h _ _) (.extend _ r vs) (h.empty new) there
+
 /-- An address where something was made since. -/
 def New (σ : M.Store) (r : Ref) : Prop := ∃ (τ : M.Store) (kind : Name) (fields : List (Name × Value M)), Adds σ τ ∧ r = (M.alloc τ kind fields).1
 

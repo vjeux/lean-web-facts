@@ -20,7 +20,12 @@ the button shows D, and the count is B
 
 Put 41 in the place of A. Then B is 42, C is "42" and D is "Clicked 42 times", and that is what lean-web's machine does with 41. `theorem Facts.step_goes` says so for every step of the machine and every value. Where a step has to look at the value, as in `count > 10`, the run is done once for each answer. Where nothing is proved, the run stops, and nothing is claimed.
 
-[lean-js-minifier](https://github.com/vjeux/lean-js-minifier) uses this to prove that a shorter script does the same as the original. It is a library of its own so that other tools that need to know what a program can do can use it, too.
+**Two kinds of results are in here, and only the first one is proved.**
+
+- **Theorems.** Lean's kernel has checked each of them, down to the three axioms. Some are about one program, and the kernel itself has run it: [a function that calls itself](lean/Example/Recursion.lean), for every tree, and [functions that make new objects](lean/Example/NewObjects.lean).
+- **Answers of `facts-check`.** The theorem says that a yes of the check is right. That it says yes to your page is the answer of a compiled program, and no theorem, just as with `native_decide`. So whoever believes it trusts Lean's compiler, too. We work on having the kernel do this, cut into many small theorems.
+
+[lean-js-minifier](https://github.com/vjeux/lean-js-minifier) uses this to check that a shorter script does the same as the original. It is a library of its own so that other tools that need to know what a program can do can use it, too.
 
 ## Ask whether two scripts do the same
 
@@ -171,7 +176,7 @@ An empty name gets no comment. With `(name === "" ? "" : "<!-- -->" + name)` the
 lake exe facts-check written page.js
 ```
 
-[tests/server/theme.js](tests/server/theme.js) is a page that chooses its words by a language that it gets from outside. What it writes is a function of that text, and the check finds it and proves it:
+[tests/server/theme.js](tests/server/theme.js) is a page that chooses its words by a language that it gets from outside. What it writes is a function of that text, and the check finds it:
 
 ```
 if the text is "de": "<main class=\"card\"><h1>Hallo</h1><p>Einstellungen</p></main>\n<!-- de -->\n"
@@ -203,7 +208,8 @@ All of it is in [lean/Facts](lean/Facts).
 - **Terms** (`Terms`, `Concat`): what is computed of unknowns. Two runs that compute the same term have the same value, whatever the unknowns are.
 - **Integers** (`Integers`, `Quantities`, `Bounds`, `Lengths`): an unknown integer lies between two others, and each answer to a question brings these closer together. So `n >= 10` and `n > 9` are one question, a count stays between 0 and 2^53, and the length of an unknown String, the code unit at a place of it (`charCodeAt`) and what is cut out of it are known well enough to go on.
 - **Facts between values** (`Linear`, `Reasons`): that one place in a text is not behind another one, or that a new text has 6 code units at most for each one that was read. Whether such a fact follows from others is checked, and who says why doesn't matter ([lean/Example/Linear.lean](lean/Example/Linear.lean)). So a case that never comes is seen, such as an empty text in which a character was found, or the text of a number in which `<` was found (`theorem Facts.firstOf_number`).
-- **Regular expressions** (`Matching`): what `exec` comes to for every text, when the pattern is one set of characters, proved over the steps of the standard.
+- **Regular expressions** (`Pattern*`, `Matching`): what `exec` comes to for every text and every pattern without groups and without the flags `g`, `y`, `m`, `s`, `u` and `v`. `Pattern.exec` is a plain function that says where the first match is, and the standard's own closures do just that (`theorem Facts.PatternSteps.looks_for`).
+- **Calls of built-in functions** (`BuiltIn`): a theorem about the steps of such a function is one about its call, too (`theorem Facts.BuiltIn.built_in`).
 - **Summaries** (`Summary`, `Text`): what an algorithm of the standard returns for every Number, so that a run doesn't have to go through its steps: the operators on Numbers but `**`, comparisons, ToBoolean, ToString, and `Math.floor`, `ceil`, `round`, `trunc`, `abs` and `sqrt`.
 - **Cases** (`Cases`): one run for each answer to a question about an unknown, and the theorem that puts them together.
 - **Following a run** (`Follow`, `Within`, `Table`, `Compose`): until the program waits for something from outside. Where the cells are in memory, and what garbage lies between them, makes no difference.
@@ -224,7 +230,7 @@ All of it is in [lean/Facts](lean/Facts).
 - **Lean's kernel.** [lean-toolchain](lean-toolchain) pins [slean](https://github.com/vjeux/slean), which is Lean 4.37.1 written in Rust, with a kernel of its own. Nobody has to take that one: Lean's own release of the same version builds everything here, too, with its own kernel (measured on Jan 1 2027, all 4,905 steps).
 - **Three axioms,** `propext`, `Quot.sound` and `Classical.choice`. `lake exe facts-check axioms` goes through every theorem and definition and fails when one rests on anything else, such as `sorry` or `native_decide`.
 - **lean-web's model of JavaScript and of pages:** that it runs the steps of the standard, and that the three engines do what it says they do.
-- **The compiled program, for an answer of `facts-check`.** The theorems say what a yes of the check means. That it says yes is found by running it as a compiled program, and not in the kernel, since that would take thousands of times as long. Where a theorem has a run in it, as in [lean/Example/Recursion.lean](lean/Example/Recursion.lean), the kernel has done that run.
+- **The compiled program, for an answer of `facts-check`.** The theorems say what a yes of the check means. That it says yes is found by running it as a compiled program, and not in the kernel, which takes hundreds of times as long. So such an answer is as good as one of `native_decide`, which is refused everywhere else in this library. Where a theorem has a run in it, as in [lean/Example/Recursion.lean](lean/Example/Recursion.lean), the kernel has done that run.
 - **What a tool says it takes for granted:** for a page that calls `JSON.parse` on an unknown text, `Facts.Json.ParsesJson`. It's a hypothesis of the theorem, and the tool prints it each time.
 
 ## What is missing
