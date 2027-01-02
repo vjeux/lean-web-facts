@@ -19,7 +19,7 @@ def kinds : List String := ["theorem ", "def ", "inductive ", "abbrev ", "struct
 def nameOf (code : String) : Option Name := do
   let kind ← kinds.find? fun kind => code.startsWith kind
   let name := ((code.drop kind.length).takeWhile fun c => c.isAlphanum || c == '.' || c == '_' || c == '\'').toString
-  if (["Facts.", "Example.", "ReactDom."].any fun library => name.startsWith library) && !name.endsWith "." then some name.toName else none
+  if (["Facts.", "Example.", "ReactDom.", "ReactFiles."].any fun library => name.startsWith library) && !name.endsWith "." then some name.toName else none
 
 /-- The names of a part that `;` ends, with what is still to be proved left out: that is every name behind a `TODO`. -/
 def namesInPart (part : String) : Array Name :=
@@ -68,21 +68,23 @@ def present (env : Environment) (n : Name) : Bool :=
   | some (.thmInfo _) | some (.defnInfo _) | some (.inductInfo _) | some (.opaqueInfo _) => true
   | _ => false
 
-/-- Read `folder` and check the names of `libraries`. -/
+/-- Read `folder` and check the names of `libraries`. The library `ReactFiles` takes long to build. So its names are only counted when nobody names it. -/
 def check (folder : String) (libraries : List String) : IO UInt32 := do
   match ← Facts.Check.Axioms.load libraries with
   | .error missing => Facts.Check.Axioms.fail missing
   | .ok (_, env) => do
     let files ← markdown folder
     let mut missing := #[]
-    let mut seen := 0
+    let mut (seen, later) := (0, 0)
     for path in files do
       for n in namesIn (← IO.FS.readFile path) do
+        if n.getRoot == `ReactFiles && !libraries.contains "ReactFiles" then later := later + 1; continue
         seen := seen + 1
         unless present env n do
           missing := missing.push s!"{path}: {n} is not a theorem or a definition"
     if !missing.isEmpty then return ← Facts.Check.Axioms.fail missing
     IO.println s!"{seen} names of {files.size} files are theorems or definitions"
+    if later != 0 then IO.println s!"{later} names of `ReactFiles` weren't looked at: `lake build ReactFiles`, and then `lake exe facts-check specs specs Facts Example ReactDom ReactFiles`"
     return 0
 
 end Facts.Check.Specs
