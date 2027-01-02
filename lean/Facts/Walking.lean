@@ -64,7 +64,7 @@ open EcmaEngine Facts.Exact
 /-- `perform`, for the kernel. -/
 def performWalks (P : Machine.Program) (a : AlgId) (args : List (Value Js)) (c : Config Js host) : Option (Value Js × Config Js host) :=
   match activate P a args c.store with
-  | .ok (f, σ) => match runWalking 100000 P host { c with frames := [f], store := σ } [] with
+  | .ok (f, σ) => match runWalking enough P host { c with frames := [f], store := σ } [] with
     | .done (.completion t v _) c _ => match Nat.beq t n%"normal" with
       | true => some (v, c)
       | false => none

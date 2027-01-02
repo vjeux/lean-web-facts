@@ -55,10 +55,13 @@ def parser : ParserOps := EcmaParse.Es2026.edition.ops
 /-- ES2026. -/
 def standard : Machine.Program := lower Ecma.Gen.Es2026.program parser
 
+/-- How many steps an algorithm of the standard gets at most. -/
+def enough : Nat := 1000000
+
 /-- Runs one algorithm of the standard to its end. -/
 def perform (P : Machine.Program) (a : AlgId) (args : List (Value Js)) (c : Config Js host) : Option (Value Js × Config Js host) :=
   match activate P a args c.store with
-  | .ok (f, σ) => match Machine.run 1000000 P host { c with frames := [f], store := σ } [] with
+  | .ok (f, σ) => match Machine.run enough P host { c with frames := [f], store := σ } [] with
     | .done (.completion t v _) c _ => match Nat.beq t n%"normal" with
       | true => some (v, c)
       | false => none
@@ -68,7 +71,7 @@ def perform (P : Machine.Program) (a : AlgId) (args : List (Value Js)) (c : Conf
 
 /-- A realm of ES2026 (§9.6). -/
 def realm (P : Machine.Program) : Option (Config Js host) := match start P host n%"InitializeHostDefinedRealm" [] () with
-  | .ok c => match Machine.run 1000000 P host c [] with
+  | .ok c => match Machine.run enough P host c [] with
     | .done _ c _ => some c
     | _ => none
   | .error _ => none
