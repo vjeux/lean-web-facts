@@ -80,7 +80,7 @@ Measured on Jan 1 2027 with React 19.3.1 in Node 26.15.1, by V8's own count of w
 | FR4 | `theorem Facts.Exact.later_call` says it for a call that changes nothing; `def Facts.Exact.Skips` is the place where it is used; TODO a fact about `jsx` of React 19.3.1, and a page whose check uses it | proof, conformance |
 | FR5 | TODO | conformance |
 | FR6 | TODO a check that refuses a fact about another version | conformance |
-| FR7 | `def ReactDom.html` is the description of what a server writes, with `def Facts.escapeUnits` for a text (`theorem Facts.escapeText_units`: the same on the text of Lean), `lake exe react-dom-check html` holds it against React with random trees; TODO the same for events and states | conformance |
+| FR7 | `def ReactDom.html` is the description of what a server writes, with `def Facts.escapeUnits` for a text (`theorem Facts.escapeText_units`: the same on the text of Lean), `lake exe react-dom-check html` holds it against React with random trees; `def ReactDom.nodes` says which nodes a page has after the first render, `lake exe react-dom-check page` holds it against React in jsdom, and `lean/Example/ReactNodes.lean` has examples; TODO the same for a second render, components, events and states | conformance |
 | FR8 | TODO | proof |
 | FR9 | TODO | proof |
 | FR10 | `theorem Facts.Pieces.pieces_right`: when the check says yes to some plans, a real run gives for all data what the small program of these plans gives (DEC-3, DEC-4, without cells that change); TODO a function that calls itself, and one that pushes to an Array, each with its theorem for every tree, in `lean/Example` | proof |
@@ -88,6 +88,15 @@ Measured on Jan 1 2027 with React 19.3.1 in Node 26.15.1, by V8's own count of w
 | FR12 | TODO | proof |
 
 ## Decision log
+
+### DEC-8 — What React does in a browser, in four parts
+
+1. **The first render:** which nodes the page has afterwards, as a plain function of the tree (`def ReactDom.nodes`). Two texts beside each other are two nodes, and what was in the container before is gone.
+2. **A later render:** which of these nodes stay, and in which order React makes, moves and removes the others. What a visitor sees depends on it, since a field keeps its text and the focus only as long as its node stays. That every later render leaves the nodes of the last tree on the page, whatever was there before, is a theorem about this description alone.
+3. **Components:** their states, effects and refs, in React's order.
+4. **The proof** that React's code does what the description says, over the facts about the DOM's operations. It comes last, and needs pieces that change cells (DEC-4, DEC-5), since React changes its Fibers in place.
+
+The trees are those of the server's description. It leaves out what the DOM does in a way of its own for some elements: fields, scripts, styles, images and what belongs into the head. Proposed by the owner of this part, Jan 1 2027.
 
 ### DEC-1 — Loading first, then functions, then the description
 

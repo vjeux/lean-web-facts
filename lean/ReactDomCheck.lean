@@ -3,13 +3,19 @@ import ReactDom.Try
 /-!
 # `react-dom-check`
 
-`lake exe react-dom-check html <node_modules> [count] [seed]` makes random trees and compares what React DOM 19.3.1 writes for each with `ReactDom.html`, the description that the theorems
-about React speak of (spec 031 FR7). `node` has to be there, and the folder has to have `react` and `react-dom` as npm has them.
+`lake exe react-dom-check html <node_modules> [count] [seed]` makes random trees and compares what React DOM 19.3.1 writes for each on a server with `ReactDom.html`, and `page` compares what it puts on a
+page with `ReactDom.nodes`. These are the descriptions that the theorems about React speak of (spec 031 FR7). `node` has to be there, and the folder has to have `react` and `react-dom` as npm has them,
+and `jsdom` for `page`.
 -/
 
+def usage : String := "usage: react-dom-check (html | page) <node_modules> [count] [seed]"
+
+open ReactDom Try in
 def main (args : List String) : IO UInt32 := do
-  match args with
-  | "html" :: folder :: rest => match rest.mapM String.toNat? with
-    | some ns => ReactDom.Try.check folder "tests/react-dom/render.js" (ns[0]?.getD 20000) (ns[1]?.getD 1)
-    | none => IO.eprintln "usage: react-dom-check html <node_modules> [count] [seed]"; return 2
-  | _ => IO.eprintln "usage: react-dom-check html <node_modules> [count] [seed]"; return 2
+  let what :: folder :: rest := args | IO.eprintln usage; return 2
+  let some ns := rest.mapM String.toNat? | IO.eprintln usage; return 2
+  let (count, seed) := (ns[0]?.getD 20000, ns[1]?.getD 1)
+  match what with
+  | "html" => check "tests/react-dom/render.js" server folder (·.isDescribed) (plain ∘ html) count seed
+  | "page" => check "tests/react-dom/page.js" client folder (fun t => t.isDescribed && t.isOnPage) (nodesText ∘ nodes) count seed
+  | _ => IO.eprintln usage; return 2
