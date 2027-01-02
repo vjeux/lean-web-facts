@@ -146,18 +146,31 @@ theorem of_cellWith {F G T : Filling sorts} {r r' : Ref} {c d e : Cell} (h : Cel
 
 variable {W : World p answers} {B : Filling sorts}
 
+/-- What the check has found out about where a piece begins. -/
+structure Good (W : World p answers) (q : Piece) : Prop where
+  whole : Whole W.agent (q.sit W)
+  changes : Changes W q
+  pops : q.pops ≤ q.context.length
+  /-- The value of a thing is one of those that are passed on. -/
+  things : ∀ {i : Nat} {t : Thing}, q.things[i]? = some t → t.value < q.passes
+
 /-- Where the run with unknowns is at the end of a piece, the real one leaves what the plan says. -/
-theorem At.leaves {q : Piece} {first : Store} {Φ₀ Φ : Heap} {F₀ F : Filling sorts} {s : Sit} {env : List Data} {d : Config (withAnswers p answers) nobody} (h : At W B q.mine first (storeOf W q).size Φ s env F d)
-    (since : Since first (storeOf W q).size F₀ F Φ₀ Φ) (proto : W.protos.isIn W.ground.store.size = true) (ch : Changes W q) (small : (storeOf W q).size ≤ unknownsFrom) {outs : List Made}
-    (count : outs.length = q.outs) (there : madeThere W s.K s.store (storeOf W q).size outs = true)
-    (changes : ∀ c ∈ q.changes, hasCell s.store c.1 (cellWith (given ((outs.drop 1).map Made.value)) c.2) = true) {rs : List Data} (hr : madeData env outs = some rs) :
-    Left W B q F₀ first Φ₀ (heapWith F (madeCells outs) d.store Φ) d.store (outs.map fun x => F.lang x.value) rs := by
+theorem At.leaves {q : Piece} {Own : Nat → Prop} {first : Store} {Φ₀ Φ : Heap} {F₀ F : Filling sorts} {s : Sit} {env : List Data} {d : Config (withAnswers p answers) nobody}
+    (h : At W B q Own first (storeOf W q).size Φ s env F d) (since : Since first (storeOf W q).size q.passes F₀ F Φ₀ Φ) (proto : W.protos.isIn W.ground.store.size = true) (good : Good W q)
+    (makes : q.makes = none) {outs : List Made} (count : outs.length = q.outs) (there : madeThere W s.K s.store (storeOf W q).size outs = true)
+    (changes : ∀ c ∈ q.changes, hasCell s.store c.1 (cellWith (given ((outs.drop 1).map Made.value)) c.2) = true)
+    (leaves : ∀ l ∈ q.leaves, ∃ t t' v, q.things[l.1]? = some t ∧ s.things[l.1]? = some t' ∧ outs[l.2]? = some (.val v) ∧ t.value = t'.value ∧ t.kind = t'.kind ∧ v.val = t'.content)
+    {rs : List Data} (hr : madeData env outs = some rs) :
+    Left W B q Own F₀ first Φ₀ (heapWith F (madeCells outs) d.store Φ) d.store (outs.map fun x => F.lang x.value) rs := by
+  have ch := good.changes
+  have small : (storeOf W q).size ≤ opaqueFrom := good.whole.size
+  have most : q.passes ≤ opaqueFrom := good.whole.passes
+  have above_ := all_above there
   obtain ⟨size, each⟩ := h.all_made proto there hr (gone := madeCells outs) fun _ h => h
   let n := (storeOf W q).size
   let T := given ((outs.drop 1).map Made.value)
   let ws : List Lang := outs.map fun x => F.lang x.value
   have outsLen : ((outs.drop 1).map Made.value).length = (List.replicate (q.outs - 1) Shape.any).length := by rw [List.length_map, List.length_drop, List.length_replicate, count]
-  have wsLen : (ws.drop 1).length = (List.replicate (q.outs - 1) Shape.any).length := by rw [List.length_drop, List.length_map, List.length_replicate, count]
   have hA : Agree (knownOuts q) n (leaving F₀ ws) (F.comp T) := by
     refine ⟨fun r hr => (since.addr r hr).symm, fun r hr => ?_, fun r hr => ?_, fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
     · rw [Filling.comp_sym]
@@ -169,28 +182,43 @@ theorem At.leaves {q : Piece} {first : Store} {Φ₀ Φ : Heap} {F₀ F : Fillin
           rw [List.getElem?_map] at hi
           obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hi
           rw [hx]; rfl
-        rw [T.val_sym_unknown hT, (leaving F₀ ws).val_sym_unknown (w := F.lang v) ((atFrom_add _ _ _).trans hw)]; rfl
+        rw [T.val_sym_unknown hT, (leaving F₀ ws).val_sym_unknown (w := F.lang v) (by
+          show (if unknownsFrom ≤ unknownsFrom + i then (ws.drop 1)[unknownsFrom + i - unknownsFrom]? else F₀.unknown _) = _
+          rw [ite_eq_left (Nat.le_add_right _ _), Nat.add_sub_cancel_left]; exact hw)]; rfl
       | none =>
-        have none_ : (leaving F₀ ws).unknown r = none := atFrom_none (outsLen.trans wsLen.symm) hT
-        have lt : r < n := by
-          rcases hr with hr | hr
-          · have := atFrom_none (ys := List.replicate (q.outs - 1) Shape.any) outsLen hT
-            rw [show (knownOuts q).shape r = atFrom unknownsFrom (List.replicate (q.outs - 1) Shape.any) r from rfl, this] at hr; cases hr
-          · exact hr
-        rw [T.val_sym hT, (leaving F₀ ws).val_sym none_]
+        rw [T.val_sym hT]
         show _ = F.val (.sym r)
-        rw [F.val_sym (h.knows.known _ (by
-          cases hs : s.K.shape r with
-          | none => rfl
-          | some => exact absurd (Nat.lt_of_lt_of_le lt small) (Nat.not_lt.2 (h.known _ (by rw [hs]; rfl)).1))), since.addr r lt]; rfl
+        have hT' : atFrom unknownsFrom ((outs.drop 1).map Made.value) r = none := hT
+        have inside_ : r < opaqueFrom + q.passes := by
+          rcases hr with hr | hr
+          · rcases shapeAt_where hr with ⟨h₁, h₂⟩ | ⟨_, h₂⟩
+            · unfold atFrom at hT'
+              rw [ite_eq_left h₁, List.getElem?_eq_none_iff, outsLen] at hT'
+              omega
+            · exact h₂
+          · exact Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le hr small) (Nat.le_add_right _ _)
+        have nl : ¬ unknownsFrom ≤ r := Nat.not_le.2 (Nat.lt_of_lt_of_le inside_ (by rw [← opaque_twice]; exact Nat.add_le_add_left most _))
+        have same : F.unknown r = F₀.unknown r := since.passes r inside_
+        have left_ : (leaving F₀ ws).unknown r = F₀.unknown r := ite_eq_right nl
+        cases hu : F₀.unknown r with
+        | some w => rw [(leaving F₀ ws).val_sym_unknown (left_.trans hu), F.val_sym_unknown (same.trans hu)]
+        | none =>
+          have lt : r < n := by
+            rcases hr with hr | hr
+            · exfalso
+              rcases shapeAt_where hr with ⟨h₁, _⟩ | ⟨h₁, h₂⟩
+              · exact nl h₁
+              · exact h.knows.unknown_ne r (h.values r h₁ (Nat.lt_of_lt_of_le h₂ (Nat.add_le_add_left h.passes _))) (same.trans hu)
+            · exact hr
+          rw [(leaving F₀ ws).val_sym (left_.trans hu), F.val_sym (same.trans hu), since.addr r lt]; rfl
     · have lt : r < n := Nat.blt_eq.mp hr
       exact (since.marks r lt).symm
   exact {
     bigger := h.bigger
-    rest := fun t ht no => h.rest t ht fun r hr => by rw [since.addr r (h.within r hr)]; exact no r hr
+    rest := fun t ht no notOwn => h.rest t ht (fun r hr => by rw [since.addr r (h.within r hr)]; exact no r hr) notOwn
     more := fun t c ht => h.heapWith_more _ t c (since.more t c ht)
     heap := h.heapWith_there _
-    new := fun t c ht => (h.heapWith_new (fun r hr => (all_above there r hr).1) t c ht).elim (since.new t c) .inr
+    new := fun t c ht => (h.heapWith_new (fun r hr => (above_ r hr).1) t c ht).elim (since.new t c) .inr
     size := by rw [List.length_map]; exact size.symm
     stands := fun i w r hw hr' => by
       rw [List.getElem?_map] at hw
@@ -226,38 +254,63 @@ theorem At.leaves {q : Piece} {first : Store} {Φ₀ Φ : Heap} {F₀ F : Fillin
           show F₀.shared t = false
           cases hs : F₀.shared t with
           | false => rfl
-          | true => rw [since.shared t lt hs] at hk; cases hk }
+          | true => rw [since.shared t lt hs] at hk; cases hk
+    things := by
+      obtain ⟨A, placed, own⟩ := h.things
+      have touched {i : Nat} (hi : q.Touches i) : i < s.things.length ∧ q.mayChange i = true := by
+        rcases hi with ⟨l, hl, rfl⟩ | ⟨hm, _⟩
+        · obtain ⟨t, t', v, _, ht', _⟩ := leaves l hl
+          exact ⟨(List.getElem?_eq_some_iff.1 ht').1, Bool.or_eq_true_iff.2 (.inr (List.any_eq_true.2 ⟨l, hl, Nat.beq_refl _⟩))⟩
+        · rw [makes] at hm; cases hm
+      refine ⟨A, fun l hl => ?_, fun i hi => (by rw [makes] at hi; cases hi), fun i hi a ha => ?_, fun i j hi hj ne => placed.once i j (touched hi).1 (touched hj).1 ne⟩
+      · obtain ⟨t, t', v, ht, ht', hv, hval, hkind, hc⟩ := leaves l hl
+        obtain ⟨k, es, hk, ⟨m, hm, hes⟩, holds⟩ := placed.holds l.1 t' ht'
+        obtain ⟨e, he, he'⟩ := madeData_get hr hv
+        refine ⟨t, k, es, ht, by rw [hkind]; exact hk, ?_, ?_⟩
+        · rw [he, ← he']
+          show dataOf env v.val = _
+          rw [hc, hm, dataOf_unknown]; exact hes
+        · have same : F.val (.sym (opaqueFrom + t'.value)) = F₀.val (.sym (opaqueFrom + t.value)) := by
+            obtain ⟨w, hw⟩ := h.passed ht'
+            rw [← hval] at hw ⊢
+            have old := since.passes (opaqueFrom + t.value) (Nat.add_lt_add_left (good.things ht) _)
+            rw [F.val_sym_unknown hw, F₀.val_sym_unknown (old.symm.trans hw)]
+          rw [← same]
+          exact k.same (h.heapWith_more _) (fun _ _ => rfl) holds
+      · obtain ⟨lt, may⟩ := touched hi
+        refine ⟨own i lt may a ha, placed.there i lt a ha, ?_⟩
+        unfold heapWith
+        split
+        · next hg =>
+          obtain ⟨x, hx, e⟩ := List.any_eq_true.1 hg
+          exact absurd (Nat.beq_eq.mp e) (placed.small i lt a ha x (above_ x hx).2.1)
+        · exact placed.data i lt a ha }
 
 /-! ## The theorem -/
 
 /-- spec 031 DEC-4: what is said of a piece that leaves `rs` for the data `ds`, with room for so many contexts. Take any real run that is at the place where the piece begins, with any activations
 below that make no difference, and any contexts for which there is room. It comes to the end of the piece, and the activation below gets the value. Every other cell that was there is as it was, but for
-those that the piece may change, and these have in them what it says (`Left`). -/
+those that the piece may change, and these have in them what it says (`Left`). The things that it may change are made of the cells of `Own`. -/
 def Gives (W : World p answers) (B : Filling sorts) (q : Piece) (room : Nat) (ds rs : List Data) : Prop :=
-  ∀ {Φ : Heap} {F : Filling sorts} {d : Config (withAnswers p answers) nobody}, At W B q.mine d.store (storeOf W q).size Φ (q.sit W) ds F d →
+  ∀ {Own : Nat → Prop} {Φ : Heap} {F : Filling sorts} {d : Config (withAnswers p answers) nobody}, At W B q Own d.store (storeOf W q).size Φ (q.sit W) ds F d →
     ∀ (H : HostOps (withAnswers p answers)) (to : Nat) (a : AlgId) (pc : Nat) (L : Locals (withAnswers p answers)) (dst : Nat) (below : List (Frame sorts)) (more : List Ref),
       quiet (M := withAnswers p answers) W.P (.alg a pc L dst :: below) = true → room + more.length < (withAnswers p answers).limits.callDepth →
-      ∃ (ws : List Lang) (τ : Store) (Φ' : Heap) (k : Nat), Left W B q F d.store Φ Φ' τ ws rs ∧
+      ∃ (ws : List Lang) (τ : Store) (Φ' : Heap) (k : Nat), Left W B q Own F d.store Φ Φ' τ ws rs ∧
         ∀ (h : H.State) (m j : Nat) (cs : List H.Choice), Machine.run (k + j) W.P H (d.within H h m to (.alg a pc L dst :: below) more) cs =
           Machine.run j W.P H ⟨.alg a pc (setLocal L to (returned ws)) dst :: below, d.context.drop q.pops ++ more, d.agent, τ, h, m + k⟩ cs
 
-/-- What the check has found out about where a piece begins. -/
-structure Good (W : World p answers) (q : Piece) : Prop where
-  whole : Whole W.agent (q.sit W)
-  changes : Changes W q
-  pops : q.pops ≤ q.context.length
-
 /-- From a place of a piece, the real run comes to the end of the piece. -/
-def Ends (W : World p answers) (B : Filling sorts) (q : Piece) (F₀ : Filling sorts) (first : Store) (Φ₀ : Heap) (rs : List Data) (s : Sit) (F : Filling sorts) (d : Config (withAnswers p answers) nobody)
-    (H : HostOps (withAnswers p answers)) (to : Nat) (a : AlgId) (pc : Nat) (L : Locals (withAnswers p answers)) (dst : Nat) (below : List (Frame sorts)) (more : List Ref) : Prop :=
-  ∃ (ws : List Lang) (τ : Store) (Φ' : Heap) (k : Nat), Left W B q F₀ first Φ₀ Φ' τ ws rs ∧
+def Ends (W : World p answers) (B : Filling sorts) (q : Piece) (Own : Nat → Prop) (F₀ : Filling sorts) (first : Store) (Φ₀ : Heap) (rs : List Data) (s : Sit) (F : Filling sorts)
+    (d : Config (withAnswers p answers) nobody) (H : HostOps (withAnswers p answers)) (to : Nat) (a : AlgId) (pc : Nat) (L : Locals (withAnswers p answers)) (dst : Nat) (below : List (Frame sorts))
+    (more : List Ref) : Prop :=
+  ∃ (ws : List Lang) (τ : Store) (Φ' : Heap) (k : Nat), Left W B q Own F₀ first Φ₀ Φ' τ ws rs ∧
     ∀ (h : H.State) (m j : Nat) (cs : List H.Choice), Machine.run (k + j) W.P H (startOf s F d H h m to a pc L dst below more) cs =
       Machine.run j W.P H ⟨.alg a pc (setLocal L to (returned ws)) dst :: below, (q.context.drop q.pops).map F₀.addr ++ more, d.agent, τ, h, m + k⟩ cs
 
 /-- Where a piece calls another one, the activation that gets the value is the one below it. When there is none in this piece, it is the one below this piece. -/
-theorem At.receiver {mine : List Nat} {first : Store} {n : Nat} {Φ : Heap} {s : Sit} {env : List Data} {G S : Filling sorts} {d : Config (withAnswers p answers) nobody} (h : At W B mine first n Φ s env G d)
-    (hw : Whole W.agent s) (none_ : s.over = none) {e : Piece} {args : List Lang} {depth : Nat} {cells : List Nat} {hidden : List (Val sorts)} {gone : List Nat} {rest : List (Frame sorts)}
-    (hb : Begins W e args depth cells hidden gone s S rest) (pops : e.pops ≤ e.context.length) {F' : Filling sorts}
+theorem At.receiver {q : Piece} {Own : Nat → Prop} {first : Store} {n : Nat} {Φ : Heap} {s : Sit} {env : List Data} {G S : Filling sorts} {d : Config (withAnswers p answers) nobody}
+    (h : At W B q Own first n Φ s env G d) (hw : Whole W.agent s) (none_ : s.over = none) {e : Piece} {c : Call} {rest : List (Frame sorts)}
+    (hb : Begins W q e c s S rest) (pops : e.pops ≤ e.context.length) {F' : Filling sorts}
     (frames : (s.frames.take e.frames.length).map G.frame = onto (M := withAnswers p answers) (returnsTo (M := withAnswers p answers) (s.frames.take e.frames.length) 0) [] (e.frames.map F'.frame))
     (context : (s.context.take e.context.length).map G.addr = e.context.map F'.addr) (quiet₁ : isQuiet (p := p) (answers := answers) W.P rest = true) (caller : isCaller rest = true)
     (H : HostOps (withAnswers p answers)) (to : Nat) (a : AlgId) (pc : Nat) (L : Locals (withAnswers p answers)) (dst : Nat) (below : List (Frame sorts)) (more : List Ref)
@@ -266,10 +319,9 @@ theorem At.receiver {mine : List Nat} {first : Store} {n : Nat} {Φ : Heap} {s :
       (∀ (h : H.State) (m : Nat), startOf s G d H h m to a pc L dst below more =
         (⟨e.frames.map F'.frame, e.context.map F'.addr, d.agent, d.store, (), 0⟩ : Config (withAnswers p answers) nobody).within H h m to' (.alg a' pc' L' dst' :: below')
           ((s.context.drop e.context.length).map G.addr ++ more)) ∧
-      ∀ (fs : List Form) {G₂ : Filling sorts} {τ : Store} {v : Val sorts} (h : H.State) (m : Nat), Agree s.K s.store.size G G₂ →
-        G₂.val (.completion n%"normal" (match buildEach W.protos s.store.size s.next fs with | b :: _ => b.val.val | [] => .undefined) (.enum n%"empty")) = v →
+      ∀ (fs : List Form) {G₂ : Filling sorts} {τ : Store} {v : Val sorts} (h : H.State) (m : Nat), Agree s.K s.store.size G G₂ → G₂.val (s.value W e fs) = v →
         (⟨.alg a' pc' (setLocal L' to' v) dst' :: below', (e.context.map F'.addr).drop e.pops ++ ((s.context.drop e.context.length).map G.addr ++ more), d.agent, τ, h, m⟩ : Config (withAnswers p answers) H) =
-          let s' := s.back W e S gone (returnsTo (M := withAnswers p answers) (s.frames.take e.frames.length) 0) rest fs
+          let s' := s.back W e S c (returnsTo (M := withAnswers p answers) (s.frames.take e.frames.length) 0) rest fs
           startOf s' G₂ ⟨s'.frames.map G₂.frame, s'.context.map G₂.addr, d.agent, τ, (), 0⟩ H h m to a pc L dst below more := by
   let dd := returnsTo (M := withAnswers p answers) (s.frames.take e.frames.length) 0
   have split_ : s.frames = s.frames.take e.frames.length ++ rest := by rw [hb.rest, List.take_append_drop]
@@ -325,27 +377,32 @@ theorem At.receiver {mine : List Nat} {first : Store} {n : Nat} {Φ : Heap} {s :
           rintro _ _ _ _ rfl rfl; rfl
         exact both same₂ ((congrArg (fun L => setLocal L dd _) locals).trans (G₂.setLocal_locals L₁ dd _))
 
-theorem back_less (s : Sit) {e : Piece} {S : Filling sorts} {gone : List Nat} {dd : Nat} {rest : List (Frame sorts)} {fs : List Form} : s.K.Less (s.back W e S gone dd rest fs).K := by
+theorem back_less (s : Sit) {e : Piece} {S : Filling sorts} {c : Call} {dd : Nat} {rest : List (Frame sorts)} {fs : List Form} : s.K.Less (s.back W e S c dd rest fs).K := by
   refine ⟨fun r h => ?_, fun _ _ h => h⟩
-  show (match atFrom s.next (List.flatMap (fun b : Built => b.shapes) (buildEach W.protos s.store.size s.next fs)) r with | some s => some s | none => s.K.shape r).isSome = true
+  show (match atFrom s.next (List.flatMap (fun b : Built => b.shapes) (buildEach W.protos s.store.size s.next fs)) r with
+    | some s => some s
+    | none => match atFrom (opaqueFrom + s.passes) (List.replicate (match e.makes with | some _ => 1 | none => 0) Shape.any) r with | some s => some s | none => s.K.shape r).isSome = true
   split
   · rfl
-  · exact h
+  · split
+    · rfl
+    · exact h
 
 section
 variable [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s ∈ W.ss, s.Right W.P) (plain : IsPlain W.P) (proto : W.protos.isIn W.ground.store.size = true) (agent : W.agent < W.ground.store.size)
   {ps : List Piece} {call : Nat → Nat → List Data → Option (List Data)}
-  (ih : ∀ {i room : Nat} {ds rs : List Data}, call i room ds = some rs → ∀ {e : Piece}, ps[i]? = some e → Good W e ∧ Gives W B e room ds rs) {q : Piece} (good : Good W q) {room : Nat} (high : q.height ≤ room)
+  (ih : ∀ {i room : Nat} {ds rs : List Data}, call i room ds = some rs → ∀ {e : Piece}, ps[i]? = some e → Good W e ∧ Gives W B e room ds rs) {q : Piece} (good : Good W q) (makes : q.makes = none)
+  {room : Nat} (high : q.height ≤ room) {Own : Nat → Prop}
   {first : Store} {F₀ : Filling sorts} {Φ₀ : Heap} {rs : List Data} (H : HostOps (withAnswers p answers)) (to : Nat) (a : AlgId) (pc : Nat) (L : Locals (withAnswers p answers)) (dst : Nat)
   (below : List (Frame sorts)) (more : List Ref) (hq : quiet (M := withAnswers p answers) W.P (.alg a pc L dst :: below) = true) (deep : room + more.length < (withAnswers p answers).limits.callDepth)
-include hss plain proto agent ih good high hq deep
+include hss plain proto agent ih good makes high hq deep
 
 set_option linter.unusedSectionVars false in
 mutual
 /-- The same for the rest of a piece, from some place of its plan on, when it is so of the pieces that it calls. -/
 theorem plan_right : ∀ (plan : Plan) {s : Sit} {env : List Data} {F : Filling sorts} {d : Config (withAnswers p answers) nobody} {Φ : Heap}, check W ps q (storeOf W q).size plan s = true →
-    At W B q.mine first (storeOf W q).size Φ s env F d → Whole W.agent s → Since first (storeOf W q).size F₀ F Φ₀ Φ → plan.run p answers call room env = some rs →
-    Ends W B q F₀ first Φ₀ rs s F d H to a pc L dst below more
+    At W B q Own first (storeOf W q).size Φ s env F d → Whole W.agent s → Since first (storeOf W q).size q.passes F₀ F Φ₀ Φ → plan.run p answers call room env = some rs →
+    Ends W B q Own F₀ first Φ₀ rs s F d H to a pc L dst below more
   | .nothing, _, _, _, _, _, _, _, _, _, hr => by cases hr
   | .go steps rest, s, env, F, d, Φ, hc, h, hw, since, hr => by
     unfold check at hc
@@ -355,7 +412,7 @@ theorem plan_right : ∀ (plan : Plan) {s : Sit} {env : List Data} {F : Filling 
     obtain ⟨whole₁, hc⟩ := Bool.and_eq_true_iff.1 hc
     obtain ⟨none_, G, d', k, h₁, since₁, ag, goes⟩ := h.sees hss plain agent to hq (show q.height + more.length < _ by omega) hw hx
     have hw₁ := (whole_spec (s := { s with frames := c.frames, context := c.context, store := c.store }) hw.store (.refl _) whole₁).1
-    obtain ⟨ws, τ, Φ', k₂, left, goes₂⟩ := plan_right rest hc h₁ hw₁ (since.trans since₁ h.size) hr
+    obtain ⟨ws, τ, Φ', k₂, left, goes₂⟩ := plan_right rest hc h₁ hw₁ (since.trans since₁ h.size h.passes) hr
     refine ⟨ws, τ, Φ', k + k₂, left, fun h m j cs => ?_⟩
     rw [show k + k₂ + j = k + (k₂ + j) by omega]
     refine (goes h m _ cs).trans ?_
@@ -374,9 +431,10 @@ theorem plan_right : ∀ (plan : Plan) {s : Sit} {env : List Data} {F : Filling 
     rw [hv] at hr
     have next := h.also hw ht (Nat.beq_eq.mp hk) hs hv
     have big : (storeOf W q).size ≤ t.ref := by
-      rw [Nat.beq_eq.mp hk, h.next]; exact Nat.le_trans (Nat.le_trans h.size hw.size) (Nat.le_add_right _ _)
+      rw [Nat.beq_eq.mp hk]; exact Nat.le_trans (Nat.le_trans (Nat.le_trans h.size hw.size) (Nat.le_add_right _ _)) h.next_le
+    have big' : opaqueFrom + q.passes ≤ t.ref := by rw [Nat.beq_eq.mp hk]; exact Nat.le_trans (Nat.add_le_add_left h.passes _) h.next_le
     obtain ⟨ws, τ, Φ', k, left, goes⟩ := plan_right rest (F := Filling.also (M := withAnswers p answers) F t) hc next
-      (hw.less (also_less _ t) rfl rfl rfl) (since.trans (.also (m := (storeOf W q).size) big) (Nat.le_refl _)) hr
+      (hw.less (also_less _ t) rfl rfl rfl rfl) (since.trans (.also (m := (storeOf W q).size) (o := q.passes) big big') (Nat.le_refl _) (Nat.le_refl _)) hr
     refine ⟨ws, τ, Φ', k, left, fun h m j cs => Eq.trans ?_ (goes h m j cs)⟩
     unfold startOf
     rw [none_]
@@ -388,8 +446,10 @@ theorem plan_right : ∀ (plan : Plan) {s : Sit} {env : List Data} {F : Filling 
     next ss hss' =>
     simp only [Plan.run] at hr
     split at hr
-    · next hv => exact plan_right yes (s := { s with K := Knowledge.assume (M := withAnswers p answers) s.K op args true }) hy (h.assume hss' hs hv) (hw.less (assume_less _ op args true) rfl rfl rfl) since hr
-    · next hv => exact plan_right no (s := { s with K := Knowledge.assume (M := withAnswers p answers) s.K op args false }) hn (h.assume hss' hs hv) (hw.less (assume_less _ op args false) rfl rfl rfl) since hr
+    · next hv =>
+      exact plan_right yes (s := { s with K := Knowledge.assume (M := withAnswers p answers) s.K op args true }) hy (h.assume hss' hs hv) (hw.less (assume_less _ op args true) rfl rfl rfl rfl) since hr
+    · next hv =>
+      exact plan_right no (s := { s with K := Knowledge.assume (M := withAnswers p answers) s.K op args false }) hn (h.assume hss' hs hv) (hw.less (assume_less _ op args false) rfl rfl rfl rfl) since hr
     · cases hr
   | .give outs, s, env, F, d, Φ, hc, h, hw, since, hr => by
     unfold check at hc
@@ -397,20 +457,26 @@ theorem plan_right : ∀ (plan : Plan) {s : Sit} {env : List Data} {F : Filling 
     case h_2 => cases hc
     next u cx σ hx =>
     simp only [Bool.and_eq_true, decide_eq_true_eq, Nat.beq_eq, List.all_eq_true] at hc
-    obtain ⟨⟨⟨⟨first_, rfl⟩, count⟩, there⟩, changes⟩ := hc
+    obtain ⟨⟨⟨⟨⟨first_, rfl⟩, count⟩, there⟩, changes⟩, leaves⟩ := hc
     obtain ⟨G, τ, k, h₁, since₁, goes⟩ := h.ends hss plain agent to hq (show q.height + more.length < _ by omega) hw hx
-    have since₂ := since.trans since₁ h.size
-    refine ⟨_, τ, _, k, h₁.leaves since₂ proto good.changes good.whole.size count there changes hr, fun h m j cs => (goes h m j cs).trans ?_⟩
+    have since₂ := since.trans since₁ h.size h.passes
+    refine ⟨_, τ, _, k, h₁.leaves since₂ proto good makes count there changes (fun l hl => ?_) hr, fun h m j cs => (goes h m j cs).trans ?_⟩
+    · have := leaves l hl
+      split at this
+      case h_2 => cases this
+      next t t' v ht ht' hv =>
+      simp only [Bool.and_eq_true, decide_eq_true_eq, Nat.beq_eq] at this
+      exact ⟨t, t', v, ht, ht', hv, this.1.1, this.1.2, this.2⟩
     refine congrArg (fun c => Machine.run j W.P H c cs) (same_config (M := withAnswers p answers) ?_ (congrArg (· ++ more) (List.map_congr_left fun r hr => ?_)) rfl _ _ _)
     · cases outs with
       | nil => cases first_
       | cons out outs => have first_ := of_decide_eq_true first_; subst first_; rfl
     · exact since₂.addr r (Nat.blt_eq.mp (List.all_eq_true.1 good.whole.context r (List.mem_of_mem_drop hr)))
-  | .call steps i args depth cells hidden rest, s, env, F, d, Φ, hc, h, hw, since, hr => by
+  | .call c rest, s, env, F, d, Φ, hc, h, hw, since, hr => by
     unfold check at hc
     split at hc
     case h_2 => cases hc
-    next c e hx he =>
+    next x e hx he =>
     dsimp only at hc
     simp only [Bool.and_eq_true] at hc
     obtain ⟨⟨⟨⟨⟨whole₁, le⟩, there⟩, keys⟩, hid⟩, hc⟩ := hc
@@ -430,31 +496,33 @@ theorem plan_right : ∀ (plan : Plan) {s : Sit} {env : List Data} {F : Filling 
     have le := Nat.ble_eq.mp le
     -- the run comes to the call
     obtain ⟨none_, G, d', k, h₁, since₁, ag, goes⟩ := h.sees hss plain agent to hq (show q.height + more.length < _ by omega) hw hx
-    have hw₁ := (whole_spec (s := { s with frames := c.frames, context := c.context, store := c.store }) hw.store (.refl _) whole₁).1
+    have hw₁ := (whole_spec (s := { s with frames := x.frames, context := x.context, store := x.store }) hw.store (.refl _) whole₁).1
     -- there the other piece begins
     obtain ⟨goodE, gives⟩ := ih hr₁ he
-    obtain ⟨atE, frames, context⟩ := h₁.entered hw₁ agent proto hb there hds goodE.whole goodE.changes.within
-    have context : (c.context.take e.context.length).map G.addr = e.context.map (inner G S (storeOf W e).size e.mine).addr := context
+    obtain ⟨A, placed, mayOwn⟩ := h₁.things
+    obtain ⟨atE, frames, context⟩ := h₁.entered hw₁ agent proto hb there hds goodE.whole goodE.changes.within placed
+    have context : (x.context.take e.context.length).map G.addr = e.context.map (inner G S (storeOf W e).size e.mine).addr := context
     obtain ⟨to', a', pc', L', dst', below', hq', enters_, leaves⟩ := h₁.receiver hw₁ none_ hb goodE.pops frames context quiet₁ caller H to a pc L dst below more hq
-    have room' : room - depth + ((c.context.drop e.context.length).map G.addr ++ more).length < (withAnswers p answers).limits.callDepth := by
-      have : c.context.length = e.context.length + depth := hb.deep
+    have room' : room - c.depth + ((x.context.drop e.context.length).map G.addr ++ more).length < (withAnswers p answers).limits.callDepth := by
+      have : x.context.length = e.context.length + c.depth := hb.deep
       rw [List.length_append, List.length_map, List.length_drop]; omega
     obtain ⟨ws₁, τ₁, Φ₁, k₁, left₁, goes₁⟩ := gives (d := ⟨e.frames.map (inner G S (storeOf W e).size e.mine).frame, e.context.map fun r => G.addr (S.addr r), d'.agent, d'.store, (), 0⟩) atE H to' a' pc' L' dst' below' _ hq' room'
     -- and behind it
     obtain ⟨fs, parts, plan, closed, count, whole₂, hp, hc₂, hr₂, next⟩ := plans_right rest hc hr
-    obtain ⟨G₂, h₂, agree, since₂, value⟩ := h₁.gained hw₁ agent proto hb there goodE.changes keys hid left₁ closed hp count (returnsTo (M := withAnswers p answers) (c.frames.take e.frames.length) 0)
     have hw₂ := (whole_spec hw₁.store (back_less _) whole₂).1
-    obtain ⟨ws, τ, Φ', k₂, left, goes₂⟩ := next h₂ hw₂ ((since.trans since₁ h.size).trans since₂ h₁.size)
+    obtain ⟨G₂, h₂, agree, since₂, value⟩ := h₁.gained hw₁ agent proto hb there goodE.changes keys hid placed mayOwn left₁ closed hp count
+      (returnsTo (M := withAnswers p answers) (x.frames.take e.frames.length) 0) (by rw [hb.passes]; exact goodE.whole.passes) hw₂.passes
+    obtain ⟨ws, τ, Φ', k₂, left, goes₂⟩ := next h₂ hw₂ ((since.trans since₁ h.size h.passes).trans since₂ h₁.size h₁.passes)
     refine ⟨ws, τ, Φ', k + (k₁ + k₂), left, fun h m j cs => ?_⟩
     rw [show k + (k₁ + k₂) + j = k + (k₁ + (k₂ + j)) by omega]
     refine (goes h m _ cs).trans ?_
     have enters_ := enters_ h (m + k)
     unfold startOf at enters_
-    rw [show ({ s with frames := c.frames, context := c.context, store := c.store } : Sit).over = none from none_] at enters_
+    rw [show ({ s with frames := x.frames, context := x.context, store := x.store } : Sit).over = none from none_] at enters_
     dsimp only at enters_
     rw [enters_]
     refine (goes₁ h (m + k) _ cs).trans ?_
-    refine (congrArg (fun c => Machine.run (k₂ + j) W.P H c cs) (leaves fs h (m + k + k₁) agree (value _ rfl))).trans ?_
+    refine (congrArg (fun c => Machine.run (k₂ + j) W.P H c cs) (leaves fs h (m + k + k₁) agree value)).trans ?_
     refine (goes₂ h (m + k + k₁) j cs).trans ?_
     rw [show m + k + k₁ + k₂ = m + (k + (k₁ + k₂)) by omega]
     exact congrArg (fun c => Machine.run j W.P H c cs) (same_config (M := withAnswers p answers) rfl rfl ag _ _ _)
@@ -463,8 +531,8 @@ theorem plans_right : ∀ (plans : Plans) {k : Nat} {at_ : List Form → Sit} {s
     plans.run p answers call room env ds = some rs →
     ∃ (fs : List Form) (parts : List Data) (plan : Plan), allClosed W.ground.store.size fs = true ∧ fs.length = k ∧ (at_ fs).whole W.agent seen = true ∧ allParts fs ds = some parts ∧
       check W ps q (storeOf W q).size plan (at_ fs) = true ∧ plan.run p answers call room (env ++ parts) = some rs ∧
-      ∀ {F : Filling sorts} {d : Config (withAnswers p answers) nobody} {Φ : Heap}, At W B q.mine first (storeOf W q).size Φ (at_ fs) (env ++ parts) F d → Whole W.agent (at_ fs) →
-        Since first (storeOf W q).size F₀ F Φ₀ Φ → Ends W B q F₀ first Φ₀ rs (at_ fs) F d H to a pc L dst below more
+      ∀ {F : Filling sorts} {d : Config (withAnswers p answers) nobody} {Φ : Heap}, At W B q Own first (storeOf W q).size Φ (at_ fs) (env ++ parts) F d → Whole W.agent (at_ fs) →
+        Since first (storeOf W q).size q.passes F₀ F Φ₀ Φ → Ends W B q Own F₀ first Φ₀ rs (at_ fs) F d H to a pc L dst below more
   | .none, _, _, _, _, _, _, hr => by cases hr
   | .case fs plan more_, k, at_, seen, env, ds, hc, hr => by
     simp only [checkCases, Bool.and_eq_true, Nat.beq_eq] at hc
@@ -476,27 +544,29 @@ theorem plans_right : ∀ (plans : Plans) {k : Nat} {at_ : List Form → Sit} {s
     · exact plans_right more_ hm hr
 end
 
-omit [AnswersFilled answers] [AnswersGrow answers] hss plain proto agent ih good high hq deep in
+omit [AnswersFilled answers] [AnswersGrow answers] hss plain proto agent ih good makes high hq deep in
 /-- The same for the forms of what a piece gets. -/
 theorem forms_right : ∀ (plans : Plans) {ds : List Data}, checkForms W ps q plans = true → plans.run p answers call room [] ds = some rs →
-    ∃ (fs : List Form) (parts : List Data) (plan : Plan), allClosed W.ground.store.size fs = true ∧ (q.sitWith W fs).whole W.agent W.ground.store = true ∧ allParts fs ds = some parts ∧
+    plans.isNone = false ∧ ∃ (fs : List Form) (parts : List Data) (plan : Plan), allClosed W.ground.store.size fs = true ∧ (q.sitWith W fs).whole W.agent W.ground.store = true ∧ allParts fs ds = some parts ∧
       check W ps q (storeOf W q).size plan (q.sitWith W fs) = true ∧ plan.run p answers call room parts = some rs
   | .none, _, _, hr => by cases hr
   | .case fs plan more_, ds, hc, hr => by
     simp only [checkForms, Bool.and_eq_true, Nat.beq_eq] at hc
     obtain ⟨⟨⟨⟨_, closed⟩, whole⟩, hc⟩, hm⟩ := hc
     simp only [Plans.run] at hr
+    refine ⟨rfl, ?_⟩
     split at hr
     · next parts hp => exact ⟨fs, parts, plan, closed, whole, hp, hc, by rw [List.nil_append] at hr; exact hr⟩
-    · exact forms_right more_ hm hr
+    · exact (forms_right more_ hm hr).2
 
 end
 
 theorem checkPiece_spec {ps : List Piece} {q : Piece} (h : checkPiece W ps q = true) :
-    W.protos.isIn W.ground.store.size = true ∧ W.agent < W.ground.store.size ∧ Good W q ∧ checkForms W ps q q.cases = true := by
+    W.protos.isIn W.ground.store.size = true ∧ W.agent < W.ground.store.size ∧ Good W q ∧ (q.cases.isNone = false → q.makes = none) ∧ checkForms W ps q q.cases = true := by
   simp only [checkPiece, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, Nat.blt_eq, Nat.ble_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨proto, agent⟩, whole⟩, pops⟩, once⟩, there⟩, each⟩ := h
-  exact ⟨proto, agent, ⟨(whole_spec W.ground.closed (Knowledge.nothing_less _) whole).1, ⟨once, fun c hc => ⟨(there c hc).1.1, (there c hc).1.2, (there c hc).2⟩⟩, pops⟩, each⟩
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨proto, agent⟩, whole⟩, pops⟩, once⟩, there⟩, things⟩, makes⟩, each⟩ := h
+  exact ⟨proto, agent, ⟨(whole_spec W.ground.closed (Knowledge.nothing_less _) whole).1, ⟨once, fun c hc => ⟨(there c hc).1.1, (there c hc).1.2, (there c hc).2⟩⟩, pops, fun ht => things _ (List.mem_of_getElem? ht)⟩,
+    fun some_ => by rw [some_, Bool.or_false] at makes; exact Option.isNone_iff_eq_none.1 makes, each⟩
 
 /-- spec 031 DEC-3, DEC-4: when the run with unknowns does what the plans say, then a piece leaves in every real run what the small program gives for these data. What is known of other pieces has to
 be so. -/
@@ -505,7 +575,7 @@ theorem pieces_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s 
     ∀ {fuel i room : Nat} {ds rs : List Data}, run p answers known ps fuel i room ds = some rs → ∀ {q : Piece}, ps[i]? = some q → Good W q ∧ Gives W B q room ds rs
   | 0, _, _, _, _, hr, _, _ => by cases hr
   | fuel + 1, i, room, ds, rs, hr, q, hq => by
-    obtain ⟨proto, agent, good, each⟩ := checkPiece_spec (hps q (List.mem_of_getElem? hq))
+    obtain ⟨proto, agent, good, makes, each⟩ := checkPiece_spec (hps q (List.mem_of_getElem? hq))
     refine ⟨good, ?_⟩
     unfold run at hr
     split at hr
@@ -515,13 +585,13 @@ theorem pieces_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s 
     split at hr
     case h_2 => cases hr
     next high =>
-    obtain ⟨fs, parts, plan, closed, whole, hp, hc, hr⟩ := forms_right q.cases each hr
+    obtain ⟨some_, fs, parts, plan, closed, whole, hp, hc, hr⟩ := forms_right q.cases each hr
     have whole := (whole_spec W.ground.closed (Knowledge.nothing_less _) whole).1
-    intro Φ F d h H to a pc L dst below more quiet_ deep
+    intro Own Φ F d h H to a pc L dst below more quiet_ deep
     obtain ⟨G, h', since⟩ := h.split good.whole proto closed hp
-    obtain ⟨ws, τ, Φ', k, left, goes⟩ := plan_right hss plain proto agent (fun hc => pieces_right hss plain hps given hc) good (Nat.ble_eq.mp high) H to a pc L dst below more quiet_ deep plan hc h' whole since hr
+    obtain ⟨ws, τ, Φ', k, left, goes⟩ := plan_right hss plain proto agent (fun hc => pieces_right hss plain hps given hc) good (makes some_) (Nat.ble_eq.mp high) H to a pc L dst below more quiet_ deep plan hc h' whole since hr
     refine ⟨ws, τ, Φ', k, left, fun h m j cs => (goes h m j cs).trans ?_⟩
-    have context : d.context = q.context.map F.addr := (show At W B q.mine d.store (storeOf W q).size Φ (q.sit W) ds F d from by assumption).under.context
+    have context : d.context = q.context.map F.addr := (show At W B q Own d.store (storeOf W q).size Φ (q.sit W) ds F d from by assumption).under.context
     rw [context, List.map_drop]
 
 end

@@ -8,6 +8,8 @@ What a theorem for every piece of data speaks of (spec 031 DEC-5): a value witho
 properties, or its Array exactly these elements, each with a value that stands for the part. The cells of the data are kept apart, in a `Heap`, and nobody changes them. So they stand for the
 same all the time.
 
+What is in something that changes, such as an Array to which something is pushed, is data as well, without the Array (`Data.content`).
+
 A `Form` takes such a thing apart as far as a run needs it: what is at each place, or that it is an unknown there. `Form.build` has the cells that stand for a form in a run with unknowns, and
 `build_stands` says that they stand for it in every real store that has the data.
 -/
@@ -16,11 +18,13 @@ namespace Facts.Pieces
 
 open Ecma Ecma.Machine EcmaEngine Facts.Exact Facts.Json
 
-/-- A value without parts, where that can be one that refers to a cell of the loaded program, such as a function, or an object with these names in this order, or an Array with these elements. -/
+/-- A value without parts, where that can be one that refers to a cell of the loaded program, such as a function, or an object with these names in this order, or an Array with these elements. Or what is
+in something, when that isn't data itself. -/
 inductive Data where
   | val (v : Val sorts)
   | object (ps : List (Text × Data))
   | list (ds : List Data)
+  | content (ds : List Data)
 deriving Inhabited
 
 /-- The cells of the data. -/
@@ -34,6 +38,11 @@ structure Protos where
 /-- Whether both are in a store of this size. -/
 def Protos.isIn (O : Protos) (n : Nat) : Bool := Nat.blt O.object n && Nat.blt O.array n
 
+/-- Whether a value has no address in it, so that it is the same wherever the cells are. -/
+def isFree {S : Sorts} : Val S → Bool
+  | .undefined | .null | .bool _ | .str _ | .num _ | .big _ | .math _ => true
+  | _ => false
+
 /-- A real value stands for data: the cells of the loaded program are where `B` says, and those of the data are in `Φ`. -/
 inductive Stands (B : Filling sorts) (O : Protos) (Φ : Heap) : Val sorts → Data → Prop where
   | val (v : Val sorts) : Stands B O Φ (B.val v) (.val v)
@@ -43,6 +52,8 @@ inductive Stands (B : Filling sorts) (O : Protos) (Φ : Heap) : Val sorts → Da
   | list {ds : List Data} {ws : List Lang} {r l : Ref} {c e : Cell} (here : Φ r = some c) (is : Only c n%"Object" (arrayFields (B.addr O.array) l) (elements ws))
       (list : Φ l = some e) (empty : Only e n%"List" [] []) (size : ws.length = ds.length) (few : ds.length ≤ mostLength)
       (each : ∀ (i : Nat) (d : Data) (w : Lang), ds[i]? = some d → ws[i]? = some w → Stands B O Φ w.val d) : Stands B O Φ (.obj r) (.list ds)
+  /-- No value is what is in something. So nothing is said here, and `Kind.holds` says it. Only no operation can compute anything of it. -/
+  | content (v : Val sorts) (ds : List Data) (h : isFree v = false) : Stands B O Φ v (.content ds)
 
 /-- What stands for something still does when the heap has more cells. -/
 theorem Stands.more {B : Filling sorts} {O : Protos} {Φ Φ' : Heap} (h : ∀ r c, Φ r = some c → Φ' r = some c) {v : Val sorts} {d : Data} (hs : Stands B O Φ v d) : Stands B O Φ' v d := by
@@ -50,6 +61,7 @@ theorem Stands.more {B : Filling sorts} {O : Protos} {Φ Φ' : Heap} (h : ∀ r 
   | val v => exact .val v
   | object here is list empty size _ ih => exact .object (h _ _ here) is (h _ _ list) empty size ih
   | list here is list empty size few _ ih => exact .list (h _ _ here) is (h _ _ list) empty size few ih
+  | content v ds h => exact .content v ds h
 
 /-! ## Forms -/
 
@@ -256,7 +268,7 @@ theorem build_stands (hO : O.isIn m = true) : ∀ (f : Form) {n k : Nat} {w : La
     Fits B O Φ m n k (f.build O n k).cells (f.build O n k).shapes ds fun G => G.lang (f.build O n k).val = w
   | .exactly v, n, k, w, d, ds, hc, h, hp => by
     cases d with
-    | object | list => cases hp
+    | object | list | content => cases hp
     | val u =>
       simp only [Form.parts] at hp
       split at hp
@@ -268,7 +280,7 @@ theorem build_stands (hO : O.isIn m = true) : ∀ (f : Form) {n k : Nat} {w : La
       exact (hG.val (show (Knowledge.nothing (S := sorts)).within m v.val = true from hc)).symm
   | .text most, n, k, w, d, ds, _, h, hp => by
     cases d with
-    | object | list => cases hp
+    | object | list | content => cases hp
     | val u => cases u with
       | str s =>
         simp only [Form.parts] at hp
@@ -281,7 +293,7 @@ theorem build_stands (hO : O.isIn m = true) : ∀ (f : Form) {n k : Nat} {w : La
       | _ => cases hp
   | .number, n, k, w, d, ds, _, h, hp => by
     cases d with
-    | object | list => cases hp
+    | object | list | content => cases hp
     | val u => cases u with
       | num x =>
         cases hp
@@ -294,7 +306,7 @@ theorem build_stands (hO : O.isIn m = true) : ∀ (f : Form) {n k : Nat} {w : La
     exact .unknown (.any _ w.isLanguageValue) h
   | .object fs, n, k, w, d, ds, hc, h, hp => by
     cases d with
-    | val | list => cases hp
+    | val | list | content => cases hp
     | object ps =>
       obtain ⟨u, hu⟩ := w
       cases h with
@@ -303,7 +315,7 @@ theorem build_stands (hO : O.isIn m = true) : ∀ (f : Form) {n k : Nat} {w : La
         simp only [objectFields, Filling.fields, List.map_cons, List.map_nil, Filling.val, a, hG.addr _ (Nat.blt_eq.mp (Bool.and_eq_true_iff.1 hO).1)]
   | .list fs, n, k, w, d, parts, hc, h, hp => by
     cases d with
-    | val | object => cases hp
+    | val | object | content => cases hp
     | list ds =>
       obtain ⟨u, hu⟩ := w
       cases h with

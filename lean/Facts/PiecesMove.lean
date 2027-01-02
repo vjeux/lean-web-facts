@@ -11,11 +11,11 @@ namespace Facts.Pieces
 open Ecma Ecma.Machine EcmaEngine Facts.Exact Facts.Json
 
 section
-variable {p : Profile} {answers : Answers} {W : World p answers} {B : Filling sorts} {mine : List Nat} {Φ : Heap} {first : Store} {n : Nat} {s : Sit} {env : List Data} {F : Filling sorts}
+variable {p : Profile} {answers : Answers} {W : World p answers} {B : Filling sorts} {q : Piece} {Own : Nat → Prop} {Φ : Heap} {first : Store} {n : Nat} {s : Sit} {env : List Data} {F : Filling sorts}
   {d : Config (withAnswers p answers) nobody}
 
 /-- No cell of the data is at the address of one that can change. -/
-theorem At.data_rest (h : At W B mine first n Φ s env F d) {G : Filling sorts} (moved : F.Moved G) (low : Low d.store s.store.size G) (same : ∀ r : Nat, r < s.store.size → G.addr r = F.addr r) {t : Nat}
+theorem At.data_rest (h : At W B q Own first n Φ s env F d) {G : Filling sorts} (moved : F.Moved G) (low : Low d.store s.store.size G) (same : ∀ r : Nat, r < s.store.size → G.addr r = F.addr r) {t : Nat}
     {c : Cell} (ht : Φ t = some c) : ∀ r : Nat, G.fixed r = false → (G.addr r : Nat) ≠ t := fun r hr e => by
   have there := h.heap t c ht
   rcases Nat.lt_or_ge r s.store.size with lt | ge
@@ -27,10 +27,10 @@ theorem At.data_rest (h : At W B mine first n Φ s env F d) {G : Filling sorts} 
     rw [show Store.cell? d.store t = none from Memory.get?_none _ (by rw [← e]; exact big)] at there; cases there
 
 /-- Where the run has come to, all is as it was, but for where the cells are that were made later. -/
-theorem At.moved (h : At W B mine first n Φ s env F d) (agent : W.agent < W.ground.store.size) {G : Filling sorts} {c d' : Config (withAnswers p answers) nobody} (moved : F.Moved G)
+theorem At.moved (h : At W B q Own first n Φ s env F d) (agent : W.agent < W.ground.store.size) {G : Filling sorts} {c d' : Config (withAnswers p answers) nobody} (moved : F.Moved G)
     (low : Low d.store s.store.size G) (same : ∀ r : Nat, r < s.store.size → G.addr r = F.addr r) (hK : Filling.Knows (M := withAnswers p answers) G s.K)
     (hu : Under (M := withAnswers p answers) G (FilledIn d.store G) (fun _ _ _ _ => True) c d') (ag : d'.agent = d.agent) (o : Option (Val sorts)) :
-    At W B mine first n Φ { s with frames := c.frames, context := c.context, store := c.store, over := o } env G d' := by
+    At W B q Own first n Φ { s with frames := c.frames, context := c.context, store := c.store, over := o } env G d' := by
   have small (r : Nat) (hr : r < n) : G.addr r = F.addr r := same r (Nat.lt_of_lt_of_le hr h.size)
   have ground_ (r : Nat) (hr : r < W.ground.store.size) : G.addr r = F.addr r := small r (Nat.lt_of_lt_of_le hr h.above)
   have high (r : Nat) (hr : n ≤ r) (free : G.fixed r = false) : first.size ≤ (G.addr r : Nat) := by
@@ -45,10 +45,10 @@ theorem At.moved (h : At W B mine first n Φ s env F d) (agent : W.agent < W.gro
     secret := fun r => by rw [moved.secret]; exact h.secret r
     under := ⟨hu.frames, hu.context, ag.trans (h.under.agent.trans (ground_ _ agent).symm), hu.store.filled, trivial⟩
     bigger := Nat.le_trans h.bigger hu.store.size
-    rest := fun t ht no => by
-      refine (hu.store.rest t (Nat.lt_of_lt_of_le ht h.bigger) fun r hr e => ?_).trans (h.rest t ht fun r hr => ?_)
+    rest := fun t ht no notOwn => by
+      refine (hu.store.rest t (Nat.lt_of_lt_of_le ht h.bigger) fun r hr e => ?_).trans (h.rest t ht (fun r hr => ?_) notOwn)
       · rcases Nat.lt_or_ge r n with lt | ge
-        · by_cases hm : r ∈ mine
+        · by_cases hm : r ∈ q.mine
           · exact no r hm e
           · rw [moved.fixed, h.stays r lt hm] at hr; cases hr
         · exact absurd ht (Nat.not_lt.2 (by rw [← e]; exact high r ge hr))
@@ -112,7 +112,28 @@ theorem At.moved (h : At W B mine first n Φ s env F d) (agent : W.agent < W.gro
         | some c =>
           have := h.heap _ c hΦ
           rw [show Store.cell? d.store (G.addr r) = none from Memory.get?_none _ (low.high r ge)] at this; cases this
-    bare := h.bare }
+    bare := h.bare
+    passes := h.passes
+    most := h.most
+    count := h.count
+    known_thing := h.known_thing
+    values := h.values
+    things := by
+      obtain ⟨A, placed, own⟩ := h.things
+      have less : Store.size d.store ≤ Store.size d'.store := hu.store.size
+      have apart (i : Nat) (hi : i < s.things.length) (a : Nat) (ha : a ∈ A i) (r : Nat) : (G.addr r : Nat) ≠ a := fun e => by
+        rcases Nat.lt_or_ge r s.store.size with lt | ge
+        · rw [same r lt] at e; exact placed.small i hi a ha r lt e
+        · exact absurd (placed.there i hi a ha) (Nat.not_lt.2 (by rw [← e]; exact low.high r ge))
+      refine ⟨A, { placed with holds := fun i t ht => ?_, there := fun i hi a ha => Nat.lt_of_lt_of_le (placed.there i hi a ha) less, small := fun i hi a ha r _ => apart i hi a ha r }, own⟩
+      obtain ⟨k, ds, hk, hd, holds⟩ := placed.holds i t ht
+      have hi := (List.getElem?_eq_some_iff.1 ht).1
+      refine ⟨k, ds, hk, hd, ?_⟩
+      have value : G.val (.sym (opaqueFrom + t.value)) = F.val (.sym (opaqueFrom + t.value)) := by
+        obtain ⟨w, hw⟩ := h.passed ht
+        rw [F.val_sym_unknown hw, G.val_sym_unknown (w := w) (by rw [moved.unknown]; exact hw)]
+      rw [value]
+      exact k.same (fun _ _ h => h) (fun a ha => hu.store.rest a (placed.there i hi a ha) fun r _ => apart i hi a ha r) holds }
 
 /-- The real configuration at a place. When the piece has come to its end already, the one below has its value. -/
 def startOf (s : Sit) (F : Filling sorts) (d : Config (withAnswers p answers) nobody) (H : HostOps (withAnswers p answers)) (h : H.State) (m to : Nat) (a : AlgId) (pc : Nat) (L : Locals (withAnswers p answers))
@@ -128,9 +149,9 @@ variable [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s ∈ W.ss, s.
 include hss plain agent hq room
 
 /-- spec 031 DEC-4: where the run with unknowns comes to after some steps, the real one comes to as well. -/
-theorem At.sees (h : At W B mine first n Φ s env F d) (hw : Whole W.agent s) {steps : Option Nat} {c : Config (withAnswers p answers) nobody} (hx : s.go W height steps = some (.sees c)) :
-    s.over = none ∧ ∃ (G : Filling sorts) (d' : Config (withAnswers p answers) nobody) (k : Nat), At W B mine first n Φ { s with frames := c.frames, context := c.context, store := c.store } env G d' ∧
-      Since first s.store.size F G Φ Φ ∧ d'.agent = d.agent ∧
+theorem At.sees (h : At W B q Own first n Φ s env F d) (hw : Whole W.agent s) {steps : Option Nat} {c : Config (withAnswers p answers) nobody} (hx : s.go W height steps = some (.sees c)) :
+    s.over = none ∧ ∃ (G : Filling sorts) (d' : Config (withAnswers p answers) nobody) (k : Nat), At W B q Own first n Φ { s with frames := c.frames, context := c.context, store := c.store } env G d' ∧
+      Since first s.store.size s.passes F G Φ Φ ∧ d'.agent = d.agent ∧
       ∀ (h : H.State) (m j : Nat) (cs : List H.Choice), Machine.run (k + j) W.P H (startOf s F d H h m to a pc L dst below more) cs =
         Machine.run j W.P H (d'.within H h (m + k) to (.alg a pc L dst :: below) more) cs := by
   unfold Sit.go at hx
@@ -147,9 +168,9 @@ theorem At.sees (h : At W B mine first n Φ s env F d) (hw : Whole W.agent s) {s
     unfold startOf; rw [none_]; exact goes h m j cs
 
 /-- And where it comes to its end, the real one returns. -/
-theorem At.ends (h : At W B mine first n Φ s env F d) (hw : Whole W.agent s) {v : Val sorts} {cx : List Ref} {σ : Store} (hx : s.go W height none = some (.over v cx σ)) :
-    ∃ (G : Filling sorts) (τ : Store) (k : Nat), At W B mine first n Φ { s with frames := [], context := cx, store := σ, over := some v } env G ⟨[], cx.map G.addr, d.agent, τ, (), 0⟩ ∧
-      Since first s.store.size F G Φ Φ ∧
+theorem At.ends (h : At W B q Own first n Φ s env F d) (hw : Whole W.agent s) {v : Val sorts} {cx : List Ref} {σ : Store} (hx : s.go W height none = some (.over v cx σ)) :
+    ∃ (G : Filling sorts) (τ : Store) (k : Nat), At W B q Own first n Φ { s with frames := [], context := cx, store := σ, over := some v } env G ⟨[], cx.map G.addr, d.agent, τ, (), 0⟩ ∧
+      Since first s.store.size s.passes F G Φ Φ ∧
       ∀ (h : H.State) (m j : Nat) (cs : List H.Choice), Machine.run (k + j) W.P H (startOf s F d H h m to a pc L dst below more) cs =
         Machine.run j W.P H ⟨.alg a pc (setLocal L to (G.val v)) dst :: below, cx.map G.addr ++ more, d.agent, τ, h, m + k⟩ cs := by
   unfold Sit.go at hx
@@ -157,10 +178,10 @@ theorem At.ends (h : At W B mine first n Φ s env F d) (hw : Whole W.agent s) {v
   · next v' some_ =>
     cases hx
     refine ⟨F, d.store, 0, ?_, .refl, fun h' m j cs => ?_⟩
-    · have frames : ∀ c : Config (withAnswers p answers) nobody, c = ⟨[], s.context.map F.addr, d.agent, d.store, (), 0⟩ → At W B mine first n Φ { s with frames := [], over := some v } env F c := by
+    · have frames : ∀ c : Config (withAnswers p answers) nobody, c = ⟨[], s.context.map F.addr, d.agent, d.store, (), 0⟩ → At W B q Own first n Φ { s with frames := [], over := some v } env F c := by
         rintro _ rfl
         exact { h with under := ⟨rfl, rfl, h.under.agent, h.under.store, trivial⟩, stands := h.stands, known := h.known, marks := h.marks, rest := h.rest, heap := h.heap, closed := h.closed,
-                       size := h.size, knows := h.knows, next := h.next }
+                       size := h.size, knows := h.knows, next := h.next, known_thing := h.known_thing, values := h.values, things := h.things }
       exact frames _ rfl
     · unfold startOf
       rw [some_, Nat.zero_add, Nat.add_zero]

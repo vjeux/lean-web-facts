@@ -19,7 +19,7 @@ theorem sameCell_spec {c d : Cell} (h : sameCell c d = true) : c.kind = d.kind �
 def heapWith (F : Filling sorts) (gone : List Nat) (τ : Store) (Φ : Heap) : Heap := fun t => if gone.any (fun r => Nat.beq (F.addr r) t) then τ.cell? t else Φ t
 
 section
-variable {p : Profile} {answers : Answers} {W : World p answers} {B : Filling sorts} {mine : List Nat} {Φ : Heap} {first : Store} {n : Nat} {s : Sit} {env : List Data} {F : Filling sorts}
+variable {p : Profile} {answers : Answers} {W : World p answers} {B : Filling sorts} {q : Piece} {Own : Nat → Prop} {Φ : Heap} {first : Store} {n : Nat} {s : Sit} {env : List Data} {F : Filling sorts}
   {d : Config (withAnswers p answers) nobody}
 
 theorem heapWith_gone {gone : List Nat} {τ : Store} {r : Nat} (hr : r ∈ gone) : heapWith F gone τ Φ (F.addr r) = τ.cell? (F.addr r) :=
@@ -27,20 +27,20 @@ theorem heapWith_gone {gone : List Nat} {τ : Store} {r : Nat} (hr : r ∈ gone)
   ite_eq_left here
 
 /-- The data that were there are still there. -/
-theorem At.heapWith_more (h : At W B mine first n Φ s env F d) (gone : List Nat) : ∀ t c, Φ t = some c → heapWith F gone d.store Φ t = some c := fun t c ht => by
+theorem At.heapWith_more (h : At W B q Own first n Φ s env F d) (gone : List Nat) : ∀ t c, Φ t = some c → heapWith F gone d.store Φ t = some c := fun t c ht => by
   unfold heapWith
   split
   · exact h.heap t c ht
   · exact ht
 
-theorem At.heapWith_there (h : At W B mine first n Φ s env F d) (gone : List Nat) : ∀ t c, heapWith F gone d.store Φ t = some c → Store.cell? d.store t = some c := fun t c ht => by
+theorem At.heapWith_there (h : At W B q Own first n Φ s env F d) (gone : List Nat) : ∀ t c, heapWith F gone d.store Φ t = some c → Store.cell? d.store t = some c := fun t c ht => by
   unfold heapWith at ht
   split at ht
   · exact ht
   · exact h.heap t c ht
 
 /-- What is given away was data already, or it's new. -/
-theorem At.heapWith_new (h : At W B mine first n Φ s env F d) {gone : List Nat} (above : ∀ r ∈ gone, n ≤ r) : ∀ t c, heapWith F gone d.store Φ t = some c → Φ t = some c ∨ first.size ≤ t := fun t c ht => by
+theorem At.heapWith_new (h : At W B q Own first n Φ s env F d) {gone : List Nat} (above : ∀ r ∈ gone, n ≤ r) : ∀ t c, heapWith F gone d.store Φ t = some c → Φ t = some c ∨ first.size ≤ t := fun t c ht => by
   unfold heapWith at ht
   split at ht
   · next hg =>
@@ -92,7 +92,7 @@ theorem zip_names {F : Filling sorts} : ∀ {ps : List (Text × Made)} {ds : Lis
 
 mutual
 /-- spec 031 DEC-5: what a piece has made, and what is in it, stands for the data that the small program says, as soon as its cells are data. -/
-theorem At.made (h : At W B mine first n Φ s env F d) (proto : W.protos.isIn W.ground.store.size = true) {gone : List Nat} : ∀ {x : Made} {e : Data}, x.isThere W s.K s.store n = true → x.data env = some e →
+theorem At.made (h : At W B q Own first n Φ s env F d) (proto : W.protos.isIn W.ground.store.size = true) {gone : List Nat} : ∀ {x : Made} {e : Data}, x.isThere W s.K s.store n = true → x.data env = some e →
     (∀ r ∈ x.cells, r ∈ gone) → Stands B W.protos (heapWith F gone d.store Φ) (F.val x.value.val) e
   | .val v, e, ht, hd, _ => (h.data ht hd).more (h.heapWith_more gone)
   | .object r l ps, e, ht, hd, hg => by
@@ -145,7 +145,7 @@ theorem At.made (h : At W B mine first n Φ s env F d) (proto : W.protos.isIn W.
     · rw [List.getElem?_map] at hw
       obtain ⟨x, hx, rfl⟩ := Option.map_eq_some_iff.1 hw
       exact each i d' x hp hx
-theorem At.parts_made (h : At W B mine first n Φ s env F d) (proto : W.protos.isIn W.ground.store.size = true) {gone : List Nat} : ∀ {ps : List (Text × Made)} {ds : List (Text × Data)},
+theorem At.parts_made (h : At W B q Own first n Φ s env F d) (proto : W.protos.isIn W.ground.store.size = true) {gone : List Nat} : ∀ {ps : List (Text × Made)} {ds : List (Text × Data)},
     partsThere W s.K s.store n ps = true → partsData env ps = some ds → (∀ r ∈ partsCells ps, r ∈ gone) →
       ds.map (·.1) = ps.map (·.1) ∧ ∀ (i : Nat) (t : Text) (e : Data) (x : Text × Made), ds[i]? = some (t, e) → ps[i]? = some x → Stands B W.protos (heapWith F gone d.store Φ) (F.lang x.2.value).val e
   | [], ds, _, hd, _ => by cases hd; exact ⟨rfl, fun _ _ _ _ hp => by cases hp⟩
@@ -162,7 +162,7 @@ theorem At.parts_made (h : At W B mine first n Φ s env F d) (proto : W.protos.i
     cases i with
     | zero => cases hp; cases hx; exact one
     | succ i => exact each i t' e' x' hp hx
-theorem At.all_made (h : At W B mine first n Φ s env F d) (proto : W.protos.isIn W.ground.store.size = true) {gone : List Nat} : ∀ {xs : List Made} {ds : List Data},
+theorem At.all_made (h : At W B q Own first n Φ s env F d) (proto : W.protos.isIn W.ground.store.size = true) {gone : List Nat} : ∀ {xs : List Made} {ds : List Data},
     madeThere W s.K s.store n xs = true → madeData env xs = some ds → (∀ r ∈ madeCells xs, r ∈ gone) →
       ds.length = xs.length ∧ ∀ (i : Nat) (e : Data) (x : Made), ds[i]? = some e → xs[i]? = some x → Stands B W.protos (heapWith F gone d.store Φ) (F.lang x.value).val e
   | [], ds, _, hd, _ => by cases hd; exact ⟨rfl, fun _ _ _ hp => by cases hp⟩

@@ -44,46 +44,60 @@ def beside (m l : Nat) (σ : Store) : Heap := fun t => if t < m ∨ t = l then n
 
 /-- The piece that is such a call, from the context `cx`, with `n` arguments. The rest is as `q` has it. -/
 def Piece.calling {p : Profile} {answers : Answers} (q : Piece) (W : World p answers) (f : Ref) (cx : List Ref) (n : Nat) : Piece :=
-  { q with frames := [callFrame W.P f W.ground.store.size 0], context := cx, state := [], cells := [unknownList n], vars := n, changes := [], pops := 0, outs := 1 }
+  { q with frames := [callFrame W.P f W.ground.store.size 0], context := cx, state := [], cells := [unknownList n], vars := n, passes := 0, things := [], changes := [], leaves := [], makes := none, pops := 0, outs := 1 }
 
 section
 variable {p : Profile} {answers : Answers} {W : World p answers} {τ : Store} {Φ : Heap}
 
+/-- The things that a real call gives to a piece: the value of each, the cells that it's made of, and what is in it. These cells are apart from all others. -/
+structure GivesThings (W : World p answers) (q : Piece) (τ : Store) (Φ : Heap) (cells : List Nat) (passes : List Lang) (ds : List Data) (A : Nat → List Nat) : Prop where
+  holds : ∀ (i : Nat) (t : Thing), q.things[i]? = some t → ∃ (k : Kind) (es : List Data) (w : Lang), W.kinds[t.kind]? = some k ∧ (∃ m, t.content = .sym (unknownsFrom + m) ∧ ds[m]? = some (.content es)) ∧
+    passes[t.value]? = some w ∧ k.holds .same W.protos Φ τ.cell? w.val (A i) es
+  apart : ∀ i : Nat, i < q.things.length → ∀ a ∈ A i, W.ground.store.size ≤ a ∧ a < τ.size ∧ a ∉ cells ∧ Φ a = none
+  once : ∀ i j : Nat, i < q.things.length → j < q.things.length → i ≠ j → ∀ a ∈ A i, a ∉ A j
+
+theorem GivesThings.none {q : Piece} {cells : List Nat} {passes : List Lang} {ds : List Data} (h : q.things = []) : GivesThings W q τ Φ cells passes ds fun _ => [] where
+  holds i t ht := by rw [h] at ht; cases ht
+  apart _ _ _ ha := by cases ha
+  once _ _ _ _ _ _ ha := by cases ha
+
 /-- spec 031 DEC-4: a real run is at the place where a piece begins. Its store has all that the loaded program had, but for the cells of the piece's `state`, the cells of the piece are somewhere behind
 that, and the data are beside both. -/
-theorem At.begin {q : Piece} {cells : List Nat} {args : List Lang} {hidden : List (Val sorts)} {ds : List Data} (good : Good W q) (agent : W.agent < W.ground.store.size)
-    (ap : areApart W.ground.store.size τ.size cells = true) (len : args.length = q.vars) (size : cells.length = q.cells.length)
+theorem At.begin {q : Piece} {cells : List Nat} {args passes : List Lang} {hidden : List (Val sorts)} {ds : List Data} {A : Nat → List Nat} (good : Good W q) (agent : W.agent < W.ground.store.size)
+    (ap : areApart W.ground.store.size τ.size cells = true) (len : args.length = q.vars) (size : cells.length = q.cells.length) (lenP : passes.length = q.passes)
+    (given : GivesThings W q τ Φ cells passes ds A)
     (rest : ∀ r : Nat, r < W.ground.store.size → (∀ c ∈ q.state, c.1 ≠ r) → τ.cell? r = W.ground.store.cell? r) (once : (q.state.map (·.1)).Nodup)
-    (state : ∀ c ∈ q.state, c.1 < W.ground.store.size ∧ (W.ground.store.cell? c.1).isSome = true ∧ ∃ e, τ.cell? c.1 = some e ∧ CellFilled (inner .same (enters ap args hidden) (storeOf W q).size q.mine) c.1 c.2 e)
+    (state : ∀ c ∈ q.state, c.1 < W.ground.store.size ∧ (W.ground.store.cell? c.1).isSome = true ∧ ∃ e, τ.cell? c.1 = some e ∧ CellFilled (inner .same (enters ap args passes hidden) (storeOf W q).size q.mine) c.1 c.2 e)
     (own : ∀ (j : Nat) (c : Cell), q.cells[j]? = some c → ∃ r e, cells[j]? = some r ∧ τ.cell? r = some e ∧
-      CellFilled (inner .same (enters ap args hidden) (storeOf W q).size q.mine) (W.ground.store.size + j) c e)
+      CellFilled (inner .same (enters ap args passes hidden) (storeOf W q).size q.mine) (W.ground.store.size + j) c e)
     (stands : ∀ (i : Nat) (w : Lang) (d : Data), args[i]? = some w → ds[i]? = some d → Stands .same W.protos Φ w.val d) (dsLen : ds.length = q.vars)
     (old : ∀ r : Nat, r < W.ground.store.size → Φ r = none) (mine : ∀ r ∈ cells, Φ r = none) (heap : ∀ t c, Φ t = some c → τ.cell? t = some c) :
-    At W .same q.mine τ (storeOf W q).size Φ (q.sit W) ds (inner .same (enters ap args hidden) (storeOf W q).size q.mine)
-      ⟨q.frames.map (inner .same (enters ap args hidden) (storeOf W q).size q.mine).frame, q.context.map (enters ap args hidden).addr, W.agent, τ, (), 0⟩ := by
+    At W .same q (fun t => ∃ l ∈ q.leaves, t ∈ A l.1) τ (storeOf W q).size Φ (q.sit W) ds (inner .same (enters ap args passes hidden) (storeOf W q).size q.mine)
+      ⟨q.frames.map (inner .same (enters ap args passes hidden) (storeOf W q).size q.mine).frame, q.context.map (enters ap args passes hidden).addr, W.agent, τ, (), 0⟩ := by
   let m := W.ground.store.size
-  let S := enters ap args hidden
+  let S := enters ap args passes hidden
   let n := (storeOf W q).size
   let F : Filling sorts := inner .same S n q.mine
   have le : m ≤ n := by show m ≤ (storeOf W q).size; rw [storeOf_size]; exact Nat.le_add_right _ _
-  have nU : n ≤ unknownsFrom := good.whole.size
+  have nU : n ≤ opaqueFrom := good.whole.size
+  have most : q.passes ≤ opaqueFrom := good.whole.passes
   have nEq : n = m + cells.length := by show (storeOf W q).size = _; rw [storeOf_size, size]
   have addr (r : Nat) : F.addr r = S.addr r := rfl
-  have unk (r : Nat) : F.unknown r = (atFrom unknownsFrom args r).map (Filling.lang .same) := rfl
+  have unk (r : Nat) : F.unknown r = (valueAt args passes r).map (Filling.lang .same) := rfl
   have sh (r : Nat) : F.shared r = false := rfl
-  have shapes (r : Nat) : (q.sit W).K.shape r = atFrom unknownsFrom (List.replicate q.vars Shape.any) r := rfl
+  have shapes (r : Nat) : (q.sit W).K.shape r = shapeAt (List.replicate q.vars Shape.any) q.passes r := rfl
   have fixed (r : Nat) : F.fixed r = (Nat.blt r n && !q.mine.contains r) := by
     show (false || (Nat.blt r n && !q.mine.contains r)) = _
     rw [Bool.false_or]
-  have low (r : Nat) (hr : r < m) : F.addr r = r := enters_ground ap args hidden hr
+  have low (r : Nat) (hr : r < m) : F.addr r = r := enters_ground ap args passes hidden hr
   have ground : Agree (Knowledge.nothing (S := sorts)) m .same F := by
     refine ⟨fun r hr => (low r hr).symm, fun r hr => ?_, fun r hr => (by cases hr), fun _ _ h => (by cases h), fun _ h => (by cases h)⟩
     have lt : r < m := hr.resolve_left (by exact Bool.noConfusion)
-    rw [Filling.same.val_sym rfl, F.val_sym (r := r) (by rw [unk, atFrom_below (Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le lt le) nU)]; rfl), low r lt]; rfl
+    rw [Filling.same.val_sym rfl, F.val_sym (r := r) (by rw [unk, valueAt_less _ _ (Nat.lt_of_lt_of_le (Nat.lt_of_lt_of_le lt le) nU)]; rfl), low r lt]; rfl
   have filled : Filled F (storeOf W q) τ := by
     refine ⟨fun k => ?_, fun k => by rw [fixed, show Nat.blt (n + k) n = false by rw [← Bool.not_eq_true, Nat.blt_eq]; exact Nat.not_lt.2 (Nat.le_add_right _ _)]; rfl, fun (r : Nat) => ?_⟩
     · show S.addr (n + k) = _
-      rw [nEq]; exact enters_later ap args hidden k
+      rw [nEq]; exact enters_later ap args passes hidden k
     have cell : (storeOf W q).cell? r = if r < m then (put W.ground.store q.state).cell? r else q.cells[r - m]? := storeOf_cell q r
     by_cases hr : r < m
     · rw [cell, ite_eq_left hr, low r hr]
@@ -101,37 +115,34 @@ theorem At.begin {q : Piece} {cells : List Nat} {args : List Lang} {hidden : Lis
       cases hq : q.cells[j]? with
       | some c =>
         obtain ⟨t, e, ht, he, hf⟩ := own j c hq
-        rw [show F.addr (m + j) = t from enters_own ap args hidden ht, he]
+        rw [show F.addr (m + j) = t from enters_own ap args passes hidden ht, he]
         exact .some hf
       | none =>
         have big := List.getElem?_eq_none_iff.1 hq
         obtain ⟨k, rfl⟩ : ∃ k, j = cells.length + k := ⟨j - cells.length, by omega⟩
-        rw [show F.addr (m + (cells.length + k)) = τ.size + k by rw [← Nat.add_assoc]; exact enters_later ap args hidden k, show τ.cell? (τ.size + k) = none from Memory.get?_none _ (Nat.le_add_right _ _)]
+        rw [show F.addr (m + (cells.length + k)) = τ.size + k by rw [← Nat.add_assoc]; exact enters_later ap args passes hidden k, show τ.cell? (τ.size + k) = none from Memory.get?_none _ (Nat.le_add_right _ _)]
         exact .none
   have lang (w : Lang) : (Filling.same (S := sorts)).lang w = w := LanguageValue.same (Filling.same_val _)
   exact {
     knows := {
-      known := fun r hr => by rw [unk, atFrom_none (by rw [List.length_replicate]; exact len.symm) hr]; rfl
+      known := fun r hr => by rw [unk, (shapeAt_none (shapes := List.replicate q.vars Shape.any) (n := q.passes) (by rw [List.length_replicate]; exact len) lenP).2 hr]; rfl
       has := fun r sh' hr => by
         rw [shapes] at hr
-        obtain ⟨i, rfl, hi⟩ := atFrom_some hr
-        obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.1 hi
-        rw [List.length_replicate] at hlt
-        have ha : args[i]? = some (args[i]'(by omega)) := List.getElem?_eq_getElem _
-        exact ⟨Filling.lang .same (args[i]'(by omega)), by rw [unk, atFrom_add, ha]; rfl, by rw [List.getElem_replicate]; exact .any _ (LanguageValue.isLanguageValue _)⟩
+        obtain ⟨v, hv, rfl⟩ := valueAt_any len lenP most hr
+        exact ⟨Filling.lang .same v, by rw [unk, hv]; rfl, .any _ (LanguageValue.isLanguageValue _)⟩
       made := fun _ _ _ _ hm => by cases hm
       shared := fun r hr => by cases hr
       stays := fun (r : Nat) hr => by
         have hr : (Nat.blt r n && !q.mine.contains r) = true := hr
         show (_ || (Nat.blt r n && !q.mine.contains r)) = true
         rw [hr, Bool.or_true] }
-    closed := knownAt_closed _ _ _ _
+    closed := knownAt_closed _ _ _ _ _
     both := rfl
     unsaid := fun _ _ => rfl
     secret := fun _ => rfl
     under := ⟨rfl, rfl, (low _ agent).symm, filled, trivial⟩
     bigger := Nat.le_refl _
-    rest := fun _ _ _ => rfl
+    rest := fun _ _ _ _ => rfl
     within := good.changes.within
     low := fun r hr => filled.addr_lt hr
     stays := fun r hr hm => by rw [fixed, Nat.blt_eq.mpr hr, show q.mine.contains r = false by rw [← Bool.not_eq_true]; exact fun hc => hm (List.contains_iff_mem.1 hc)]; rfl
@@ -144,16 +155,12 @@ theorem At.begin {q : Piece} {cells : List Nat} {args : List Lang} {hidden : Lis
       refine ⟨fun _ => ?_, fun hk => by cases hk⟩
       have lt := (List.getElem?_eq_some_iff.1 he).1
       have ha : args[i]? = some (args[i]'(by omega)) := List.getElem?_eq_getElem _
-      rw [F.val_sym_unknown (w := Filling.lang .same (args[i]'(by omega))) (by rw [unk, atFrom_add, ha]; rfl), lang]
+      rw [F.val_sym_unknown (w := Filling.lang .same (args[i]'(by omega))) (by rw [unk, valueAt_add, ha]; rfl), lang]
       exact stands i _ e ha he
     next := by show unknownsFrom + q.vars = _; rw [dsLen]
     known := fun r hr => by
-      rw [shapes] at hr
-      obtain ⟨x, hx⟩ := Option.isSome_iff_exists.1 hr
-      obtain ⟨i, rfl, hi⟩ := atFrom_some hx
-      have := (List.getElem?_eq_some_iff.1 hi).1
-      rw [List.length_replicate] at this
-      exact ⟨Nat.le_add_right _ _, Nat.add_lt_add_left this _⟩
+      have := shapeAt_where hr
+      rw [List.length_replicate] at this; exact this
     marks := fun r hr => by cases hr
     solid := fun r _ => rfl
     heap := heap
@@ -162,7 +169,7 @@ theorem At.begin {q : Piece} {cells : List Nat} {args : List Lang} {hidden : Lis
       · rw [low r lt]; exact old r lt
       · obtain ⟨j, rfl⟩ : ∃ j, r = m + j := ⟨r - m, by omega⟩
         cases hc : cells[j]? with
-        | some t => rw [show F.addr (m + j) = t from enters_own ap args hidden hc]; exact mine t (List.mem_of_getElem? hc)
+        | some t => rw [show F.addr (m + j) = t from enters_own ap args passes hidden hc]; exact mine t (List.mem_of_getElem? hc)
         | none =>
           have big := List.getElem?_eq_none_iff.1 hc
           obtain ⟨k, rfl⟩ : ∃ k, j = cells.length + k := ⟨j - cells.length, by omega⟩
@@ -170,10 +177,33 @@ theorem At.begin {q : Piece} {cells : List Nat} {args : List Lang} {hidden : Lis
           | none => rfl
           | some c =>
             have := heap _ c hΦ
-            rw [show F.addr (m + (cells.length + k)) = τ.size + k by rw [← Nat.add_assoc]; exact enters_later ap args hidden k,
+            rw [show F.addr (m + (cells.length + k)) = τ.size + k by rw [← Nat.add_assoc]; exact enters_later ap args passes hidden k,
               show τ.cell? (τ.size + k) = none from Memory.get?_none _ (Nat.le_add_right _ _)] at this
             cases this
-    bare := fun _ => ⟨rfl, rfl⟩ }
+    bare := fun _ => ⟨rfl, rfl⟩
+    passes := Nat.le_refl _
+    most
+    count := Nat.le_refl _
+    values := fun r h₁ h₂ => shapeAt_values most h₁ h₂
+    known_thing := good.things
+    things := by
+      refine ⟨A, ⟨fun i t ht => ?_, fun i hi a ha => (given.apart i hi a ha).2.1, fun i hi a ha => (given.apart i hi a ha).2.2.2, fun i hi a ha r hr e => ?_, given.once⟩, fun i hi may a ha => .inl ?_⟩
+      · obtain ⟨k, es, w, hk, hm, hw, holds⟩ := given.holds i t ht
+        refine ⟨k, es, hk, hm, ?_⟩
+        rw [F.val_sym_unknown (w := Filling.lang .same w) (by rw [unk, valueAt_passes _ _ (Nat.lt_of_lt_of_le (good.things ht) most), hw]; rfl), lang]
+        exact holds
+      · obtain ⟨h₁, -, h₂, -⟩ := given.apart i hi a ha
+        rcases Nat.lt_or_ge r m with lt | ge
+        · rw [low r lt] at e; exact Nat.lt_irrefl _ (Nat.lt_of_lt_of_le lt (e ▸ h₁))
+        · have hr : r < n := hr
+          obtain ⟨j, rfl⟩ : ∃ j, r = m + j := ⟨r - m, by omega⟩
+          have hc : cells[j]? = some (cells[j]'(by omega)) := List.getElem?_eq_getElem _
+          rw [show F.addr (m + j) = cells[j]'(by omega) from enters_own ap args passes hidden hc] at e
+          exact h₂ (by rw [← e]; exact List.getElem_mem _)
+      · rcases Bool.or_eq_true_iff.1 may with no | yes
+        · exact absurd hi (Nat.not_lt.2 (Nat.ble_eq.mp no))
+        · obtain ⟨l, hl, e⟩ := List.any_eq_true.1 yes
+          exact ⟨l, hl, by rw [Nat.beq_eq.mp e]; exact ha⟩ }
 
 /-! ## What a call returns -/
 
@@ -226,16 +256,16 @@ theorem call_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s �
   have ap : areApart m τ.size [(l : Nat)] = true := by
     simp only [areApart, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true, Nat.ble_eq, Nat.blt_eq, decide_eq_true_eq]
     exact ⟨⟨⟨hl, small_⟩, List.nodup_cons.2 ⟨List.not_mem_nil, List.nodup_nil⟩⟩, later.size⟩
-  let F : Filling sorts := inner .same (enters ap args []) (storeOf W q').size q'.mine
-  have low (r : Nat) (hr : r < m) : F.addr r = r := enters_ground ap args [] hr
-  have at_ : F.addr m = l := enters_own (j := 0) ap args [] rfl
+  let F : Filling sorts := inner .same (enters ap args [] []) (storeOf W q').size q'.mine
+  have low (r : Nat) (hr : r < m) : F.addr r = r := enters_ground ap args [] [] hr
+  have at_ : F.addr m = l := enters_own (j := 0) ap args [] [] rfl
   have unknown (i : Nat) (w : Lang) (hw : args[i]? = some w) : F.val (.sym (unknownsFrom + i)) = w.val := by
     have : F.unknown (unknownsFrom + i) = some (Filling.lang .same w) := by
-      show (atFrom unknownsFrom args (unknownsFrom + i)).map _ = _
-      rw [atFrom_add, hw]; rfl
+      show (valueAt args [] (unknownsFrom + i)).map _ = _
+      rw [valueAt_add, hw]; rfl
     rw [F.val_sym_unknown this]
     exact Filling.same_val _
-  have begun := At.begin (W := W) (q := q') (τ := τ) (cells := [(l : Nat)]) (args := args) (hidden := []) (ds := ds) (Φ := beside m l τ) good agent ap rfl rfl (fun r hr _ => later.same r hr) List.nodup_nil
+  have begun := At.begin (W := W) (q := q') (τ := τ) (cells := [(l : Nat)]) (args := args) (passes := []) (hidden := []) (ds := ds) (Φ := beside m l τ) good agent ap rfl rfl rfl (.none rfl) (fun r hr _ => later.same r hr) List.nodup_nil
     (fun c hc => by cases hc)
     (fun j c hj => by
       cases j with
@@ -251,12 +281,12 @@ theorem call_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s �
       split at ht
       · cases ht
       · exact ht
-  obtain ⟨ws, τ', Φ', k, left, goes⟩ := gives (d := ⟨q'.frames.map F.frame, q'.context.map (enters ap args []).addr, W.agent, τ, (), 0⟩) begun H to a pc L dst below more quiet_ deep
+  obtain ⟨ws, τ', Φ', k, left, goes⟩ := gives (d := ⟨q'.frames.map F.frame, q'.context.map (enters ap args [] []).addr, W.agent, τ, (), 0⟩) begun H to a pc L dst below more quiet_ deep
   obtain ⟨u, rfl⟩ : ∃ u, ws = [u] := by
     have := left.size
     match ws, this with
     | [u], _ => exact ⟨u, rfl⟩
-  have grows : Grows τ τ' := ⟨left.bigger, fun t ht => left.rest t ht fun r hr => by cases hr⟩
+  have grows : Grows τ τ' := ⟨left.bigger, fun t ht => left.rest t ht (fun r hr => by cases hr) fun ⟨l, hl, _⟩ => by cases hl⟩
   have behind : ∀ t c, Φ' t = some c → beside m l τ' t = some c := fun t c ht => by
     have no : ¬ (t < m ∨ t = l) := by
       rcases left.new t c ht with h | h
@@ -271,7 +301,7 @@ theorem call_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s �
         · exact absurd small_ (Nat.not_lt.2 (h' ▸ h))
     exact (ite_eq_right no).trans (left.heap t c ht)
   refine ⟨u.val, τ', k, ⟨grows, (left.stands 0 u r rfl rfl).more behind⟩, fun h m' j cs => ?_⟩
-  have context : cx.map (enters ap args []).addr = cx := by
+  have context : cx.map (enters ap args [] []).addr = cx := by
     refine (List.map_congr_left fun r hr => ?_).trans (List.map_id _)
     exact low r (hcx r hr)
   have frames : q'.frames.map F.frame = [callFrame W.P f l 0] := by
@@ -282,7 +312,7 @@ theorem call_right [AnswersFilled answers] [AnswersGrow answers] (hss : ∀ s �
     show [Val.obj (F.addr f), .undefined, .list (F.addr m)] = _
     rw [low f hf, at_]
   have go := goes h m' j cs
-  have start : (⟨q'.frames.map F.frame, q'.context.map (enters ap args []).addr, W.agent, τ, (), 0⟩ : Config (withAnswers p answers) nobody).within H h m' to (.alg a pc L dst :: below) more =
+  have start : (⟨q'.frames.map F.frame, q'.context.map (enters ap args [] []).addr, W.agent, τ, (), 0⟩ : Config (withAnswers p answers) nobody).within H h m' to (.alg a pc L dst :: below) more =
       ⟨callFrame W.P f l to :: .alg a pc L dst :: below, cx ++ more, W.agent, τ, h, m'⟩ :=
     same_config (M := withAnswers p answers) (congrArg (onto (M := withAnswers p answers) to (.alg a pc L dst :: below)) frames) (congrArg (· ++ more) context) rfl _ _ _
   rw [start] at go

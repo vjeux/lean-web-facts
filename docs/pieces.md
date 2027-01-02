@@ -29,6 +29,8 @@ Then `call_loaded checked` says it of every call in every real run: when the sma
 - **`Data`**: what the theorem is about. It's a value without parts, an object with names, or a list. `Stands` says when a real value stands for such a thing. Whether two parts are the same object in memory makes no difference.
 - **`Form`**: how far something is taken apart when a piece begins. Say `any` for a part that no step looks at. There is one run for each form.
 - **`Piece`**: where it begins, its forms with a plan for each, and how many execution contexts it has at most. It can have cells of its own, such as an object that it changes. Then it says how these are at the end (`changes`). It can also begin in the middle of a function.
+- **`Thing`**: something that a piece may change and whose size nobody knows, such as an Array to which it pushes. None of its cells is in the run with unknowns. What is in it is one of the data, and the small program calls `push` like every other piece, with what was in the Array before. `Kind` says when a real value is such a thing.
+- **`Gives.of_steps`**: the way in for a theorem about an algorithm of the standard. When somebody has proved what the steps of `push` do with every Array, this makes a piece of it that has no plan.
 - **`search`** makes the pieces and their plans. You tell it which functions are pieces, and which forms they get. Nobody has to trust it.
 - **`checkPiece`** compares each plan with the machine.
 - **`run`**: what the plans give for some data: a list, first with the value that is returned, and then with what is in the cells that the piece changes. They give nothing where nothing is known: when no form fits, when the calls are too deep, and when a String would be too long.
@@ -48,7 +50,7 @@ Then `call_loaded checked` says it of every call in every real run: when the sma
 
 ## What isn't there yet
 
-- The search finds no pieces that change a cell that they were given, such as an Array that is pushed to, and none that are a loop. What is proved has both already: see `changes` of `Piece`, and a call with nothing behind it.
+- The search finds no pieces that change what they were given, and none that are a loop. What is proved has all of this already: see `changes` and `things` of `Piece`, and a call with nothing behind it.
 - A form of a list has a length. An Array of any length, and an object with any names, need a form of their own.
 - A function that nobody knows can't be called: it has to be one of the loaded script.
 - A call of a piece from inside of a `catch` block is refused. The same call behind the block, or in `try` or `finally`, is fine.
