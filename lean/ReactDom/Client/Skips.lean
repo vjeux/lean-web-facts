@@ -34,6 +34,21 @@ theorem run_read {f : Nat} {w : FiberNode} {s : Store W} (h : s.fibers[f]? = som
   simp only [h]
   rfl
 
+theorem run_write (f : Nat) (change : FiberNode → FiberNode) (s : Store W) : (write f change : React W Unit).run.run s = some (.ok (), { s with fibers := s.fibers.modify f change }) := rfl
+theorem run_lift (o : Option α) (s : Store W) : (liftM o : React W α).run.run s = o.map fun a => (.ok a, s) := by cases o <;> rfl
+
+theorem run_tryCatch (x : React W α) (h : Thrown → React W α) (s : Store W) : (tryCatch x h).run.run s = match x.run.run s with
+    | none => none
+    | some (.ok a, s) => some (.ok a, s)
+    | some (.error e, s) => (h e).run.run s := by
+  show (ExceptT.tryCatch x h).run s = _
+  simp only [ExceptT.tryCatch, ExceptT.mk, StateT.run, bind, StateT.bind, Option.bind, ExceptT.run]
+  cases hx : x s with
+  | none => rfl
+  | some p => obtain ⟨a | a, s'⟩ := p <;> rfl
+
+theorem forM_append (x : α → React W Unit) (as bs : List α) : (as ++ bs).forM x = (do as.forM x; bs.forM x) := by simp only [List.forM_eq_forM, List.forM_append]
+
 /-! ## For every page -/
 
 /-- One step of the description: when the properties of a component are the very object of before, when it has no update in the lanes of this render and has read no context, and when it hasn't caught anything
