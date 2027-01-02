@@ -21,7 +21,7 @@ Holds what the theorems about React speak of against React 19.3.1 itself (spec 0
 - `lake exe react-dom-check hooks <node_modules> [count] [seed]` renders components that use hooks, and compares what each hook gives with the functions of `ReactDom/Hooks.lean`.
 -/
 
-def usage : String := "usage: react-dom-check (html | page | updates | functions | elements | hooks) <node_modules> [count] [seed]"
+def usage : String := "usage: react-dom-check (html | page | updates | client | fibers | functions | elements | hooks) <node_modules> [count] [seed]"
 
 open ReactDom Try in
 def main (args : List String) : IO UInt32 := do
