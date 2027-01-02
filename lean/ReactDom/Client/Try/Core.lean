@@ -217,6 +217,9 @@ def nested (body : List St) (events : List Event) : App :=
   let on (property name : String) : String × Ex := (property, fn name (.log name :: body))
   rendered [has "A" (el "div" [on "onClick" "outer", on "onClickCapture" "outerCapture"] [el "p" [on "onClick" "inner", on "onClickCapture" "innerCapture"] [v "n"]])] events
 
+/-- Something in a `<div>` that says when it hears of a click -/
+def inDiv (e : Ex) (events : List Event) : App := rendered [has "A" (el "div" [onClick [.log "outer"]] [e])] events
+
 def clicks : List ByHand := [
   { line := 13757, title := "on the way down the outermost handler comes first, and on the way up the innermost one"
     app := nested [] [.click 1, .click 0], logs := ["A 0", "outerCapture", "innerCapture", "inner", "outer", "outerCapture", "outer"] },
@@ -248,8 +251,26 @@ def clicks : List ByHand := [
     app := rendered [has "A" (el "laBel" [onClick [set (adds 1)]] [el "output" [] [v "n"]])] [.click 0 true], logs := ["A 0", "A 2"] },
   { line := 13884, title := "a script can't click anything in a field set that is disabled, and DISABLED is that, too, also when it's empty", isDescribed := false
     app := rendered [has "A" (el "fieldset" [("DISABLED", "")] [el "span" [onClick [.log "span"]]])] [.click 1 true], logs := ["A 0"] },
-  { line := 13884, title := "a script can't click a button that is disabled, and then nobody around it hears of it", isDescribed := false
-    app := rendered [has "A" (el "div" [onClick [.log "outer"]] [el "button" [("disabled", 1)], el "button" [("disabled", .the "Fragment")]])] [.click 1 true, .click 2 true, .click 1], logs := ["A 0", "outer", "outer"] },
+  { line := 14803, title := "a button is an element as any other", logs := ["A 0", "A 1", "A 2"], page := some "<button type=\"button\">[\"2\"]"
+    app := rendered [has "A" (el "button" [("type", "button"), onClick [more]] [v "n"])] [.click 0, .click 0 true] },
+  { line := 13884, title := "a person can't click a button that is disabled, nor what is in it, and a script can't click the button itself. Nobody around it hears of that"
+    app := inDiv (el "button" [("disabled", 1), onClick [.log "button"]] [el "b" [onClick [.log "b"]]]) [.click 1, .click 2, .click 1 true], logs := ["A 0"] },
+  { line := 1693, title := "what is in such a button can be clicked by a script, and React calls all handlers but those of the button"
+    app := inDiv (el "button" [("disabled", 1), onClick [.log "button"]] [el "b" [onClick [.log "b"]]]) [.click 2 true], logs := ["A 0", "b", "outer"] },
+  { line := 1693, title := "with a Symbol for disabled the browser lets a click through, and React doesn't call the handler of the button"
+    app := inDiv (el "button" [("disabled", .the "Fragment"), onClick [.log "button"]]) [.click 1, .click 1 true], logs := ["A 0", "outer", "outer"] },
+  { line := 1707, title := "for the browser a buTTon is a button, too, and DISABLED disables it. For React neither is so"
+    app := inDiv (.list [el "buTTon" [("disabled", 1), onClick [.log "first"]] [el "b"], el "button" [("DISABLED", ""), onClick [.log "second"]] [el "b"]])
+      [.click 1, .click 1 true, .click 3, .click 3 true, .click 2 true, .click 4 true], logs := ["A 0", "first", "outer", "second", "outer"] },
+  { line := 1693, title := "a button that its first click disables hears no second one"
+    app := rendered [has "A" (el "button" [("disabled", .less 0 (v "n")), onClick [more]])] [.click 0, .click 0, .click 0 true], logs := ["A 0", "A 1"] },
+  { line := 1693, title := "a button that is disabled on the way down isn't called on the way up"
+    app := rendered [has "A" (el "div" [("onClickCapture", fn "first" [more])] [el "button" [("disabled", .less 0 (v "n")), onClick [.log "button"]]])] [.click 1], logs := ["A 0", "A 1"] },
+  { line := 9203, title := "React focuses a button with autoFocus", app := rendered [has "A" (el "button" [("autoFocus", .object [])])] [], logs := ["A 0"], isDescribed := false },
+  { line := 13884, title := "a button can open something in the browser", logs := ["A 0", "button"], isDescribed := false
+    app := rendered [has "A" (el "button" [("popoverTarget", "x"), onClick [.log "button"]])] [.click 0] },
+  { line := 13884, title := "and it can ask another element to do something", logs := ["A 0", "button"], isDescribed := false
+    app := rendered [has "A" (el "button" [("commandFor", "x"), ("command", "close"), onClick [.log "button"]])] [.click 0] },
   { line := 1020, title := "when an element is gone before the event comes up again, nobody hears of it"
     app := rendered [has "A" (el "div" [onClick [.log "outer"]] [.either (.less (v "n") 1) (el "p" [("onClickCapture", fn "inner" [.log "inner", more])]) .null])] [.click 1]
     logs := ["A 0", "inner", "A 1"], page := some "<div>[]" }]

@@ -448,6 +448,118 @@ theorem lastContent_is : ∀ {ps : List (Units × Node)} {t : Tree} {children : 
         · exact .inl ⟨m, hm⟩
       · exact .inr h
 
+/-! ## The order of the properties -/
+
+theorem ordered_other {α : Type} {tag : Units} (h : tag ≠ ("button" : Units)) (ps : List (Units × α)) : ordered tag ps = ps := by
+  unfold ordered; rw [beq_eq_false_iff_ne.2 h]; rfl
+
+theorem mem_ordered {α : Type} {tag : Units} {ps : List (Units × α)} {p : Units × α} (h : p ∈ ordered tag ps) : p ∈ ps := by
+  unfold ordered at h
+  split at h
+  · rcases List.mem_append.1 h with h | h
+    · exact (List.mem_filter.1 h).1
+    · obtain ⟨_, _, h⟩ := List.mem_flatMap.1 h; exact (List.mem_filter.1 h).1
+  · exact h
+
+theorem attributesOf_append : ∀ {ps qs : List (Units × Node)} {vs ws : List (Units × Value)}, attributesOf ps = some vs → attributesOf qs = some ws → attributesOf (ps ++ qs) = some (vs ++ ws)
+  | [], _, _, _, h, h' => by cases h; exact h'
+  | (name, n) :: ps, qs, vs, ws, h, h' => by
+    unfold attributesOf at h
+    rw [List.cons_append]
+    unfold attributesOf
+    split at h
+    · next e => rw [ite_eq_left e]; exact attributesOf_append h h'
+    · next ne =>
+      rw [ite_eq_right ne]
+      split at h
+      case h_2 => cases h
+      next hn hps => cases h; rw [hn, attributesOf_append hps h']; rfl
+
+theorem attributesOf_filter (q : Units → Bool) : ∀ {ps : List (Units × Node)} {vs : List (Units × Value)}, attributesOf ps = some vs → attributesOf (ps.filter (q ·.1)) = some (vs.filter (q ·.1))
+  | [], _, h => by cases h; rfl
+  | (name, n) :: ps, vs, h => by
+    unfold attributesOf at h
+    rw [List.filter_cons]
+    split at h
+    · next e =>
+      split
+      · unfold attributesOf; rw [ite_eq_left e]; exact attributesOf_filter q h
+      · exact attributesOf_filter q h
+    · next ne =>
+      split at h
+      case h_2 => cases h
+      next hn hps =>
+      cases h
+      rw [List.filter_cons]
+      dsimp only
+      split
+      · unfold attributesOf; rw [ite_eq_right ne, hn, attributesOf_filter q hps]
+      · exact attributesOf_filter q hps
+
+theorem attributesOf_ordered (tag : Units) {ps : List (Units × Node)} {vs : List (Units × Value)} (h : attributesOf ps = some vs) : attributesOf (ordered tag ps) = some (ordered tag vs) := by
+  unfold ordered
+  split
+  · refine attributesOf_append (attributesOf_filter (!isOneOf · ofForm) h) ?_
+    generalize ofForm = names
+    induction names with
+    | nil => rfl
+    | cons name names ih => rw [List.flatMap_cons, List.flatMap_cons]; exact attributesOf_append (attributesOf_filter (· == (name : Units)) h) ih
+  · exact h
+
+theorem lastContent_cons (name : Units) (n : Node) (ps : List (Units × Node)) (children : Node) :
+    lastContent ((name, n) :: ps) children = lastContent ps (if !isNullish n && name == ("children" : Units) then n else children) := by
+  conv => lhs; unfold lastContent
+  cases isNullish n <;> cases name == ("children" : Units) <;> rfl
+
+theorem lastContent_append : ∀ (ps qs : List (Units × Node)) (children : Node), lastContent (ps ++ qs) children = lastContent qs (lastContent ps children)
+  | [], _, _ => rfl
+  | (name, n) :: ps, qs, children => by rw [List.cons_append, lastContent_cons, lastContent_cons, lastContent_append ps qs]
+
+theorem lastContent_filter {q : Units → Bool} (keeps : q ("children" : Units) = true) :
+    ∀ (ps : List (Units × Node)) (children : Node), lastContent (ps.filter (q ·.1)) children = lastContent ps children
+  | [], _ => rfl
+  | (name, n) :: ps, children => by
+    rw [List.filter_cons, lastContent_cons]
+    split
+    · rw [lastContent_cons, lastContent_filter keeps ps]
+    · next no => rw [beq_eq_false_iff_ne.2 fun e => no (by rw [e]; exact keeps), Bool.and_false, lastContent_filter keeps ps]; rfl
+
+theorem lastContent_none : ∀ {ps : List (Units × Node)}, (∀ p ∈ ps, p.1 ≠ ("children" : Units)) → ∀ children : Node, lastContent ps children = children
+  | [], _, _ => rfl
+  | (name, n) :: ps, h, children => by
+    rw [lastContent_cons, beq_eq_false_iff_ne.2 (h _ List.mem_cons_self), Bool.and_false]
+    exact lastContent_none (fun p hp => h p (List.mem_cons_of_mem _ hp)) children
+
+theorem lastContent_ordered (tag : Units) (ps : List (Units × Node)) (children : Node) : lastContent (ordered tag ps) children = lastContent ps children := by
+  unfold ordered
+  split
+  · rw [lastContent_append, lastContent_filter (q := (!isOneOf · ofForm)) (by decide)]
+    refine lastContent_none (fun p hp e => ?_) _
+    obtain ⟨name, hn, h⟩ := List.mem_flatMap.1 hp
+    have is := LawfulBEq.eq_of_beq (List.mem_filter.1 h).2
+    exact (by decide : ∀ n ∈ ofForm, (n : Units) ≠ ("children" : Units)) name hn (is.symm.trans e)
+  · rfl
+
+/-- Something is said of a button that calls no function. -/
+theorem not_called {tag : Units} : ∀ {ps : List (Units × Node)} {vs : List (Units × Value)}, attributesOf ps = some vs → vs.all (fun a => !isCalled tag a.1 a.2) = true →
+    ps.any (fun p => tag == ("button" : Units) && p.1 == ("formAction" : Units) && !isNoCode p.2) = false
+  | [], _, _, _ => rfl
+  | (name, n) :: ps, vs, h, no => by
+    unfold attributesOf at h
+    rw [List.any_cons]
+    split at h
+    · next e => subst e; rw [not_called h no]; simp [show (("children" : Units) == ("formAction" : Units)) = false from by decide]
+    · split at h
+      case h_2 => cases h
+      next v _ hn hps =>
+      cases h
+      rw [List.all_cons, Bool.and_eq_true] at no
+      have same : isNoCode n = !v.isCode := by cases of_value hn <;> rfl
+      have one := no.1
+      unfold isCalled at one
+      rw [not_called hps no.2, Bool.or_false, same, Bool.not_not]
+      exact Bool.not_eq_true' _ ▸ one
+
 /-! ## How deep the calls are -/
 
 mutual
@@ -486,21 +598,23 @@ theorem pushTextInstance_is {target : Chunks} {t : Units} {embedded : Bool} :
 
 /-- What `pushStartInstance` writes of an element that has an end, and what is left to render. -/
 theorem pushStartInstance_open (plain : PlainNumbers) {target : Chunks} {c : Caches} (right : c.Right) {tag : Units} {props : List (Units × Node)} {vs : List (Units × Value)} (isPlain : isPlainTag tag = true)
-    (isOpen : isOneOf tag voidTags = false) (hv : attributesOf props = some vs) (spoken : vs.all (fun a => isPlainAttribute a.1 a.2) = true) :
+    (isOpen : isOneOf tag voidTags = false) (hv : attributesOf props = some vs) (spoken : vs.all (fun a => isPlainAttribute a.1 a.2) = true) (quiet : vs.all (fun a => !isCalled tag a.1 a.2) = true) :
     ∃ rest target' c', pushStartInstance target c tag props = some (rest, target', c') ∧ c'.Right ∧
       ((∃ s, lastContent props .null = .text s ∧ isOneOf tag ["pre", "listing"] = false ∧ rest = .null ∧
-          textOf target' = textOf target ++ (("<" : Units) ++ tag ++ attributesText tag vs ++ (">" : Units)) ++ escape s) ∨
+          textOf target' = textOf target ++ (("<" : Units) ++ tag ++ attributesText tag (ordered tag vs) ++ (">" : Units)) ++ escape s) ∨
         (rest = lastContent props .null ∧
-          textOf target' = textOf target ++ (("<" : Units) ++ tag ++ attributesText tag vs ++ (">" : Units)) ++
+          textOf target' = textOf target ++ (("<" : Units) ++ tag ++ attributesText tag (ordered tag vs) ++ (">" : Units)) ++
             (if isOneOf tag ["pre", "listing"] && beginsLine (lastContent props .null) then ("\n" : Units) else []))) := by
   have valid : isValidTag tag = true := by unfold isPlainTag at isPlain; simp only [Bool.and_eq_true] at isPlain; exact isPlain.1.1
   obtain ⟨starts', hs, rightS⟩ := startChunkForTag_is right.starts valid
-  obtain ⟨t₁, names', hp, e, rightN⟩ := pushProps_is plain (tag := tag) (target := target ++ [("<" : Units) ++ tag]) (children := .null) right.names hv spoken
-  have e' : textOf (t₁ ++ [(">" : Units)]) = textOf target ++ (("<" : Units) ++ tag ++ attributesText tag vs ++ (">" : Units)) := by
+  obtain ⟨t₁, names', hp, e, rightN⟩ := pushProps_is plain (tag := tag) (target := target ++ [("<" : Units) ++ tag]) (children := .null) right.names (attributesOf_ordered tag hv)
+    (List.all_eq_true.2 fun a ha => List.all_eq_true.1 spoken a (mem_ordered ha))
+  rw [lastContent_ordered] at hp
+  have e' : textOf (t₁ ++ [(">" : Units)]) = textOf target ++ (("<" : Units) ++ tag ++ attributesText tag (ordered tag vs) ++ (">" : Units)) := by
     rw [textOf_append, e, textOf_append]; simp [textOf, List.append_assoc]
   unfold pushStartInstance
-  rw [isPlain]
-  simp only [Bool.not_true, Bool.false_eq_true, ite_false]
+  rw [isPlain, not_called hv quiet]
+  simp only [Bool.not_true, Bool.or_self, Bool.false_eq_true, ite_false]
   rw [hs]
   simp only [Option.bind_some]
   rw [isOpen]
@@ -523,10 +637,14 @@ theorem pushStartInstance_open (plain : PlainNumbers) {target : Chunks} {c : Cac
     | _ => exact ⟨_, _, _, rfl, right', .inr ⟨rfl, e'⟩⟩
 
 theorem void_no_link : ∀ n ∈ voidTags, ((n : Units) == ("a" : Units)) = false := by decide
+theorem void_no_button {tag : Units} (h : isOneOf tag voidTags = true) : tag ≠ ("button" : Units) := by
+  obtain ⟨n, hn, rfl⟩ := isOneOf_iff.1 h
+  exact (by decide : ∀ n ∈ voidTags, (n : Units) ≠ ("button" : Units)) n hn
 
 /-- A void element writes its attributes and no end. -/
 theorem pushStartInstance_void (plain : PlainNumbers) {target : Chunks} {c : Caches} (right : c.Right) {tag : Units} {props : List (Units × Node)} {vs : List (Units × Value)} (isPlain : isPlainTag tag = true)
-    (isVoid : isOneOf tag voidTags = true) (hv : attributesOf props = some vs) (spoken : vs.all (fun a => isPlainAttribute a.1 a.2) = true) (last : lastContent props .null = .null)
+    (isVoid : isOneOf tag voidTags = true) (hv : attributesOf props = some vs) (spoken : vs.all (fun a => isPlainAttribute a.1 a.2) = true) (quiet : vs.all (fun a => !isCalled tag a.1 a.2) = true)
+    (last : lastContent props .null = .null)
     (closed : ∀ name n, (name, n) ∈ props → name = ("children" : Units) → isNullish n = true) :
     ∃ target' c', pushStartInstance target c tag props = some (.null, target', c') ∧ c'.Right ∧ textOf target' = textOf target ++ (("<" : Units) ++ tag ++ attributesText tag vs ++ ("/>" : Units)) := by
   have valid : isValidTag tag = true := by unfold isPlainTag at isPlain; simp only [Bool.and_eq_true] at isPlain; exact isPlain.1.1
@@ -536,8 +654,8 @@ theorem pushStartInstance_void (plain : PlainNumbers) {target : Chunks} {c : Cac
   obtain ⟨starts', hs, rightS⟩ := startChunkForTag_is right.starts valid
   obtain ⟨t₁, names', hp, e, rightN⟩ := pushClosedProps_is plain (tag := tag) (target := target ++ [("<" : Units) ++ tag]) noLink right.names hv spoken last closed
   unfold pushStartInstance
-  rw [isPlain]
-  simp only [Bool.not_true, Bool.false_eq_true, ite_false]
+  rw [isPlain, not_called hv quiet]
+  simp only [Bool.not_true, Bool.or_self, Bool.false_eq_true, ite_false]
   rw [hs]
   simp only [Option.bind_some]
   rw [isVoid]
@@ -624,10 +742,16 @@ theorem isDescribed_element {tag : Units} {key : Option Units} {vs : List (Units
     isPlainTag tag = true ∧ vs.all (fun a => isPlainAttribute a.1 a.2) = true ∧ (isOneOf tag voidTags = true → content = .nothing) ∧ content.isDescribed = true := by
   unfold Tree.isDescribed at h
   simp only [Bool.and_eq_true] at h
-  refine ⟨h.1.1.1.1, h.1.1.1.2, fun v => ?_, h.2⟩
+  refine ⟨h.1.1.1.1, List.all_eq_true.2 fun a ha => (Bool.and_eq_true_iff.1 (List.all_eq_true.1 h.1.1.1.2 a ha)).1, fun v => ?_, h.2⟩
   have := h.1.2
   rw [v] at this
   cases content <;> first | rfl | (simp at this)
+
+theorem isDescribed_quiet {tag : Units} {key : Option Units} {vs : List (Units × Value)} {content : Tree} (h : (Tree.element tag key vs content).isDescribed = true) :
+    vs.all (fun a => !isCalled tag a.1 a.2) = true := by
+  unfold Tree.isDescribed at h
+  simp only [Bool.and_eq_true] at h
+  exact List.all_eq_true.2 fun a ha => (Bool.and_eq_true_iff.1 (List.all_eq_true.1 h.1.1.1.2 a ha)).2
 
 /-- React begins with nothing where it finds *null*. -/
 theorem nullish_of {n : Node} (h : treeOf n = some .nothing) : isNullish n = true := by
@@ -822,7 +946,7 @@ theorem renders (plain : PlainNumbers) : ∀ room : Nat,
         | true =>
           obtain rfl := void isVoid
           have closed := closed_of once hc
-          obtain ⟨target', c', hp, right', text⟩ := pushStartInstance_void plain (target := s.chunks) right isPlain isVoid hv attributes (last_null closed) closed
+          obtain ⟨target', c', hp, right', text⟩ := pushStartInstance_void plain (target := s.chunks) right isPlain isVoid hv attributes (isDescribed_quiet spoken) (last_null closed) closed
           obtain ⟨s₁, e₁, shows₁⟩ := node (n := .null) (t := .nothing) .null (by unfold treeOf; rfl) (by unfold Tree.isDescribed; rfl) (by unfold depth; have := depthOfContent_pos props; omega)
             { chunks := target', caches := c', lastPushedText := false } right'
           refine ⟨{ s₁ with lastPushedText := false }, ?_, ?_⟩
@@ -833,13 +957,13 @@ theorem renders (plain : PlainNumbers) : ∀ room : Nat,
             rw [e₁, isVoid]; rfl
           · have text₁ : textOf s₁.chunks = textOf target' := by rw [shows₁.text]; unfold piece; exact List.append_nil _
             unfold piece
-            rw [isVoid]
+            rw [isVoid, ordered_other (void_no_button isVoid)]
             exact ⟨by rw [text₁, text]; simp [attributesText, List.append_assoc], rfl, shows₁.caches⟩
         | false =>
-          obtain ⟨rest, target', c', hp, right', cases_⟩ := pushStartInstance_open plain (target := s.chunks) right isPlain isVoid hv attributes
+          obtain ⟨rest, target', c', hp, right', cases_⟩ := pushStartInstance_open plain (target := s.chunks) right isPlain isVoid hv attributes (isDescribed_quiet spoken)
           -- what is rendered inside, and what stands there then
           have inside : ∃ s₁, renderNode room { chunks := target', caches := c', lastPushedText := false } rest = some s₁ ∧ s₁.caches.Right ∧
-              textOf s₁.chunks = textOf s.chunks ++ (("<" : Units) ++ tag ++ attributesText tag vs ++ (">" : Units)) ++
+              textOf s₁.chunks = textOf s.chunks ++ (("<" : Units) ++ tag ++ attributesText tag (ordered tag vs) ++ (">" : Units)) ++
                 (if isOneOf tag ["pre", "listing"] && beginsWithLine content then ("\n" : Units) else []) ++ (piece false content).1 := by
             rcases cases_ with ⟨u, e, noPre, rfl, text⟩ | ⟨rfl, text⟩
             · obtain ⟨s₁, e₁, shows₁⟩ := node (n := .null) (t := .nothing) .null (by unfold treeOf; rfl) (by unfold Tree.isDescribed; rfl) (by unfold depth; have := depthOfContent_pos props; omega)

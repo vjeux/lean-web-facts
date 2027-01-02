@@ -183,9 +183,10 @@ partial def someTree (s : Scope) (depth : Nat) : Gen Ex := do
     (s.if .portals 2, return .portal (← tree) (.the "Side") none), (s.if .suspense 1, return .the (← oneOf ["P0", "P1"])), (s.if .fields 3, someField s)]
 /-- An element of the DOM, with something to see in each of its attributes. -/
 partial def someTag (s : Scope) (depth : Nat) : Gen Ex := do
-  let tag ← oneOf ["p", "div", "b", "i", "ul"]
+  let tag ← oneOf ["p", "div", "b", "i", "ul", "button"]
   let mut ps : List (String × Ex) := []
-  if ← chance 1 4 then ps := [(← oneOf ["title", "className", "hidden", "id"], ← if ← chance 1 8 then pure (.the "Fragment") else someValue s)]
+  if tag == "button" && (← chance 1 2) then ps := [("disabled", ← someTest s)]
+  if ← chance 1 4 then ps := ps ++ [(← oneOf ["title", "className", "hidden", "id"], ← if ← chance 1 8 then pure (.the "Fragment") else someValue s)]
   if ← if s.states.isEmpty then chance 1 5 else chance 2 3 then ps := ps ++ [("onClick", ← someHandler "click" s)]
   if s.has .capture && (← chance 1 4) then ps := ps ++ [("onClickCapture", ← someHandler "capture" s)]
   if s.has .otherEvents && (← chance 1 3) then ps := ps ++ [(← oneOf ["onMouseEnter", "onMouseLeave", "onFocus", "onMouseDown"], ← someHandler "other" s)]

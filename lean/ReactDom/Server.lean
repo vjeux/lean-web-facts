@@ -198,15 +198,16 @@ def beginsLine : Node → Bool
   | .text (0x0A :: _) => true
   | _ => false
 
-/-- `pushStartInstance`, line 949, with `pushStartGenericElement`, line 911, and `pushSelfClosing`, line 807: writes the beginning of an element, and gives back what is still to be rendered in it. -/
+/-- `pushStartInstance`, line 949, with `pushStartGenericElement`, line 911, and `pushSelfClosing`, line 807: writes the beginning of an element, and gives back what is still to be rendered in it.
+Of a button, line 1213, the loop keeps what it says to its form, and `pushFormActionAttribute`, line 550, writes that after the others. With a function for `formAction` nothing is said. -/
 def pushStartInstance (target : Chunks) (c : Caches) (tag : Units) (props : List (Units × Node)) : Option (Node × Chunks × Caches) :=
-  if !isPlainTag tag then none else
+  if !isPlainTag tag || props.any (fun p => tag == ("button" : Units) && p.1 == ("formAction" : Units) && !isNoCode p.2) then none else
   (startChunkForTag c.starts tag).bind fun (start, starts) =>
   let target := target ++ [start]
   if isOneOf tag voidTags then
     (pushClosedProps props target c.names).map fun (target, names) => (.null, target ++ [("/>" : Units)], { c with starts, names })
   else
-    (pushProps (tag == ("a" : Units)) props target c.names .null).map fun (target, names, children) =>
+    (pushProps (tag == ("a" : Units)) (ordered tag props) target c.names .null).map fun (target, names, children) =>
       let target := target ++ [(">" : Units)]
       let c := { c with starts, names }
       if isOneOf tag ["pre", "listing"] then

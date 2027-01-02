@@ -74,13 +74,28 @@ def dispatchEventForPluginEventSystem (P : Page W) (name : Units) (isCapture : B
   let .obj event _ ← newObject .event [("type", .text "click"), ("target", .node node), ("currentTarget", .null)] | stops
   processDispatchQueue P event (if isCapture then listeners.reverse else listeners)
 
+/-- Whether an element has an attribute on the page, for one that React gives no other name. HTML knows no capital letters in it. -/
+def hasAttribute (tag : Units) (props : Val) (name : String) : React W Bool := do
+  let .obj _ (.object ps) := props | return false
+  let some values := attributesOf (nodesOf (ps.filter (·.1.map small == (name : Units)))) | stops
+  return !(Page.attributesOf tag values).isEmpty
+
 /-- `dispatchDiscreteEvent`, line 17873, on the way down and on the way up. `window.event` is there as long as one of the two runs. When a person has clicked, all microtasks run after each of them, and so what
 a handler has asked for is on the page before the next listener. When a script has called `node.click()`, they wait until the script is through, and a second such call for the same node does nothing in the
 meantime (HTML, "click in progress flag"). Nothing is said of a click in a `label` or a `summary`, where the browser does more, nor in a `fieldset`, which can be disabled. For the browser these tags are the same
-with capital letters, and its attributes, too. -/
+with capital letters, and its attributes, too.
+
+Nobody hears of a click at a button that is disabled: a person hits nothing there, nor at what is in it (so Chrome 159 and Firefox 162 do it), and `click()` does nothing for the button itself. For
+that the attribute counts, and for React the property (`isDisabled`). -/
 def click (P : Page W) (node : Nat) (byPerson : Bool) : React W Unit := do
   for n in ← elementsFrom (← get).nextFiber (← instanceOfNode node) do
-    if isOneOf ((← elementOf n).1.map small) ["label", "summary", "fieldset"] then stops
+    let (tag, props) ← elementOf n
+    if isOneOf (tag.map small) ["label", "summary", "fieldset"] then stops
+    if tag.map small == ("button" : Units) then
+      if ← hasAttribute tag props "disabled" then if byPerson || n = node then return
+      -- (then the browser opens or closes something)
+      if ← hasAttribute tag props "popovertarget" then stops
+      if ← hasAttribute tag props "commandfor" then stops
   let { eventPriority, clicking, .. } ← get
   if !byPerson && clicking.contains node then return
   let back : React W Unit := modify ({ · with eventPriority, clicking })

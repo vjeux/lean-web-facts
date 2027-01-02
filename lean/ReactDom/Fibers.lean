@@ -386,10 +386,10 @@ def setNames (r : Option (List Op × Names)) : React W Unit := do
 def markUpdate (current f : Nat) : React W Unit := do if !isEqual (← read current).memoizedProps (← read f).pendingProps then addFlags f 4
 
 /-- Whether it's described what React does with an element: one with a plain tag, without a content when it can't have one, and with properties that are attributes or handlers, or nothing. These are the lists
-of `Tree.isDescribed` and `Tree.isOnPage`, without `ref`, which is in `Client/Refs.lean`, and with `multiple` and `muted`, which are properties of the node. (#43) -/
+of `Tree.isDescribed` and `Tree.isOnPage`, without `ref`, which is in `Client/Refs.lean`, and with `multiple` and `muted`, which are properties of the node. (#43) A button with `autoFocus` isn't. -/
 def isDescribed (tag : Units) (props : List (Units × Val)) : Bool :=
   isPlainTag tag && !isOneOf (tag.map small) Page.notOnPage && (!isOneOf tag voidTags || ((props.lookup children).getD .null).isNothing) && props.all fun (name, v) =>
-    !isOneOf name ["hasOwnProperty", "__proto__"] &&
+    !isOneOf name ["hasOwnProperty", "__proto__"] && !Page.isFocused tag name (.bool (Server.isTruthy v.toNode)) &&
       (v.isNothing || !isOneOf name ["style", "dangerouslySetInnerHTML", "multiple", "muted"] && (name != ("is" : Units) || v.toNode matches .code))
 
 /-- `completeWork`, line 8359: a new element gets its children first, and then its properties. A fiber comes back when it has to begin once more, as the one around something that waits. -/
