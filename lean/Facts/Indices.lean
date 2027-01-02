@@ -65,6 +65,16 @@ theorem index_of_text {n : Nat} (h : n < 4294967295) : Prim.arrayIndex? (M.strOf
     rw [← hd, digitUnits_fold, hd] at read
     simp only [show Nat.beq u 0x30 = false by rw [Bool.eq_false_iff]; exact fun e => first (Nat.eq_of_beq_eq_true e), read, show Nat.blt n 4294967295 = true by rw [Nat.blt_eq]; exact h]
 
+/-- An array index has a first character, and that's a digit. -/
+theorem index_begins {s : M.Str} {i : Nat} (h : Prim.arrayIndex? s = some i) : ∃ u us, M.strUnits s = u :: us ∧ 0x30 ≤ u ∧ u ≤ 0x39 := by
+  have digits := EcmaEngine.ShortcutCorrect.Keys.digits_of_index h
+  cases hu : M.strUnits s with
+  | cons u us => exact ⟨u, us, rfl, digits u (by rw [hu]; exact List.mem_cons_self)⟩
+  | nil =>
+    unfold Prim.arrayIndex? Prim.indexBelow? at h
+    rw [hu] at h
+    split at h <;> cases h
+
 /-- So the element with a number below the length is under the text of 𝔽 of that number. -/
 theorem Has.at {σ : M.Store} {o : Ref} {vs : List (LanguageValue M.toSorts)} (h : Has σ o vs) {k : Nat} (hk : k < vs.length) (most : vs.length ≤ 4294967295) :
     M.prop σ o (.str (M.strOfUnits (numberUnits (M.numOf (.int k) : M.Number)))) = some (.data vs[k] true true true) := by
