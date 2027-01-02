@@ -1,5 +1,5 @@
 import Facts.Syntax.Random
-import ReactDom.Fibers
+import ReactDom.Client.Root
 import ReactDom.Dom
 import ReactDom.Right
 
@@ -470,22 +470,30 @@ partial def nodeOfTree : Tree → Node
   | .element tag key attributes content => .element (.tag tag) key (attributes.map (fun (name, v) => (name, match v with
     | .nothing => .null | .bool b => .bool b | .text s => .text s | .number x => .number x | .code => .code)) ++ [(Client.children, nodeOfTree content)])
 
-/-- What React's functions ask for some renders of one root, by those of `Fibers.lean`. -/
+/-- What React's functions ask for some renders of one root, by those of `Fibers.lean` and `Client/Root.lean`. -/
 def fiberRenders (ts : List Tree) : Option (List String) := do
-  let (s, root) := Client.createRoot
-  let (_, _, out) ← ts.foldlM (init := (s, root, [])) fun (s, root, out) t => do
-    let (root, s) ← (Client.render root (nodeOfTree t)).run { s with ops := [] }
-    return (s, root, out ++ [", ".intercalate (s.ops.map opText)])
+  let page : Client.Page Unit := { call := fun _ _ => Client.stops }
+  let (_, out) ← ts.foldlM (init := (Client.createRoot (), [])) fun (s, out) t => do
+    let (.ok _, s) ← (do Client.flushSync page (Client.render (← Client.newVal (nodeOfTree t))) : Client.React Unit Unit).run.run { s with ops := [] } | none
+    return (s, out ++ [", ".intercalate (s.ops.map opText)])
   return out
 
 /-- The same by `Root.render`. -/
 def pageRenders (ts : List Tree) : List String :=
   (ts.foldl (init := (({} : Page.Root), [])) fun (root, out) t => let (root, ops) := root.render t; (root, out ++ [", ".intercalate (ops.map opText)])).2
 
+/-- What `Fibers.lean` speaks of: not yet of an element with `multiple` or `muted`, which are properties of its node. -/
+partial def isOfFibers : Tree → Bool
+  | .fragment _ content => isOfFibers content
+  | .list items => items.all isOfFibers
+  | .element _ _ attributes content => !attributes.any (fun (name, v) => isOneOf name ["multiple", "muted"] && !Page.isNothing v) && isOfFibers content
+  | _ => true
+
 /-- Holds the functions of `Fibers.lean` against `Root.render`, for some renders of one root each. React isn't asked: `updates` does that for `Root.render`. -/
 def checkFibers (count seed : Nat) : IO UInt32 := do
   let all := ((List.range count).mapM fun i => someRenders (i % 5) : Gen (List (List Tree))).run (UInt64.ofNat (2 * seed + 1)) |>.1
   let all := all.filter fun ts => ts.all fun t => t.isDescribed && t.isOnPage
+  let all := all.filter fun ts => ts.all isOfFibers
   let wrong := (all.filter fun ts => fiberRenders ts != some (pageRenders ts)).mergeSort fun a b => (a.map sizeOf).sum ≤ (b.map sizeOf).sum
   for ts in wrong.take 4 do IO.println s!"{listed (ts.map treeJson)}\n  fibers: {(fiberRenders ts).map (" | ".intercalate ·)}\n  page:   {" | ".intercalate (pageRenders ts)}"
   IO.println s!"{all.length - wrong.length} of {all.length} roots, with {(all.map List.length).sum} renders, do the same"
