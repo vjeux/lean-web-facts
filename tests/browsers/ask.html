@@ -1,0 +1,66 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>What a browser says</title>
+<body>
+<pre id="says">…</pre>
+<script>
+// Asks a browser for the names that its objects have, and for the answer to each question of `answers.txt` (`README.md`). It shows them, and posts them to whoever serves the page.
+
+/** The page that a question is asked on. `facts-check browsers` has the same text. */
+const page = "<!doctype html><title>S</title><body><p id=p>x</p>";
+
+/** A question is an expression. This is the script that shows its value. `facts-check browsers` takes the text of `prelude.js` as well. */
+const asked = (prelude, question) => `(() => { ${prelude}\ntry { return say(${question}); } catch (e) { return "throws " + e.name; } })()`;
+
+const namesOf = (o) => { try { return Object.getOwnPropertyNames(o); } catch { return []; } };
+const isObject = (v) => typeof v === "object" ? v !== null : typeof v === "function";
+const isName = (name) => /^[\w$]+$/.test(name) && !/^\d+$/.test(name);
+
+/** The names of the global object, with those that it inherits from objects of the web, and of each object that it has and of its `prototype`. */
+const names = () => {
+  const frame = document.body.appendChild(document.createElement("iframe")), w = frame.contentWindow, lines = [], all = new Set();
+  for (let o = w; o !== w.Object.prototype; o = w.Object.getPrototypeOf(o)) for (const name of namesOf(o)) if (name !== "constructor") all.add(name);
+  const globals = [...all].filter(isName).sort();
+  lines.push(`window ${globals.join(" ")}`);
+  for (const name of globals) {
+    const d = w.Object.getOwnPropertyDescriptor(w, name);
+    if (!d || !isObject(d.value) || d.value === w) continue;
+    const ofAFunction = ["length", "name", "prototype", "arguments", "caller"], own = namesOf(d.value).filter((it) => typeof d.value !== "function" || !ofAFunction.includes(it));
+    const inherited = isObject(d.value.prototype) ? namesOf(d.value.prototype).filter((it) => it !== "constructor") : [];
+    lines.push(`${name} ${[...new Set([...own, ...inherited])].filter(isName).sort().join(" ")}`.trim());
+  }
+  frame.remove();
+  return lines;
+};
+
+/** What a question gives on a page of its own. */
+const answer = async (script) => {
+  const frame = document.createElement("iframe");
+  frame.srcdoc = page;
+  document.body.append(frame);
+  await new Promise((resolve) => { frame.onload = resolve; });
+  let said;
+  try { said = frame.contentWindow.eval(script); } catch (e) { said = `throws ${e.name}`; }
+  frame.remove();
+  return said;
+};
+
+(async () => {
+  const file = async (name) => (await fetch(name)).text(), prelude = (await file("prelude.js")).replace(/^\/\/.*\n/gm, "").replace(/\n/g, " ");
+  const out = [`# ${navigator.userAgent}`, ...names(), "---"];
+  let object = "";
+  for (const line of (await file("answers.txt")).split("\n")) {
+    if (line.startsWith("  ")) {
+      const member = line.slice(1).split(/ [=:] /)[0].trim();
+      const said = (await answer(asked(prelude, object + member))).replaceAll(location.origin, "http://page");
+      out.push(`${member && "  " + member || " "} = ${said}`);
+    } else {
+      if (!line.startsWith("#")) object = line;
+      out.push(line);
+    }
+  }
+  const text = out.join("\n");
+  document.getElementById("says").textContent = text;
+  await fetch("answer", { method: "POST", body: text });
+})();
+</script>
