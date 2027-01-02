@@ -13,8 +13,8 @@ What is so after `hydrateRoot` of `Hydrate.lean`, for any page that a server can
 - `difference_right`: after a difference React does what it does on a new page, and nothing of the server is left.
 - `server_right`: the same from the text on that the server writes.
 
-All of this is about the descriptions of React, of the DOM and of the parser. `lake exe react-dom-check hydrate` compares these with React, and
-nothing here is proved of React's own code.
+When React reports a difference stands in `Differences.lean`. All of this is about the descriptions of React, of the DOM and of the parser. `lake exe react-dom-check hydrate` compares these with
+React, and nothing here is proved of React's own code.
 -/
 
 namespace ReactDom.Page
