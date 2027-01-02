@@ -1,4 +1,5 @@
 import Facts.Syntax.Random
+import ReactDom.Client
 import ReactDom.Dom
 import ReactDom.Right
 
@@ -324,12 +325,13 @@ def someProps (tag : Units) : Gen (List (Units × Node)) := do
       | .code => pure Node.code
     return (name, n)
   if isOneOf tag voidTags && (← below 4) != 0 then return props
-  let content ← match ← below 7 with
+  let content ← match ← below 8 with
     | 0 => pure Node.null
     | 1 => pure (Node.array [.text "a", .number (.ofRat 1)])
     | 2 => pure (Node.element (.tag "b") none [("children", .text "x")])
     | 3 => pure (Node.text [0x0A, 0x61])
     | 4 => pure (Node.bool (← flag))
+    | 5 => pure (Node.number (← someNumber))
     | _ => pure (Node.text (← someText))
   let at_ ← below (props.length + 1)
   return props.take at_ ++ [(("children" : Units), content)] ++ props.drop at_
@@ -405,6 +407,48 @@ def checkFunctions (folder script : String) (count seed : Nat) : IO UInt32 := do
   let code ← node.wait
   let lines := text.splitOn "\n"
   if code != 0 || lines.head? != some server then IO.eprintln s!"React's file in {folder} isn't the one of 19.3.1"; return 2
+  let said := (calls.zip lines.tail).filterMap fun ((call, s), got) => s.map (call, ·, got)
+  let wrong := (said.filter fun (_, s, got) => s != got).mergeSort fun a b => a.1.length ≤ b.1.length
+  for (call, s, got) in wrong.take 5 do IO.println s!"{call}\n  React: {got}\n  here:  {s}"
+  IO.println s!"{said.length - wrong.length} of {said.length} calls do the same, and of {calls.length - said.length} more nothing is said"
+  return if wrong.isEmpty && lines.length == calls.length + 2 then 0 else 1
+where
+  drop (_ : IO.FS.Handle) : IO Unit := pure ()
+
+/-! ## The functions for the properties of an element in a browser -/
+
+/-- A value as `trees.js` reads it. -/
+def propJson : Node → String
+  | .undefined => "[\"n\",1]"
+  | .null => "[\"n\",0]"
+  | n => nodeJson n
+
+/-- Makes `count` calls of `setInitialProperties` and `updateProperties`, and says how often React's functions ask for the same as those of `Client.lean`. Of some calls these say nothing. -/
+def checkClient (folder : String) (count seed : Nat) : IO UInt32 := do
+  let call : Gen (String × Option String) := do
+    let tag ← oneOf (tags.filter fun t => !isOneOf t voidTags)
+    let next ← someProps tag
+    let last ← if (← below 3) == 0 then pure none else some <$> match ← below 3 with
+      | 0 => someProps tag
+      | _ => next.filterMapM fun (name, v) => do if (← below 4) == 0 then return none else if ← flag then return some (name, v) else return some (name, ← someNode name)
+    let json (ps : List (Units × Node)) := listed (ps.map fun (name, v) => listed [quoted name, propJson v])
+    let said := match last with
+      | none => Client.setInitialProperties [] 0 tag next
+      | some last => Client.updateProperties [] 0 tag last next
+    -- (a function counts as another one here, and `hasOwnProperty` isn't described)
+    let spoken := !(next ++ last.getD []).any fun (name, _) => name == ("hasOwnProperty" : Units) || name == ("__proto__" : Units) || name == ("popover" : Units) || name == ("is" : Units) || name == ("style" : Units)
+    return (listed [quoted tag, (last.map json).getD "null", json next], if spoken then said.map fun (ops, _) => ", ".intercalate (ops.map opText) else none)
+  let calls := ((List.range count).mapM fun _ => call : Gen (List (String × Option String))).run (UInt64.ofNat (2 * seed + 1)) |>.1
+  let node ← IO.Process.spawn { cmd := "node", args := #["tests/react-dom/client.js", folder], stdin := .piped, stdout := .piped }
+  let (input, node) ← node.takeStdin
+  let output ← IO.asTask node.stdout.readToEnd
+  input.putStr ("\n".intercalate (calls.map (·.1)) ++ "\n")
+  input.flush
+  drop input
+  let text ← IO.ofExcept (← IO.wait output)
+  let code ← node.wait
+  let lines := text.splitOn "\n"
+  if code != 0 || lines.head? != some client then IO.eprintln s!"React's file in {folder} isn't the one of 19.3.1"; return 2
   let said := (calls.zip lines.tail).filterMap fun ((call, s), got) => s.map (call, ·, got)
   let wrong := (said.filter fun (_, s, got) => s != got).mergeSort fun a b => a.1.length ≤ b.1.length
   for (call, s, got) in wrong.take 5 do IO.println s!"{call}\n  React: {got}\n  here:  {s}"

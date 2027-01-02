@@ -63,7 +63,7 @@ def Change.on : Change → List Attribute → List Attribute
 def xlink : String := "http://www.w3.org/1999/xlink"
 def xml : String := "http://www.w3.org/XML/1998/namespace"
 
-/-- The names that React writes with a namespace, line 14668. -/
+/-- The names that React writes with a namespace, line 14639. -/
 def withSpace : List (String × String × String) := [
   ("xlinkActuate", xlink, "xlink:actuate"), ("xlinkArcrole", xlink, "xlink:arcrole"), ("xlinkRole", xlink, "xlink:role"), ("xlinkShow", xlink, "xlink:show"), ("xlinkTitle", xlink, "xlink:title"),
   ("xlinkType", xlink, "xlink:type"), ("xmlBase", xml, "xml:base"), ("xmlLang", xml, "xml:lang"), ("xmlSpace", xml, "xml:space")]
@@ -75,19 +75,19 @@ structure Way where
   /-- What the text of the attribute is for an element with this tag and for this value, or nothing when the attribute goes. -/
   text : Units → Value → Option Units
 
-/-- The text of an address, line 14437: an empty one stays on a link only. -/
+/-- The text of an address, line 14438: an empty one stays on a link only. -/
 def addressText (name tag : Units) (value : Value) : Option Units :=
   if value.isEmpty && !(tag == ("a" : Units) && name == ("href" : Units)) then none else value.text?.map safeUrl
 
 /-- An attribute that is there or not. -/
 def flagIf (value : Value) : Option Units := if value.isTrue && !value.isCode then some [] else none
 
-/-- Line 14566 -/
+/-- `cols` and its like, line 14613 -/
 def positiveText : Value → Option Units
   | .number x => if Binary64.lt x (.ofRat 1) || x == .nan then none else some (numberText x)
   | _ => none
 
-/-- Line 14583 -/
+/-- `rowSpan` and `start`, line 14625 -/
 def numberOnly : Value → Option Units
   | .number x => if x == .nan then none else some (numberText x)
   | _ => none
@@ -134,7 +134,7 @@ def attributesOf (tag : Units) (properties : List (Units × Value)) : List Attri
 
 /-! ## Nodes -/
 
-/-- An empty text makes no node, line 3716. The same is so where a text is all that an element has: there React sets `textContent`, line 1432. -/
+/-- An empty text makes no node, line 3718. The same is so where a text is all that an element has: there React sets `textContent`, line 1432. -/
 def textNode (s : Units) : List Node := if s.isEmpty then [] else [.text s]
 
 mutual
@@ -158,7 +158,7 @@ end
 def notOnPage : List String := notYet ++ ["details", "iframe"]
 
 /-- What isn't described yet of attributes: a `ref`, which React calls or sets, a function that runs when a form is sent, and an element that was made with `is`. With a property `hasOwnProperty` React
-throws an error, since it calls that of the properties (line 15028). -/
+throws an error, since it calls that of the properties (line 15029). -/
 def isAttributeOnPage (name : Units) (value : Value) : Bool :=
   name != ("hasOwnProperty" : Units) && match value with
   | .nothing => true

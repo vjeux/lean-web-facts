@@ -11,7 +11,9 @@ Holds what the theorems about React speak of against React 19.3.1 itself (spec 0
 - `lake exe react-dom-check page <node_modules> [count] [seed]` compares what it puts on a page with `ReactDom.Page.nodes`.
 - `lake exe react-dom-check updates <node_modules> [count] [seed]` renders some trees one after the other into the same container, and compares each operation that React asks of the DOM with
   `ReactDom.Page.Root.render`.
-- `lake exe react-dom-check functions <node_modules> [count] [seed]` calls React's own functions one at a time with random arguments, and compares what each gives back, writes and remembers with the
+- `lake exe react-dom-check client <node_modules> [count] [seed]` calls React's functions for the properties of an element in a browser, and compares what they ask of it with those of `ReactDom/Client.lean`.
+
+`lake exe react-dom-check functions <node_modules> [count] [seed]` calls React's own functions one at a time with random arguments, and compares what each gives back, writes and remembers with the
   function of `ReactDom/Server.lean` that stands for it.
 - `lake exe react-dom-check elements <node_modules> [count] [seed]` calls `jsx` and `createElement`, and compares what comes back with the functions of `ReactDom/Elements.lean`.
 - `lake exe react-dom-check hooks <node_modules> [count] [seed]` renders components that use hooks, and compares what each hook gives with the functions of `ReactDom/Hooks.lean`.
@@ -28,6 +30,7 @@ def main (args : List String) : IO UInt32 := do
   | "html" => check "tests/react-dom/render.js" server folder (·.isDescribed) (plain ∘ html) count seed
   | "page" => check "tests/react-dom/page.js" client folder (fun t => t.isDescribed && t.isOnPage) (nodesText ∘ Page.nodes) count seed
   | "updates" => checkRenders folder count seed
+  | "client" => checkClient folder count seed
   | "functions" => checkFunctions folder "tests/react-dom/functions.js" (ns[0]?.getD 50000) seed
   | "elements" => Elements.Try.check folder "tests/react-dom/elements.js" count seed
   | "hooks" => Hooks.Try.check folder "tests/react-dom/hooks.js" count seed

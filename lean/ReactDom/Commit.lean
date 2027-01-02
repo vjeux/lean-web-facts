@@ -250,7 +250,7 @@ theorem updates_run {d : Dom} (g : d.Good) {n : Nat} {above : Option Nat} {tag :
     ∃ d', Runs (updates n tag last next) d d' ∧ d'.Good ∧ (∃ as, HasProps tag as next ∧ d' n = some ⟨above, .element (tag.map small) as next.own cs⟩) ∧ ∀ m, m ≠ n → d' m = d m := by
   obtain ⟨d₁, r₁, g₁, h₁, o₁⟩ := changes_run (changes tag last.attributes next.attributes) g h
   have ha' : HasProps tag (onAll (changes tag last.attributes next.attributes) as) next := changes_right hl hn ha
-  unfold updates
+  unfold updates contentChange
   cases e : next.only with
   | none =>
     rw [e] at h₁
